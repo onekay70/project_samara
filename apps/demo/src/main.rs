@@ -20,7 +20,11 @@ use samara_core::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
     run_migrations,
-    services::{captcha::CaptchaStore, session_store, Mailer},
+    services::{
+        captcha::CaptchaStore,
+        modules::{self, ModuleSpec},
+        session_store, Mailer,
+    },
     state::AppState,
 };
 
@@ -38,7 +42,6 @@ async fn main() -> anyhow::Result<()> {
     let trust_proxy = env_flag("TRUST_PROXY");
     let app_name = std::env::var("APP_NAME")
         .unwrap_or_else(|_| format!("{} Demo", DEFAULT_APP_NAME));
-    // Cookie berbeza supaya demo & produk boleh dijalankan serentak dalam pelayar yang sama.
     let session_cookie = std::env::var("SESSION_COOKIE")
         .unwrap_or_else(|_| "demo.sid".into());
 
@@ -57,7 +60,18 @@ async fn main() -> anyhow::Result<()> {
 
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
     seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
-    seed_demo_menu(&db).await?;
+
+    let module_flags = modules::register(&db, &[ModuleSpec {
+        kod: hello::KOD,
+        nama: "Hello",
+        keterangan: "Modul domain contoh (API + halaman)",
+        sort_order: 200,
+        menu_title: Some("Hello (Demo)"),
+        menu_url: Some("/demo/hello"),
+        menu_icon: Some("👋"),
+        roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+    }]).await?;
+    tracing::info!("✅ Modul didaftarkan.");
 
     let _ = dummy_hash();
     session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
@@ -83,6 +97,7 @@ async fn main() -> anyhow::Result<()> {
         captcha_store:  Arc::new(CaptchaStore::new()),
         trust_proxy,
         app_name: app_name.clone(),
+        modules: module_flags,
     };
 
     let cfg = AppConfig {
@@ -93,7 +108,6 @@ async fn main() -> anyhow::Result<()> {
         session_cookie,
     };
 
-    // Enjin + modul domain
     let app = build_app(state, &cfg, hello::router())?;
 
     let addr: SocketAddr = std::env::var("BIND_ADDR")
@@ -101,7 +115,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — cuba /demo/hello selepas log masuk",
+        "🟢 {} berjalan di http://{} — /demo/hello · /admin/modules",
         cfg.app_name, addr
     );
 
@@ -110,22 +124,5 @@ async fn main() -> anyhow::Result<()> {
         app.into_make_service_with_connect_info::<SocketAddr>(),
     ).await?;
 
-    Ok(())
-}
-
-/// Daftarkan item sidebar untuk modul Hello (idempotent).
-async fn seed_demo_menu(db: &sqlx::PgPool) -> anyhow::Result<()> {
-    let n = sqlx::query(
-        r#"INSERT INTO sys_menus (title, url, icon, role_permissions, sort_order)
-           SELECT 'Hello (Demo)', '/demo/hello', '👋',
-                  ARRAY['SUPER_ADMIN','PEGAWAI','PENGGUNA_LUARAN']::text[], 200
-           WHERE NOT EXISTS (SELECT 1 FROM sys_menus WHERE url = '/demo/hello')"#,
-    )
-    .execute(db)
-    .await?
-    .rows_affected();
-    if n > 0 {
-        tracing::info!("✅ Menu 'Hello (Demo)' ditambah ke sidebar.");
-    }
     Ok(())
 }

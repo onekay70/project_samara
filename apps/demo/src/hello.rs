@@ -1,5 +1,4 @@
-//! Modul domain contoh: halaman + API ringkas.
-//! Ini corak yang digunakan oleh aplikasi produk di atas `samara_core`.
+//! Modul domain contoh: halaman + API ringkas, dilindungi gate modul.
 
 use axum::{
     extract::State,
@@ -11,9 +10,13 @@ use serde_json::{json, Value};
 
 use samara_core::{
     app::html_page,
+    error::AppError,
     middleware::{AuthUser, PageUser},
+    services::modules,
     state::AppState,
 };
+
+pub const KOD: &str = "hello";
 
 const PAGE: &str = r#"<!DOCTYPE html>
 <html lang="ms">
@@ -30,15 +33,17 @@ const PAGE: &str = r#"<!DOCTYPE html>
   </header>
   <main class="wrap" style="padding:2rem;max-width:40rem;margin:auto">
     <h1>Modul Hello</h1>
-    <p>Ini modul domain contoh yang digabung melalui
-      <code>build_app(state, &amp;cfg, hello::router())</code>.</p>
+    <p>Modul domain contoh. Boleh dinyahaktifkan di <a href="/admin/modules">/admin/modules</a>.</p>
     <p>API: <code>GET /api/hello</code> (perlu log masuk).</p>
     <pre id="out" style="background:#f4f4f0;padding:1rem;border-radius:8px">Memuatkan…</pre>
   </main>
   <script>
     fetch('/api/hello', { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(d => { document.getElementById('out').textContent = JSON.stringify(d, null, 2); })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        document.getElementById('out').textContent = JSON.stringify(d, null, 2);
+        if (!ok) document.getElementById('out').style.color = '#b3453a';
+      })
       .catch(e => { document.getElementById('out').textContent = String(e); });
   </script>
 </body>
@@ -51,15 +56,23 @@ pub fn router() -> Router<AppState> {
         .route("/api/hello", get(api_hello))
 }
 
-async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Html<String> {
-    html_page(PAGE, &s.app_name)
+async fn page(
+    State(s): State<AppState>,
+    PageUser(_): PageUser,
+) -> Result<Html<String>, AppError> {
+    modules::ensure_enabled(&s, KOD)?;
+    Ok(html_page(PAGE, &s.app_name))
 }
 
-async fn api_hello(user: AuthUser) -> Json<Value> {
-    Json(json!({
+async fn api_hello(
+    State(s): State<AppState>,
+    user: AuthUser,
+) -> Result<Json<Value>, AppError> {
+    modules::ensure_enabled(&s, KOD)?;
+    Ok(Json(json!({
         "mesej": "Assalamualaikum dari modul Hello",
         "pengguna": user.nama_penuh,
         "role": user.role,
         "roles": user.roles,
-    }))
+    })))
 }

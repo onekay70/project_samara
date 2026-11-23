@@ -82,8 +82,40 @@ Templat HTML enjin menggunakan placeholder `{{APP_NAME}}`. Nama global JS (`sama
 cargo test -p samara_core
 ```
 
-## Had fasa asas
+## Modul (enable / disable)
 
-- Tiada daftar modul dalam DB (enable/disable dari UI).
-- Tiada plugin dinamis.
+1. Daftarkan spesifikasi semasa boot:
+
+```rust
+use samara_core::services::modules::{self, ModuleSpec};
+
+let modules = modules::register(&db, &[ModuleSpec {
+    kod: "hello",
+    nama: "Hello",
+    keterangan: "Contoh",
+    sort_order: 200,
+    menu_title: Some("Hello"),
+    menu_url: Some("/demo/hello"),
+    menu_icon: Some("👋"),
+    roles: &["SUPER_ADMIN", "PEGAWAI"],
+}]).await?;
+// masukkan `modules` ke AppState
+```
+
+2. Lindungi handler modul dengan gate:
+
+```rust
+async fn handler(State(s): State<AppState>, ...) -> Result<..., AppError> {
+    modules::ensure_enabled(&s, "hello")?;
+    // ...
+}
+```
+
+3. Super Admin urus di `/admin/modules` (atau `PATCH /api/admin/modules/:kod`).
+
+Nyahaktif → route modul pulangkan 404, item menu `is_active = false`. Tiada muat semula proses diperlukan untuk bendera runtime.
+
+## Had
+
+- Tiada plugin dinamis (`dylib`).
 - Seed alamat PROMIS kekal dalam migrasi enjin (boleh diganti kemudian).

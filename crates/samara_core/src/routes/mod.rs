@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth;
 pub mod lookup;
 pub mod menu;
+pub mod modules;
 pub mod portal;
 pub mod portal_card;
 pub mod public;
@@ -27,6 +28,7 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(portal_card::router())
         .merge(lookup::router())
         .merge(menu::router())
+        .merge(modules::router())
         .merge(realtime::router())
         .merge(sys_menu::router())
 }

@@ -12,7 +12,7 @@ use samara_core::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
     run_migrations,
-    services::{captcha::CaptchaStore, session_store, Mailer},
+    services::{captcha::CaptchaStore, modules::ModuleFlags, session_store, Mailer},
     state::AppState,
 };
 
@@ -74,6 +74,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     // ---- 5. AppState -------------------------------------------------
+    let modules = ModuleFlags::from_db(&db).await.unwrap_or_else(|_| ModuleFlags::empty());
     let state = AppState {
         db,
         login_limiter:        Arc::new(RateLimiter::new(10, 60)),
@@ -87,6 +88,7 @@ async fn main() -> anyhow::Result<()> {
         captcha_store:  Arc::new(CaptchaStore::new()),
         trust_proxy,
         app_name: app_name.clone(),
+        modules,
     };
 
     // ---- 6. Router: enjin + modul app (tiada tambahan buat masa ini) --

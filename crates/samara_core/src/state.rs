@@ -5,7 +5,7 @@ use tokio::sync::broadcast;
 use crate::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    services::{captcha::CaptchaStore, Mailer},
+    services::{captcha::CaptchaStore, modules::ModuleFlags, Mailer},
 };
 
 #[derive(Clone)]
@@ -24,4 +24,6 @@ pub struct AppState {
     pub trust_proxy:         bool,
     /// Nama produk untuk UI / emel (dari `APP_NAME`).
     pub app_name:            String,
+    /// Bendera enable/disable modul (runtime).
+    pub modules:             ModuleFlags,
 }

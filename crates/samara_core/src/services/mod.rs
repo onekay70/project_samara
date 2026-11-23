@@ -2,6 +2,7 @@ pub mod address;
 pub mod audit;
 pub mod captcha;
 pub mod mailer;
+pub mod modules;
 pub mod password_gen;
 pub mod visitor;
 pub mod rbac;

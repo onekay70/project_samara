@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Modul · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Pengurusan Modul</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head">
+      <h1>Modul Aplikasi</h1>
+      <p>Aktif atau nyahaktifkan modul yang didaftarkan dari kod. Menu sidebar ikut status ini.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Senarai Modul</h2>
+        <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:60px;">Urutan</th>
+              <th>Kod &amp; Nama</th>
+              <th>Menu</th>
+              <th style="width:120px;">Status</th>
+              <th style="width:140px; text-align:right;">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="body-modules">
+            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast-area"></div>
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/modules.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

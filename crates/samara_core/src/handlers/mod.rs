@@ -1,10 +1,11 @@
 pub mod announcement;
 pub mod audit;
 pub mod auth;
-pub mod lookup;       // ← baharu
-pub mod menu;         // ← baharu
-pub mod portal;       
-pub mod portal_card;  // ← baharu
+pub mod lookup;
+pub mod menu;
+pub mod modules;
+pub mod portal;
+pub mod portal_card;
 pub mod public;
 pub mod realtime;
 pub mod admin;

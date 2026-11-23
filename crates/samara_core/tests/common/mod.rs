@@ -15,7 +15,7 @@ use samara_core::{
     app::{build_app, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::hash_password_async,
     middleware::rate_limit::RateLimiter,
-    services::{captcha::CaptchaStore, MailJob, Mailer},
+    services::{captcha::CaptchaStore, modules::ModuleFlags, MailJob, Mailer},
     state::AppState,
 };
 use serde_json::{json, Value};
@@ -61,6 +61,16 @@ impl TestApp {
     pub fn new(db: PgPool) -> Self { Self::with_limits(db, Limits::generous()) }
 
     pub fn with_limits(db: PgPool, l: Limits) -> Self {
+        Self::with_extra(db, l, Router::new(), ModuleFlags::empty())
+    }
+
+    /// Aplikasi ujian dengan router modul tambahan + bendera modul.
+    pub fn with_extra(
+        db: PgPool,
+        l: Limits,
+        extra: Router<AppState>,
+        modules: ModuleFlags,
+    ) -> Self {
         let (mail_tx, mail_rx) = mpsc::channel::<MailJob>(64);
         let (notif_tx, _) = broadcast::channel(16);
         let secret = Arc::new(b"ujian-rahsia-captcha-1234567890".to_vec());
@@ -78,6 +88,7 @@ impl TestApp {
             captcha_store:  Arc::new(CaptchaStore::new()),
             trust_proxy: false,
             app_name: DEFAULT_APP_NAME.into(),
+            modules,
         };
         let cfg = AppConfig {
             secure: false,
@@ -85,7 +96,7 @@ impl TestApp {
             app_name: DEFAULT_APP_NAME.into(),
             session_cookie: DEFAULT_SESSION_COOKIE.into(),
         };
-        let router = build_app(state, &cfg, Router::new()).expect("build_app");
+        let router = build_app(state, &cfg, extra).expect("build_app");
         Self { router, db, secret, mail_rx }
     }
 
