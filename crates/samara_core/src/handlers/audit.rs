@@ -1,14 +1,18 @@
+//! Audit trail + mail logs — senarai, ringkas, eksport CSV, penahanan.
+
 use axum::{
     extract::{Query, State},
-    response::Html,
+    http::{header, HeaderMap},
+    response::{Html, IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
+use serde_json::{json, Value};
 
 use crate::{
     app::html_page,
     error::AppError,
-    middleware::{AdminPage, AdminUser},
+    middleware::{audit_admin, AdminPage, AdminUser, ClientCtx, SuperAdmin},
     models::{perms, AuditTrailView, MailLogView, PagedAudit, PagedMail},
     state::AppState,
 };
@@ -21,10 +25,28 @@ pub async fn audit_page(
     html_page(include_str!("../../templates/audit.html"), &s.app_name)
 }
 
-// ---- GET /api/admin/audit ----
 fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 5 }     // ← 15 → 5
+fn d_pp()   -> i64 { 10 }
 
+fn csv_cell(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_owned()
+    }
+}
+
+fn csv_response(filename: &str, body: String) -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        format!("attachment; filename=\"{filename}\"").parse().unwrap(),
+    );
+    (headers, body).into_response()
+}
+
+// ---- GET /api/admin/audit ----
 #[derive(Debug, Deserialize)]
 pub struct AuditQuery {
     #[serde(default = "d_page")] pub page:     i64,
@@ -41,7 +63,7 @@ pub async fn list_audit(
 ) -> Result<Json<PagedAudit>, AppError> {
     u.require(perms::AUDIT_LIHAT)?;
     let page     = q.page.max(1);
-    let per_page = q.per_page.clamp(1, 50);   // ← 100 → 50
+    let per_page = q.per_page.clamp(1, 50);
     let offset   = (page - 1) * per_page;
 
     let module = q.module.as_deref().filter(|s| !s.is_empty());
@@ -53,7 +75,8 @@ pub async fn list_audit(
            WHERE ($1::text IS NULL OR module = $1)
              AND ($2::text IS NULL OR action = $2)
              AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
-                                  OR detail    ILIKE '%'||$3||'%')"#,
+                                  OR detail    ILIKE '%'||$3||'%'
+                                  OR COALESCE(entity,'') ILIKE '%'||$3||'%')"#,
     )
     .bind(module).bind(action).bind(search)
     .fetch_one(&state.db).await?;
@@ -64,7 +87,8 @@ pub async fn list_audit(
            WHERE ($1::text IS NULL OR module = $1)
              AND ($2::text IS NULL OR action = $2)
              AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
-                                  OR detail    ILIKE '%'||$3||'%')
+                                  OR detail    ILIKE '%'||$3||'%'
+                                  OR COALESCE(entity,'') ILIKE '%'||$3||'%')
            ORDER BY created_at DESC
            LIMIT $4 OFFSET $5"#,
     )
@@ -73,6 +97,47 @@ pub async fn list_audit(
 
     let total_pages = ((total as f64) / (per_page as f64)).ceil() as i64;
     Ok(Json(PagedAudit { data, total, page, per_page, total_pages }))
+}
+
+/// GET /api/admin/audit/export.csv
+pub async fn export_audit_csv(
+    State(state): State<AppState>,
+    AdminUser(u): AdminUser,
+    Query(q): Query<AuditQuery>,
+) -> Result<Response, AppError> {
+    u.require(perms::AUDIT_LIHAT)?;
+    let module = q.module.as_deref().filter(|s| !s.is_empty());
+    let action = q.action.as_deref().filter(|s| !s.is_empty());
+    let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    let data: Vec<AuditTrailView> = sqlx::query_as(
+        r#"SELECT id, user_id, user_emel, action, module, entity, detail, ip_address, created_at
+           FROM audit_trails
+           WHERE ($1::text IS NULL OR module = $1)
+             AND ($2::text IS NULL OR action = $2)
+             AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
+                                  OR detail    ILIKE '%'||$3||'%'
+                                  OR COALESCE(entity,'') ILIKE '%'||$3||'%')
+           ORDER BY created_at DESC
+           LIMIT 10000"#,
+    )
+    .bind(module).bind(action).bind(search)
+    .fetch_all(&state.db).await?;
+
+    let mut out = String::from("created_at,module,action,user_emel,entity,detail,ip_address\n");
+    for r in &data {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            r.created_at.to_rfc3339(),
+            csv_cell(&r.module),
+            csv_cell(&r.action),
+            csv_cell(r.user_emel.as_deref().unwrap_or("")),
+            csv_cell(r.entity.as_deref().unwrap_or("")),
+            csv_cell(r.detail.as_deref().unwrap_or("")),
+            csv_cell(r.ip_address.as_deref().unwrap_or("")),
+        ));
+    }
+    Ok(csv_response("audit_trails.csv", out))
 }
 
 // ---- GET /api/admin/mail-logs ----
@@ -101,7 +166,8 @@ pub async fn list_mail_logs(
         r#"SELECT COUNT(*) FROM mail_logs
            WHERE ($1::text IS NULL OR status = $1)
              AND ($2::text IS NULL OR recipient ILIKE '%'||$2||'%'
-                                  OR subject   ILIKE '%'||$2||'%')"#,
+                                  OR subject   ILIKE '%'||$2||'%'
+                                  OR COALESCE(error,'') ILIKE '%'||$2||'%')"#,
     )
     .bind(status).bind(search).fetch_one(&state.db).await?;
 
@@ -110,7 +176,8 @@ pub async fn list_mail_logs(
            FROM mail_logs
            WHERE ($1::text IS NULL OR status = $1)
              AND ($2::text IS NULL OR recipient ILIKE '%'||$2||'%'
-                                  OR subject   ILIKE '%'||$2||'%')
+                                  OR subject   ILIKE '%'||$2||'%'
+                                  OR COALESCE(error,'') ILIKE '%'||$2||'%')
            ORDER BY created_at DESC
            LIMIT $3 OFFSET $4"#,
     )
@@ -119,4 +186,142 @@ pub async fn list_mail_logs(
 
     let total_pages = ((total as f64) / (per_page as f64)).ceil() as i64;
     Ok(Json(PagedMail { data, total, page, per_page, total_pages }))
+}
+
+/// GET /api/admin/mail-logs/export.csv
+pub async fn export_mail_csv(
+    State(state): State<AppState>,
+    AdminUser(u): AdminUser,
+    Query(q): Query<MailQuery>,
+) -> Result<Response, AppError> {
+    u.require(perms::AUDIT_LIHAT)?;
+    let status = q.status.as_deref().filter(|s| !s.is_empty());
+    let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    let data: Vec<MailLogView> = sqlx::query_as(
+        r#"SELECT id, recipient, subject, status, error, created_at, sent_at
+           FROM mail_logs
+           WHERE ($1::text IS NULL OR status = $1)
+             AND ($2::text IS NULL OR recipient ILIKE '%'||$2||'%'
+                                  OR subject   ILIKE '%'||$2||'%'
+                                  OR COALESCE(error,'') ILIKE '%'||$2||'%')
+           ORDER BY created_at DESC
+           LIMIT 10000"#,
+    )
+    .bind(status).bind(search)
+    .fetch_all(&state.db).await?;
+
+    let mut out = String::from("created_at,recipient,subject,status,error,sent_at\n");
+    for r in &data {
+        out.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            r.created_at.to_rfc3339(),
+            csv_cell(&r.recipient),
+            csv_cell(&r.subject),
+            csv_cell(&r.status),
+            csv_cell(r.error.as_deref().unwrap_or("")),
+            r.sent_at.map(|t| t.to_rfc3339()).unwrap_or_default(),
+        ));
+    }
+    Ok(csv_response("mail_logs.csv", out))
+}
+
+/// GET /api/admin/audit/ringkas — kad ringkas 24j.
+pub async fn ringkas(
+    State(state): State<AppState>,
+    AdminUser(u): AdminUser,
+) -> Result<Json<Value>, AppError> {
+    u.require(perms::AUDIT_LIHAT)?;
+
+    let (audit_24h,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM audit_trails WHERE created_at >= NOW() - INTERVAL '24 hours'",
+    )
+    .fetch_one(&state.db).await?;
+
+    let (login_failed_24h,): (i64,) = sqlx::query_as(
+        r#"SELECT COUNT(*) FROM audit_trails
+           WHERE action = 'LOGIN_FAILED'
+             AND created_at >= NOW() - INTERVAL '24 hours'"#,
+    )
+    .fetch_one(&state.db).await?;
+
+    let (mail_failed_24h,): (i64,) = sqlx::query_as(
+        r#"SELECT COUNT(*) FROM mail_logs
+           WHERE status = 'FAILED'
+             AND created_at >= NOW() - INTERVAL '24 hours'"#,
+    )
+    .fetch_one(&state.db).await?;
+
+    let (mail_pending,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM mail_logs WHERE status = 'PENDING'",
+    )
+    .fetch_one(&state.db).await?;
+
+    Ok(Json(json!({
+        "audit_24h": audit_24h,
+        "login_failed_24h": login_failed_24h,
+        "mail_failed_24h": mail_failed_24h,
+        "mail_pending": mail_pending,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PurgePayload {
+    /// Umur minimum (hari). Minimum 30.
+    pub days: i64,
+    /// `audit` | `mail` | `both`
+    #[serde(default = "default_target")]
+    pub target: String,
+}
+fn default_target() -> String { "both".into() }
+
+/// POST /api/admin/audit/purge — penahanan (Super Admin).
+pub async fn purge(
+    State(state): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    ctx: ClientCtx,
+    Json(p): Json<PurgePayload>,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::AUDIT_LIHAT)?;
+    let days = p.days.max(30);
+    let target = p.target.trim().to_ascii_lowercase();
+    if !matches!(target.as_str(), "audit" | "mail" | "both") {
+        return Err(AppError::BadRequest("target mestilah audit, mail, atau both.".into()));
+    }
+
+    let mut audit_deleted: u64 = 0;
+    let mut mail_deleted: u64 = 0;
+
+    if target == "audit" || target == "both" {
+        audit_deleted = sqlx::query(
+            "DELETE FROM audit_trails WHERE created_at < NOW() - ($1::text || ' days')::interval",
+        )
+        .bind(days.to_string())
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    }
+    if target == "mail" || target == "both" {
+        mail_deleted = sqlx::query(
+            "DELETE FROM mail_logs WHERE created_at < NOW() - ($1::text || ' days')::interval",
+        )
+        .bind(days.to_string())
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    }
+
+    audit_admin(
+        &state, &me, &ctx, "DELETE", "SYSTEM",
+        "audit/purge",
+        &format!("Penahanan {days} hari ({target}): audit={audit_deleted}, mail={mail_deleted}"),
+    ).await;
+
+    Ok(Json(json!({
+        "status": "ok",
+        "days": days,
+        "target": target,
+        "audit_deleted": audit_deleted,
+        "mail_deleted": mail_deleted,
+    })))
 }

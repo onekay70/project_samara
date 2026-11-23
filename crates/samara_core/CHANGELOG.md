@@ -10,6 +10,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 - `GET /health` (liveness) dan `GET /health/ready` (DB).
 - Kebenaran enjin: `audit.lihat`, `pengguna.urus`, `modul.urus` (+ migrasi seed PEGAWAI).
 - `NotificationEvent::DomainAlert` untuk makluman produk (cth. pinjaman lewat).
+- Audit/mail: eksport CSV, ringkas 24j, penahanan (`POST /api/admin/audit/purge`), kolum ralat mel.
 
 ### Diubah
 - `run_migrations` hanya menjalankan migrasi folder enjin (tiada `ignore_missing` untuk domain).

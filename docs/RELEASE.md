@@ -35,7 +35,8 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 - [ ] Inventori: CRUD ringkas + eksport CSV
 - [ ] Peminjaman: pinjam → pulang; notifikasi lewat (jika ada rekod lampau)
 - [ ] Laporan: CRUD + tapis jenis + eksport CSV
-- [ ] Audit trail rekod CREATE/UPDATE (admin)
+- [ ] Audit trail rekod CREATE/UPDATE (admin); `/admin/audit` ringkas 24j + eksport CSV
+- [ ] Mail logs: status SUCCESS/FAILED + eksport CSV
 - [ ] Pengguna luaran **tidak** boleh API domain tanpa kebenaran
 
 ## 5. Deploy

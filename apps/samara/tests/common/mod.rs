@@ -64,7 +64,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             sort_order: 220,
             menu_title: Some("Peminjaman"),
             menu_url: Some("/peminjaman"),
-            menu_icon: Some(" Recip"),
+            menu_icon: Some("🔄"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         ModuleSpec {

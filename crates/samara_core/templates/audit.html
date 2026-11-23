@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="ms" data-theme="light">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Audit Trail · {{APP_NAME}}</title>
 <link rel="stylesheet" href="/static/css/theme.css" />
 <link rel="stylesheet" href="/static/css/style.css" />
@@ -17,8 +18,6 @@
         <div class="brand-sub">Audit &amp; Log Sistem</div>
       </div>
     </div>
-
-    <!-- 2. ⭐ BUTANG TOGGLE SIDEBAR (letak di sini) -->
     <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -27,7 +26,6 @@
         <line x1="3" y1="18" x2="21" y2="18"/>
       </svg>
     </button>
-    
     <nav class="topnav" id="topnav">
       <div class="theme-switch"></div>
       <button type="button" class="btn btn-ghost btn-sm lang-btn">
@@ -40,7 +38,7 @@
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
         </svg>
         <span id="notif-count" class="notif-badge" hidden>0</span>
-      </a>  
+      </a>
       <div class="user-menu"></div>
     </nav>
     <div id="notif-panel" class="notif-panel">
@@ -57,7 +55,7 @@
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1>Audit &amp; Log Sistem</h1>
-        <p>Jejak aktiviti pengguna dan log penghantaran emel.</p>
+        <p>Jejak aktiviti pengguna, log emel, eksport CSV dan penahanan rekod lama.</p>
       </div>
       <div class="tabs">
         <button class="tab active" data-tab="audit">Audit Trail</button>
@@ -65,18 +63,35 @@
       </div>
     </div>
 
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-head" style="align-items:center;">
+        <h2 style="margin:0;font-size:1rem;">Ringkasan 24 jam</h2>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:0.9rem;" id="ringkas">
+          <span>Audit: <strong id="rk-audit">—</strong></span>
+          <span>Login gagal: <strong id="rk-login">—</strong></span>
+          <span>Mel gagal: <strong id="rk-mail-fail">—</strong></span>
+          <span>Mel pending: <strong id="rk-mail-pend">—</strong></span>
+        </div>
+      </div>
+    </div>
+
     <!-- ==== Panel Audit Trail ==== -->
     <div class="card tab-panel" id="panel-audit">
       <div class="card-head">
         <h2>Audit Trail</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="audit-q" class="search-input" type="search" placeholder="Cari emel atau detail..." />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="audit-q" class="search-input" type="search" placeholder="Cari emel, entity atau detail…" />
           <select id="audit-module" class="search-input" style="width:auto;">
             <option value="">Semua Modul</option>
             <option value="AUTH">AUTH</option>
             <option value="USER">USER</option>
-            <option value="MAIL">MAIL</option>
+            <option value="MODULE">MODULE</option>
+            <option value="LOOKUP">LOOKUP</option>
+            <option value="INVENTORI">INVENTORI</option>
+            <option value="PEMINJAMAN">PEMINJAMAN</option>
+            <option value="LAPORAN">LAPORAN</option>
             <option value="SYSTEM">SYSTEM</option>
+            <option value="MAIL">MAIL</option>
           </select>
           <select id="audit-action" class="search-input" style="width:auto;">
             <option value="">Semua Aksi</option>
@@ -88,6 +103,7 @@
             <option value="REGISTER_FAILED">REGISTER_FAILED</option>
             <option value="LOGOUT">LOGOUT</option>
           </select>
+          <a class="btn btn-secondary btn-sm" id="btn-export-audit" href="/api/admin/audit/export.csv">Eksport CSV</a>
         </div>
       </div>
 
@@ -109,7 +125,6 @@
         </table>
       </div>
 
-      <!-- ⭐ PAGINATION AUDIT — mesti ada -->
       <div class="pagination">
         <div class="pagination-info" id="a-page-info"></div>
         <div class="page-btns" id="a-page-btns"></div>
@@ -120,14 +135,15 @@
     <div class="card tab-panel" id="panel-mail" style="display:none;">
       <div class="card-head">
         <h2>Mail Logs</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="mail-q" class="search-input" type="search" placeholder="Cari penerima atau subjek..." />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="mail-q" class="search-input" type="search" placeholder="Cari penerima, subjek atau ralat…" />
           <select id="mail-status" class="search-input" style="width:auto;">
             <option value="">Semua Status</option>
             <option value="PENDING">PENDING</option>
             <option value="SUCCESS">SUCCESS</option>
             <option value="FAILED">FAILED</option>
           </select>
+          <a class="btn btn-secondary btn-sm" id="btn-export-mail" href="/api/admin/mail-logs/export.csv">Eksport CSV</a>
         </div>
       </div>
 
@@ -138,28 +154,44 @@
               <th class="col-nowrap">Masa</th>
               <th>Penerima</th>
               <th>Subjek</th>
-              <th style="width:120px;">Status</th>
-              <th class="col-nowrap" style="width:150px;">Dihantar</th>
+              <th style="width:110px;">Status</th>
+              <th>Ralat</th>
+              <th class="col-nowrap" style="width:140px;">Dihantar</th>
             </tr>
           </thead>
           <tbody id="mail-body">
-            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+            <tr><td colspan="6"><div class="empty">Memuatkan...</div></td></tr>
           </tbody>
         </table>
       </div>
 
-      <!-- ⭐ PAGINATION MAIL — mesti ada -->
       <div class="pagination">
         <div class="pagination-info" id="m-page-info"></div>
         <div class="page-btns" id="m-page-btns"></div>
       </div>
     </div>
+
+    <div class="card" style="margin-top:16px;" id="panel-purge">
+      <div class="card-head">
+        <h2>Penahanan rekod</h2>
+        <p class="meta" style="margin:0;">Padam rekod lebih tua daripada N hari (minimum 30). Super Admin sahaja.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 16px;">
+        <label>Hari <input id="purge-days" class="search-input" type="number" min="30" value="90" style="width:88px;" /></label>
+        <select id="purge-target" class="search-input" style="width:auto;">
+          <option value="both">Audit + Mail</option>
+          <option value="audit">Audit sahaja</option>
+          <option value="mail">Mail sahaja</option>
+        </select>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-purge">Padam rekod lama</button>
+        <span class="meta" id="purge-msg"></span>
+      </div>
+    </div>
   </main>
 </div>
 
-<footer class="foot">© 2025 {{APP_NAME}}</footer>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
 
-<!-- Skrip utama (mount UI) -->
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>
 <script src="/static/js/pagination.js"></script>
@@ -168,6 +200,10 @@
 <script src="/static/js/user-menu.js"></script>
 <script src="/static/js/sidebar.js"></script>
 <script src="/static/js/audit.js"></script>
-
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
 </body>
 </html>
