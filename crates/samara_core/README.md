@@ -123,7 +123,7 @@ Rujuk [`apps/demo/src/hello.rs`](../../apps/demo/src/hello.rs) sebagai contoh le
 ### Ringkas bootstrap (tanpa salin demo)
 
 1. Depend `samara_core` dalam `Cargo.toml` app.
-2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs) / [`apps/demo/src/main.rs`](../../apps/demo/src/main.rs): DB → `run_migrations` → `seed_super_admin` → `modules::register` → `AppState` → `build_app`.
+2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs) / [`apps/demo/src/main.rs`](../../apps/demo/src/main.rs): DB → `run_migrations` → `run_app_migrations` (jika ada `migrations/` domain) → `seed_super_admin` → `modules::register` → `AppState` → `build_app`.
 3. `build_app` gabung `extra` dengan route teras **sebelum** middleware paksa tukar kata laluan / pelawat, kemudian sesi, CORS, CSP.
 
 ## Env penting
@@ -144,7 +144,10 @@ Rujuk [`apps/demo/src/hello.rs`](../../apps/demo/src/hello.rs) sebagai contoh le
 
 ## API enjin berguna
 
-- `samara_core::run_migrations(&db)` — migrasi skema enjin
+- `samara_core::ENGINE_VERSION` — versi semantik crate
+- `samara_core::run_migrations(&db)` — migrasi skema enjin (`_sqlx_migrations`)
+- `samara_core::run_app_migrations(&db, &sqlx::migrate!("./migrations"))` — migrasi domain (`_samara_app_migrations`)
+- `GET /health` · `GET /health/ready` — liveness / readiness
 - `samara_core::app::build_app(state, &cfg, extra)` — router siap produksi
 - `samara_core::app::seed_super_admin(...)` — admin pertama
 - `samara_core::routes::core_routes(&state)` — route teras (`Router<AppState>`)
@@ -197,9 +200,7 @@ Nyahaktif → route modul pulangkan 404, item menu `is_active = false`. Tiada mu
 - Tiada plugin dinamis (`dylib`).
 - Seed alamat PROMIS kekal dalam migrasi enjin (boleh diganti kemudian).
 
-## Backlog (dirancang)
+## Backlog
 
-**Enjin:** migrasi app berasingan; semver/CHANGELOG; `/health`; kebenaran enjin lebih lengkap.  
-**Produk:** dashboard domain; eksport CSV; notifikasi domain (cth. pinjaman lewat).  
-**Operasi:** `.env.example` / panduan deploy; DB berasingan per app dalam produksi.  
+**Selesai (0.2):** migrasi app berasingan; CHANGELOG/semver; `/health`; kebenaran enjin; notifikasi pinjaman lewat; `.env.example` + [docs/DEPLOY.md](../../docs/DEPLOY.md).  
 **Tangguh:** chat, Elasticsearch, carian global, `dylib`.

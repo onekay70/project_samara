@@ -7,4 +7,6 @@ pub fn router() -> Router<AppState> {
         .route("/daftar",           get(handlers::public::daftar))
         .route("/login",            get(handlers::public::login_page))
         .route("/lupa-kata-laluan", get(handlers::public::lupa_kata_laluan))
+        .route("/health",           get(handlers::health::liveness))
+        .route("/health/ready",     get(handlers::health::readiness))
 }

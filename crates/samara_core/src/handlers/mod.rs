@@ -1,5 +1,6 @@
 pub mod announcement;
 pub mod audit;
+pub mod health;
 pub mod auth;
 pub mod lookup;
 pub mod menu;

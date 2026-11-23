@@ -7,17 +7,20 @@ pub mod app;
 pub mod error;
 pub mod handlers;
 pub mod middleware;
+pub mod migrate_app;
 pub mod models;
 pub mod routes;
 pub mod services;
 pub mod state;
 
+/// Versi semantik crate enjin (`CARGO_PKG_VERSION`).
+pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// Jalankan migrasi skema enjin (folder `migrations/` dalam crate ini).
-///
-/// `ignore_missing`: produk boleh tambah migrasi domain dalam jadual `_sqlx_migrations`
-/// yang sama; versi di luar folder enjin tidak dianggap ralat.
+/// Hanya fail enjin — migrasi domain guna [`run_app_migrations`].
 pub async fn run_migrations(db: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    let mut migrator = sqlx::migrate!("./migrations");
-    migrator.set_ignore_missing(true);
-    migrator.run(db).await
+    sqlx::migrate!("./migrations").run(db).await
 }
+
+/// Jalankan migrasi domain app pada jadual `_samara_app_migrations`.
+pub use migrate_app::run_app_migrations;

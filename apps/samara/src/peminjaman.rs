@@ -1,6 +1,8 @@
 //! Modul domain: Peminjaman aset — CRUD + carian, paut ke inventori.
 //! Gate modul + kebenaran `peminjaman.lihat` / `peminjaman.urus`; audit pada tulis.
 
+use std::time::Duration;
+
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -11,13 +13,15 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgPool};
+use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use samara_core::{
     app::html_page,
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
+    models::NotificationEvent,
     services::modules,
     state::AppState,
 };
@@ -93,10 +97,64 @@ pub fn router() -> Router<AppState> {
         .route("/api/peminjaman", get(list).post(create))
         .route("/api/peminjaman/export.csv", get(export_csv))
         .route("/api/peminjaman/aset-tersedia", get(aset_tersedia))
+        .route("/api/peminjaman/lewat", get(list_lewat))
         .route(
             "/api/peminjaman/:id",
             get(get_one).patch(update).delete(delete),
         )
+}
+
+/// Poll pinjaman lewat dan siar `DomainAlert` melalui SSE (dedup mengikut set id).
+pub fn spawn_lewat_watcher(db: PgPool, notif: broadcast::Sender<NotificationEvent>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(300));
+        let mut last_key = String::new();
+        loop {
+            tick.tick().await;
+            match fetch_lewat(&db).await {
+                Ok(rows) if !rows.is_empty() => {
+                    let key: String = rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>().join(",");
+                    if key == last_key {
+                        continue;
+                    }
+                    last_key = key;
+                    let n = rows.len();
+                    let sample: Vec<String> = rows
+                        .iter()
+                        .take(3)
+                        .map(|r| format!("{} ({})", r.aset_kod, r.peminjam))
+                        .collect();
+                    let body = if n <= 3 {
+                        sample.join(", ")
+                    } else {
+                        format!("{}, … (+{} lagi)", sample.join(", "), n - 3)
+                    };
+                    let _ = notif.send(NotificationEvent::DomainAlert {
+                        title: format!("{n} pinjaman lewat"),
+                        body,
+                        at: Utc::now(),
+                    });
+                }
+                Ok(_) => {
+                    last_key.clear();
+                }
+                Err(e) => tracing::warn!("semakan pinjaman lewat gagal: {e}"),
+            }
+        }
+    });
+}
+
+async fn fetch_lewat(db: &PgPool) -> Result<Vec<Peminjaman>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{SELECT}
+         WHERE p.status = 'DIPINJAM'
+           AND p.tarikh_jangka_pulang IS NOT NULL
+           AND p.tarikh_jangka_pulang < CURRENT_DATE
+         ORDER BY p.tarikh_jangka_pulang ASC
+         LIMIT 50"
+    ))
+    .fetch_all(db)
+    .await
 }
 
 fn csv_cell(s: &str) -> String {
@@ -194,6 +252,16 @@ async fn list(
         "total": total,
         "total_pages": pages.max(1),
     })))
+}
+
+async fn list_lewat(
+    State(s): State<AppState>,
+    u: AuthUser,
+) -> Result<Json<Value>, AppError> {
+    gate(&s).await?;
+    require_lihat(&u)?;
+    let data = fetch_lewat(&s.db).await?;
+    Ok(Json(json!({ "data": data, "total": data.len() })))
 }
 
 async fn get_one(

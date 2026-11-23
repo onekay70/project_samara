@@ -14,6 +14,7 @@ use crate::{
     app::html_page,
     error::AppError,
     middleware::{audit_admin, ClientCtx, SuperAdmin, SuperAdminPage},
+    models::perms,
     state::AppState,
 };
 
@@ -64,6 +65,7 @@ pub async fn set_enabled(
     Path(kod): Path<String>,
     Json(p): Json<SetEnabled>,
 ) -> Result<Json<Value>, AppError> {
+    admin.0.require(perms::MODUL_URUS)?;
     let row: Option<ModuleRow> = sqlx::query_as(
         r#"UPDATE app_modules SET is_enabled = $2, updated_at = NOW()
            WHERE kod = $1

@@ -1,0 +1,19 @@
+# Changelog — samara_core
+
+Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik: `MAJOR.MINOR.PATCH`.
+
+## [0.2.0] — 2026-11-23
+
+### Ditambah
+- `run_app_migrations` — tracking migrasi domain pada `_samara_app_migrations` (bridge sekali dari `_sqlx_migrations`).
+- `ENGINE_VERSION` — versi crate pada runtime.
+- `GET /health` (liveness) dan `GET /health/ready` (DB).
+- Kebenaran enjin: `audit.lihat`, `pengguna.urus`, `modul.urus` (+ migrasi seed PEGAWAI).
+- `NotificationEvent::DomainAlert` untuk makluman produk (cth. pinjaman lewat).
+
+### Diubah
+- `run_migrations` hanya menjalankan migrasi folder enjin (tiada `ignore_missing` untuk domain).
+
+## [0.1.0] — 2026-03
+
+- Enjin asas: auth, sesi, RBAC, menu, mailer, lookup, modul enable/disable, SSE notifikasi.

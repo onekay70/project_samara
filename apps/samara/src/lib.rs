@@ -4,3 +4,4 @@ pub mod dashboard;
 pub mod inventori;
 pub mod laporan;
 pub mod peminjaman;
+pub mod dewan;

@@ -139,6 +139,7 @@ pub async fn create_pengguna(
     SuperAdmin(me): SuperAdmin,
     Json(p): Json<CreateUserPayload>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
+    me.require(perms::PENGGUNA_URUS)?;
     let nama = p.nama_penuh.trim();
     let emel = p.emel.trim().to_lowercase();
 
@@ -222,6 +223,7 @@ pub async fn delete_pengguna(
     SuperAdmin(me): SuperAdmin,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
+    me.require(perms::PENGGUNA_URUS)?;
     if id == me.id {
         return Err(AppError::BadRequest("Tidak boleh padam akaun sendiri.".into()));
     }
@@ -317,6 +319,7 @@ pub async fn update_pengguna(
     Path(id): Path<Uuid>,
     Json(p): Json<UpdateUserPayload>,
 ) -> Result<Json<Value>, AppError> {
+    me.require(perms::PENGGUNA_URUS)?;
     let nama = p.nama_penuh.trim();
     if nama.len() < 3 {
         return Err(AppError::BadRequest("Nama terlalu pendek.".into()));

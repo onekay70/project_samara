@@ -17,4 +17,11 @@ pub enum NotificationEvent {
         emel: String,
         at:   DateTime<Utc>,
     },
+
+    /// Amaran / makluman domain (cth. pinjaman lewat).
+    DomainAlert {
+        title: String,
+        body:  String,
+        at:    DateTime<Utc>,
+    },
 }

@@ -30,9 +30,9 @@ use uuid::Uuid;
 pub const STRONG_PW: &str = "Ujian#Kukuh2026!";
 
 pub async fn run_app_migrations(db: &PgPool) {
-    let mut m = sqlx::migrate!("./migrations");
-    m.set_ignore_missing(true);
-    m.run(db).await.expect("migrasi domain apps/samara");
+    samara_core::run_app_migrations(db, &sqlx::migrate!("./migrations"))
+        .await
+        .expect("migrasi domain apps/samara");
 }
 
 pub async fn register_domain(db: &PgPool) -> ModuleFlags {

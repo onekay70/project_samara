@@ -80,6 +80,10 @@ function push(ev) {
       title = '🔑 Permintaan Reset Kata Laluan';
       sub   = ev.emel;
       break;
+    case 'domain_alert':
+      title = ev.title || 'Makluman';
+      sub   = ev.body || '';
+      break;
     default:
       sub = JSON.stringify(ev);
   }

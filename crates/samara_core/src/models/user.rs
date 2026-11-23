@@ -22,6 +22,12 @@ pub mod perms {
     pub const SEMUA: &str = "*";
     /// Akses ke kawasan pentadbiran (`/admin/*`).
     pub const ADMIN_AKSES: &str = "admin.akses";
+    /// Lihat jejak audit & log mel.
+    pub const AUDIT_LIHAT: &str = "audit.lihat";
+    /// Urus pengguna (CRUD admin).
+    pub const PENGGUNA_URUS: &str = "pengguna.urus";
+    /// Urus enable/disable modul aplikasi.
+    pub const MODUL_URUS: &str = "modul.urus";
 }
 
 /// Lajur + subquery peranan untuk `UserView` — gunakan dengan

@@ -6,13 +6,13 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use samara::{dashboard, inventori, laporan, peminjaman};
+use samara::{dewan, dashboard, inventori, laporan, peminjaman};
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::dummy_hash,
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    run_migrations,
+    run_app_migrations, run_migrations,
     services::{
         captcha::CaptchaStore,
         modules::{self, ModuleSpec},
@@ -48,11 +48,7 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("✅ PostgreSQL disambung.");
     run_migrations(&db).await?;
-    // Migrasi domain kongsi jadual `_sqlx_migrations` dengan enjin —
-    // ignore_missing supaya versi enjin yang sudah applied tidak dianggap hilang.
-    let mut app_migrator = sqlx::migrate!("./migrations");
-    app_migrator.set_ignore_missing(true);
-    app_migrator.run(&db).await?;
+    run_app_migrations(&db, &sqlx::migrate!("./migrations")).await?;
     tracing::info!("✅ Migrasi selesai.");
 
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
@@ -100,7 +96,17 @@ async fn main() -> anyhow::Result<()> {
             menu_icon: Some("📑"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
-    ]).await?;
+    
+        ModuleSpec {
+            kod: dewan::KOD,
+            nama: "Dewan",
+            keterangan: "Pengurusan Dewan (CRUD + carian)",
+            sort_order: 300,
+            menu_title: Some("Dewan"),
+            menu_url: Some("/dewan"),
+            menu_icon: Some("📋"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },]).await?;
     tracing::info!("✅ Modul domain didaftarkan.");
 
     let _ = dummy_hash();
@@ -108,6 +114,7 @@ async fn main() -> anyhow::Result<()> {
 
     let mailer = Mailer::spawn(db.clone());
     let (notif_tx, _) = broadcast::channel::<NotificationEvent>(256);
+    peminjaman::spawn_lewat_watcher(db.clone(), notif_tx.clone());
 
     let captcha_secret: Vec<u8> = match std::env::var("CAPTCHA_SECRET") {
         Ok(s) if s.len() >= 16 => s.into_bytes(),
@@ -152,7 +159,7 @@ async fn main() -> anyhow::Result<()> {
     let extra = dashboard::router()
         .merge(inventori::router())
         .merge(peminjaman::router())
-        .merge(laporan::router());
+        .merge(laporan::router()).merge(dewan::router());
     let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 

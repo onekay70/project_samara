@@ -134,8 +134,8 @@ fn cmd_new(opts: NewOpts) -> anyhow::Result<()> {
     fs::create_dir_all(app_dir.join("migrations"))?;
     fs::write(
         app_dir.join("migrations/.gitkeep"),
-        "# Letak migrasi domain di sini (sqlx). Kongsi _sqlx_migrations dengan enjin;\n\
-         # guna set_ignore_missing(true) bila jalankan migrator app.\n",
+        "# Letak migrasi domain di sini (sqlx).\n\
+         # Tracking: _samara_app_migrations melalui samara_core::run_app_migrations.\n",
     )?;
 
     let pkg = &name;

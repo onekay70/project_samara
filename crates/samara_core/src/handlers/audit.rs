@@ -9,7 +9,7 @@ use crate::{
     app::html_page,
     error::AppError,
     middleware::{AdminPage, AdminUser},
-    models::{AuditTrailView, MailLogView, PagedAudit, PagedMail},
+    models::{perms, AuditTrailView, MailLogView, PagedAudit, PagedMail},
     state::AppState,
 };
 
@@ -36,9 +36,10 @@ pub struct AuditQuery {
 
 pub async fn list_audit(
     State(state): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(u): AdminUser,
     Query(q): Query<AuditQuery>,
 ) -> Result<Json<PagedAudit>, AppError> {
+    u.require(perms::AUDIT_LIHAT)?;
     let page     = q.page.max(1);
     let per_page = q.per_page.clamp(1, 50);   // ← 100 → 50
     let offset   = (page - 1) * per_page;
@@ -85,9 +86,10 @@ pub struct MailQuery {
 
 pub async fn list_mail_logs(
     State(state): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(u): AdminUser,
     Query(q): Query<MailQuery>,
 ) -> Result<Json<PagedMail>, AppError> {
+    u.require(perms::AUDIT_LIHAT)?;
     let page     = q.page.max(1);
     let per_page = q.per_page.clamp(1, 100);
     let offset   = (page - 1) * per_page;
