@@ -28,8 +28,13 @@ Modul domain hidup dalam `apps/…`. Template siap sedia: [`apps/demo`](../../ap
 
 ```bash
 cargo run -p samara_cli -- new nama_sistem
+# pilihan: --module <kod>  --port <n>
+# contoh: cargo run -p samara_cli -- new klinik --module pesakit --port 3520
 cargo run -p nama_sistem
 ```
+
+CLI mencipta `apps/<nama>/` (modul domain + `migrations/`), daftar ke workspace,
+port sendiri (`NAMA_BIND_ADDR`), dan topbar standard (BM / notif / roles).
 
 1. **Atau salin app contoh secara manual** (jika tak guna CLI):
 

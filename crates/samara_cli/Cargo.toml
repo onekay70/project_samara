@@ -3,7 +3,7 @@ name    = "samara_cli"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "CLI scaffold: samara new <nama_app>"
+description = "CLI scaffold: samara-cli new <nama> [--module <kod>] [--port <n>]"
 
 [[bin]]
 name = "samara-cli"
