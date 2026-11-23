@@ -54,17 +54,27 @@
   <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
-        <h1>Laporan</h1>
-        <p>Urus rekod: tambah, kemaskini, padam dan cari mengikut kod atau nama.</p>
+        <h1>Daftar Laporan</h1>
+        <p>Urus rekod laporan rasmi: jenis, tempoh, status, carian dan eksport CSV.</p>
       </div>
-      <button class="btn btn-primary" id="btn-tambah">+ Rekod Baharu</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn btn-secondary" id="btn-export" href="/api/laporan/rekod/export.csv">Eksport CSV</a>
+        <button class="btn btn-primary" id="btn-tambah">+ Laporan Baharu</button>
+      </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <h2>Senarai Rekod</h2>
+        <h2>Senarai Laporan</h2>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input id="cari" class="search-input" type="search" placeholder="Cari kod, nama…" />
+          <input id="cari" class="search-input" type="search" placeholder="Cari kod, nama, tempoh…" />
+          <select id="tapis-jenis" class="search-input" style="width:auto;">
+            <option value="">Semua jenis</option>
+            <option value="UMUM">Umum</option>
+            <option value="BULANAN">Bulanan</option>
+            <option value="TAHUNAN">Tahunan</option>
+            <option value="ADHOC">Ad hoc</option>
+          </select>
           <select id="tapis-status" class="search-input" style="width:auto;">
             <option value="">Semua status</option>
             <option value="AKTIF">Aktif</option>
@@ -80,13 +90,14 @@
             <tr>
               <th>Kod</th>
               <th>Nama</th>
+              <th style="width:110px;">Jenis</th>
+              <th>Tempoh</th>
               <th style="width:120px;">Status</th>
-              <th>Catatan</th>
               <th style="width:140px;text-align:right;">Tindakan</th>
             </tr>
           </thead>
           <tbody id="body-rekod">
-            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+            <tr><td colspan="6"><div class="empty">Memuatkan...</div></td></tr>
           </tbody>
         </table>
       </div>
@@ -102,8 +113,8 @@
   <div class="modal" style="max-width:520px;">
     <div class="modal-head">
       <div>
-        <h3 id="modal-title">Rekod Baharu</h3>
-        <p id="modal-sub">Isi maklumat rekod Laporan.</p>
+        <h3 id="modal-title">Laporan Baharu</h3>
+        <p id="modal-sub">Isi maklumat daftar laporan.</p>
       </div>
       <button class="modal-close" data-close>&times;</button>
     </div>
@@ -112,11 +123,24 @@
       <form id="form-rekod">
         <div class="field">
           <label>Kod *</label>
-          <input name="kod" required maxlength="40" placeholder="MDX-001" />
+          <input name="kod" required maxlength="40" placeholder="LAP-2026-01" />
         </div>
         <div class="field">
           <label>Nama *</label>
-          <input name="nama" required minlength="2" placeholder="Nama rekod" />
+          <input name="nama" required minlength="2" placeholder="Laporan Prestasi Bulanan" />
+        </div>
+        <div class="field">
+          <label>Jenis</label>
+          <select name="jenis">
+            <option value="UMUM">Umum</option>
+            <option value="BULANAN">Bulanan</option>
+            <option value="TAHUNAN">Tahunan</option>
+            <option value="ADHOC">Ad hoc</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tempoh</label>
+          <input name="tempoh" maxlength="80" placeholder="Jan 2026 / Q1 2026" />
         </div>
         <div class="field">
           <label>Status</label>
@@ -140,7 +164,7 @@
 </div>
 
 <div id="toast-area"></div>
-<footer class="foot">© 2025 {{APP_NAME}}</footer>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
 
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>

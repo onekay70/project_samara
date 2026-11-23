@@ -57,6 +57,16 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_icon: Some(" Recip"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
+        ModuleSpec {
+            kod: samara::laporan::KOD,
+            nama: "Laporan",
+            keterangan: "ujian",
+            sort_order: 230,
+            menu_title: Some("Laporan"),
+            menu_url: Some("/laporan"),
+            menu_icon: Some("📑"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
     ]).await.expect("register modul")
 }
 
@@ -93,7 +103,9 @@ impl TestApp {
             app_name: DEFAULT_APP_NAME.into(),
             session_cookie: DEFAULT_SESSION_COOKIE.into(),
         };
-        let extra = samara::inventori::router().merge(samara::peminjaman::router());
+        let extra = samara::inventori::router()
+            .merge(samara::peminjaman::router())
+            .merge(samara::laporan::router());
         let router = build_app(state, &cfg, extra).expect("build_app");
         Self { router, db }
     }

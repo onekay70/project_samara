@@ -1,5 +1,7 @@
 # Deploy SAMARA
 
+Checklist promote: [RELEASE.md](./RELEASE.md).
+
 ## Prinsip
 
 - **Satu app = satu pangkalan data.** Jangan kongsi `DATABASE_URL` antara `apps/samara`, demo, atau app CLI yang berbeza dalam produksi.

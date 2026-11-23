@@ -89,7 +89,7 @@ async fn main() -> anyhow::Result<()> {
         ModuleSpec {
             kod: laporan::KOD,
             nama: "Laporan",
-            keterangan: "Pengurusan Laporan (CRUD + carian)",
+            keterangan: "Daftar laporan rasmi (jenis, tempoh, CSV)",
             sort_order: 230,
             menu_title: Some("Laporan"),
             menu_url: Some("/laporan"),

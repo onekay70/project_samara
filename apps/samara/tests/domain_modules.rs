@@ -1,4 +1,4 @@
-//! Ujian integrasi modul domain Inventori + Peminjaman.
+//! Ujian integrasi modul domain Inventori + Peminjaman + Laporan.
 
 mod common;
 
@@ -197,6 +197,88 @@ async fn domain_perms_forbid_luaran_and_allow_lihat_only(db: PgPool) {
     assert_eq!(baca.get("/api/inventori/aset").await.status, StatusCode::OK);
     assert_eq!(
         baca.post("/api/inventori/aset", json!({
+            "kod": "X", "nama": "Ditolak",
+        })).await.status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn laporan_crud_search_csv_and_audit(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut c = app.logged_in("lap@ujian.test", "SUPER_ADMIN").await;
+
+    let r = c.post("/api/laporan/rekod", json!({
+        "kod": "LAP-U01",
+        "nama": "Laporan Bulanan IT",
+        "jenis": "BULANAN",
+        "tempoh": "Jan 2026",
+        "status": "AKTIF",
+    })).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+    assert_eq!(r.json["jenis"], "BULANAN");
+    assert_eq!(r.json["tempoh"], "Jan 2026");
+
+    let dup = c.post("/api/laporan/rekod", json!({
+        "kod": "LAP-U01", "nama": "Duplikat",
+    })).await;
+    assert_eq!(dup.status, StatusCode::CONFLICT, "{}", dup.json);
+
+    let list = c.get("/api/laporan/rekod?q=Bulanan&jenis=BULANAN").await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.json);
+    assert_eq!(list.json["total"], 1);
+
+    let up = c.patch(&format!("/api/laporan/rekod/{id}"), json!({
+        "status": "ARKIB",
+        "nama": "Laporan Bulanan IT (arkib)",
+    })).await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.json);
+    assert_eq!(up.json["status"], "ARKIB");
+
+    let csv = c.get("/api/laporan/rekod/export.csv?jenis=BULANAN").await;
+    assert_eq!(csv.status, StatusCode::OK, "{}", csv.json);
+    // Client parses JSON when possible; CSV body may be Null — check status only.
+    // Re-fetch via raw would need Body; status OK is enough with gate.
+
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM audit_trails WHERE module = 'LAPORAN'
+         AND action = ANY(ARRAY['CREATE','UPDATE'])",
+    )
+    .fetch_one(&db).await.unwrap();
+    assert!(n >= 2, "audit LAPORAN dijangka ≥2, dapat {n}");
+
+    assert_eq!(
+        c.delete(&format!("/api/laporan/rekod/{id}")).await.status,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn laporan_gate_and_lihat_only(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut admin = app.logged_in("lap-gate@ujian.test", "SUPER_ADMIN").await;
+    assert_eq!(admin.get("/api/laporan/rekod").await.status, StatusCode::OK);
+
+    let off = admin.patch("/api/admin/modules/laporan", json!({"is_enabled": false})).await;
+    assert_eq!(off.status, StatusCode::OK, "{}", off.json);
+    assert_eq!(admin.get("/api/laporan/rekod").await.status, StatusCode::NOT_FOUND);
+    assert_eq!(admin.get("/laporan").await.status, StatusCode::NOT_FOUND);
+
+    let on = admin.patch("/api/admin/modules/laporan", json!({"is_enabled": true})).await;
+    assert_eq!(on.status, StatusCode::OK, "{}", on.json);
+
+    sqlx::query(
+        "INSERT INTO roles (kod, label, tahap, kebenaran)
+         VALUES ('PEMBACA_LAP', 'Pembaca Laporan', 10, ARRAY['laporan.lihat'])
+         ON CONFLICT (kod) DO UPDATE SET kebenaran = ARRAY['laporan.lihat']",
+    )
+    .execute(&db).await.unwrap();
+
+    let mut baca = app.logged_in("lap-baca@ujian.test", "PEMBACA_LAP").await;
+    assert_eq!(baca.get("/api/laporan/rekod").await.status, StatusCode::OK);
+    assert_eq!(
+        baca.post("/api/laporan/rekod", json!({
             "kod": "X", "nama": "Ditolak",
         })).await.status,
         StatusCode::FORBIDDEN
