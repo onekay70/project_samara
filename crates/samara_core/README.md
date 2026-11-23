@@ -22,6 +22,12 @@ Log masuk di `/login`, kemudian `/demo/hello`. Port demo: `DEMO_BIND_ADDR` (lala
 Jangan edit logik login/RBAC dalam `samara_core` kecuali feature enjin.
 Modul domain hidup dalam `apps/…`. Template siap sedia: [`apps/demo`](../../apps/demo).
 
+### Kit modul domain (CRUD lengkap — disyorkan untuk modul dalam app sedia ada)
+
+Salin folder [`_templates/modul_domain`](../../_templates/modul_domain):
+`modul_x.rs` + `.html` + `.js` + migrasi SQL. Find-replace `modul_x` → nama anda,
+kemudian wire 3 baris di `lib.rs` / `main.rs` (lihat README dalam folder kit).
+
 ### Langkah cepat (disyorkan)
 
 0. **Atau jana automatik dengan CLI:**
