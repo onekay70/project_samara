@@ -1,9 +1,11 @@
+mod inventori;
+
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::Context;
-use axum::Router;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::broadcast;
+use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use samara_core::{
@@ -12,13 +14,16 @@ use samara_core::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
     run_migrations,
-    services::{captcha::CaptchaStore, modules::ModuleFlags, session_store, Mailer},
+    services::{
+        captcha::CaptchaStore,
+        modules::{self, ModuleSpec},
+        session_store, Mailer,
+    },
     state::AppState,
 };
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // ---- 1. Env & Logging -----------------------------------------
     dotenvy::dotenv().ok();
 
     tracing_subscriber::registry()
@@ -33,7 +38,6 @@ async fn main() -> anyhow::Result<()> {
     let session_cookie = std::env::var("SESSION_COOKIE")
         .unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
 
-    // ---- 2. Database ----------------------------------------------
     let db_url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/samara_db".into());
 
@@ -45,16 +49,28 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("✅ PostgreSQL disambung.");
     run_migrations(&db).await?;
+    // Migrasi skema modul domain (apps/samara/migrations)
+    sqlx::migrate!("./migrations").run(&db).await?;
     tracing::info!("✅ Migrasi selesai.");
 
-    // ---- 3. Seed Super Admin --------------------------------------
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
     seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
+
+    let module_flags = modules::register(&db, &[ModuleSpec {
+        kod: inventori::KOD,
+        nama: "Inventori",
+        keterangan: "Pengurusan aset inventori (CRUD + carian)",
+        sort_order: 210,
+        menu_title: Some("Inventori"),
+        menu_url: Some("/inventori"),
+        menu_icon: Some("📦"),
+        roles: &["SUPER_ADMIN", "PEGAWAI"],
+    }]).await?;
+    tracing::info!("✅ Modul Inventori didaftarkan.");
 
     let _ = dummy_hash();
     session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
 
-    // ---- 4. Mailer + Notif + Captcha ---------------------------------
     let mailer = Mailer::spawn(db.clone());
     let (notif_tx, _) = broadcast::channel::<NotificationEvent>(256);
 
@@ -73,8 +89,6 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    // ---- 5. AppState -------------------------------------------------
-    let modules = ModuleFlags::from_db(&db).await.unwrap_or_else(|_| ModuleFlags::empty());
     let state = AppState {
         db,
         login_limiter:        Arc::new(RateLimiter::new(10, 60)),
@@ -88,10 +102,9 @@ async fn main() -> anyhow::Result<()> {
         captcha_store:  Arc::new(CaptchaStore::new()),
         trust_proxy,
         app_name: app_name.clone(),
-        modules,
+        modules: module_flags,
     };
 
-    // ---- 6. Router: enjin + modul app (tiada tambahan buat masa ini) --
     let cfg = AppConfig {
         secure,
         allowed_origin: std::env::var("ALLOWED_ORIGIN")
@@ -99,16 +112,18 @@ async fn main() -> anyhow::Result<()> {
         app_name,
         session_cookie,
     };
-    let app = build_app(state, &cfg, Router::new())?;
 
-    // ---- 7. Serve ----------------------------------------------------
+    let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
+    let app = build_app(state, &cfg, inventori::router())?
+        .nest_service("/app-static", ServeDir::new(app_static));
+
     let addr: SocketAddr = std::env::var("BIND_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:3500".into())
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} (secure={}, trust_proxy={})",
-        cfg.app_name, addr, secure, trust_proxy
+        "🟢 {} berjalan di http://{} — /inventori",
+        cfg.app_name, addr
     );
 
     axum::serve(

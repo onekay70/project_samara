@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Inventori · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Inventori / Aset</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Inventori / Aset</h1>
+        <p>Urus aset: tambah, kemaskini, padam dan cari mengikut kod, nama, kategori atau lokasi.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-tambah">+ Aset Baharu</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Senarai Aset</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="cari" class="search-input" type="search" placeholder="Cari kod, nama, kategori…" />
+          <select id="tapis-status">
+            <option value="">Semua status</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="DIPINJAM">Dipinjam</option>
+            <option value="ROSAK">Rosak</option>
+            <option value="LUPUS">Lupus</option>
+          </select>
+          <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Kod</th>
+              <th>Nama</th>
+              <th>Kategori</th>
+              <th>Lokasi</th>
+              <th style="width:80px;">Kty</th>
+              <th style="width:110px;">Status</th>
+              <th style="width:120px;text-align:right;">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="body-aset">
+            <tr><td colspan="7"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <div class="pagination-info" id="page-info"></div>
+        <div class="page-btns" id="page-btns"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-aset">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-title">Aset Baharu</h3>
+        <p id="modal-sub">Isi maklumat aset inventori.</p>
+      </div>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert" class="alert"></div>
+      <form id="form-aset">
+        <div class="grid-2">
+          <div class="field">
+            <label>Kod *</label>
+            <input name="kod" required maxlength="40" placeholder="AST-001" />
+          </div>
+          <div class="field">
+            <label>Kuantiti *</label>
+            <input name="kuantiti" type="number" min="0" value="1" required />
+          </div>
+        </div>
+        <div class="field">
+          <label>Nama *</label>
+          <input name="nama" required minlength="2" placeholder="Laptop Dell Latitude" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Kategori</label>
+            <input name="kategori" placeholder="IT / Perabot / Kenderaan" />
+          </div>
+          <div class="field">
+            <label>Lokasi</label>
+            <input name="lokasi" placeholder="Bilik Server" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select name="status">
+            <option value="AKTIF">Aktif</option>
+            <option value="DIPINJAM">Dipinjam</option>
+            <option value="ROSAK">Rosak</option>
+            <option value="LUPUS">Lupus</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Catatan</label>
+          <textarea name="catatan" rows="2" maxlength="500"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-area"></div>
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/app-static/js/inventori.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

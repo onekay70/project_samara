@@ -1,0 +1,13 @@
+[package]
+name    = "samara_cli"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "CLI scaffold: samara new <nama_app>"
+
+[[bin]]
+name = "samara-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"

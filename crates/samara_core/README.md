@@ -24,7 +24,14 @@ Modul domain hidup dalam `apps/…`. Template siap sedia: [`apps/demo`](../../ap
 
 ### Langkah cepat (disyorkan)
 
-1. **Salin app contoh** (atau salin fail modul sahaja jika app sudah wujud):
+0. **Atau jana automatik dengan CLI:**
+
+```bash
+cargo run -p samara_cli -- new nama_sistem
+cargo run -p nama_sistem
+```
+
+1. **Atau salin app contoh secara manual** (jika tak guna CLI):
 
 ```text
 apps/demo/          →  apps/nama_sistem/
@@ -34,6 +41,8 @@ apps/demo/          →  apps/nama_sistem/
 ```
 
 Tambah `"apps/nama_sistem"` dalam `[workspace].members` di root `Cargo.toml`.
+
+Modul domain sebenar dalam produk: lihat `apps/samara` → Inventori (`/inventori`).
 
 2. **Edit modul** (`inventori.rs`, salinan daripada `hello.rs`):
 
