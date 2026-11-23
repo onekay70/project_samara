@@ -6,7 +6,7 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use samara::{dewan, dashboard, inventori, laporan, peminjaman};
+use samara::{cari, dashboard, dewan, inventori, laporan, peminjaman};
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::dummy_hash,
@@ -55,6 +55,16 @@ async fn main() -> anyhow::Result<()> {
     seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
 
     let module_flags = modules::register(&db, &[
+        ModuleSpec {
+            kod: cari::KOD,
+            nama: "Carian",
+            keterangan: "Carian global merentas modul domain",
+            sort_order: 190,
+            menu_title: Some("Carian"),
+            menu_url: Some("/cari"),
+            menu_icon: Some("🔍"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
         ModuleSpec {
             kod: dashboard::KOD,
             nama: "Dashboard",
@@ -156,10 +166,12 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
-    let extra = dashboard::router()
+    let extra = cari::router()
+        .merge(dashboard::router())
         .merge(inventori::router())
         .merge(peminjaman::router())
-        .merge(laporan::router()).merge(dewan::router());
+        .merge(laporan::router())
+        .merge(dewan::router());
     let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 
@@ -168,7 +180,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — /dashboard · /inventori · /peminjaman · /laporan",
+        "🟢 {} berjalan di http://{} — /cari · /dashboard · /inventori · /peminjaman · /laporan",
         cfg.app_name, addr
     );
 

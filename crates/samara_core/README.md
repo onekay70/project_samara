@@ -202,5 +202,6 @@ Nyahaktif → route modul pulangkan 404, item menu `is_active = false`. Tiada mu
 
 ## Backlog
 
-**Selesai (0.2):** migrasi app berasingan; CHANGELOG/semver; `/health`; kebenaran enjin; notifikasi pinjaman lewat; `.env.example` + [docs/DEPLOY.md](../../docs/DEPLOY.md) + [docs/RELEASE.md](../../docs/RELEASE.md).  
-**Tangguh:** chat, Elasticsearch, carian global, `dylib`.
+**Selesai (0.2):** migrasi app berasingan; CHANGELOG/semver; `/health`; kebenaran enjin; notifikasi pinjaman lewat; deploy/release docs.  
+**Produk:** carian global (`/cari`) merentas modul domain.  
+**Tangguh:** chat, Elasticsearch, `dylib`.

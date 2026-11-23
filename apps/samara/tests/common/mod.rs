@@ -38,6 +38,16 @@ pub async fn run_app_migrations(db: &PgPool) {
 pub async fn register_domain(db: &PgPool) -> ModuleFlags {
     modules::register(db, &[
         ModuleSpec {
+            kod: samara::cari::KOD,
+            nama: "Carian",
+            keterangan: "ujian",
+            sort_order: 190,
+            menu_title: Some("Carian"),
+            menu_url: Some("/cari"),
+            menu_icon: Some("🔍"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
+        ModuleSpec {
             kod: samara::inventori::KOD,
             nama: "Inventori",
             keterangan: "ujian",
@@ -103,7 +113,8 @@ impl TestApp {
             app_name: DEFAULT_APP_NAME.into(),
             session_cookie: DEFAULT_SESSION_COOKIE.into(),
         };
-        let extra = samara::inventori::router()
+        let extra = samara::cari::router()
+            .merge(samara::inventori::router())
             .merge(samara::peminjaman::router())
             .merge(samara::laporan::router());
         let router = build_app(state, &cfg, extra).expect("build_app");

@@ -1,4 +1,4 @@
-//! Ujian integrasi modul domain Inventori + Peminjaman + Laporan.
+//! Ujian integrasi modul domain Inventori + Peminjaman + Laporan + Carian.
 
 mod common;
 
@@ -283,4 +283,48 @@ async fn laporan_gate_and_lihat_only(db: PgPool) {
         })).await.status,
         StatusCode::FORBIDDEN
     );
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn cari_global_across_modules(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut c = app.logged_in("cari@ujian.test", "SUPER_ADMIN").await;
+
+    assert_eq!(c.get("/api/cari?q=a").await.status, StatusCode::OK);
+    let short = c.get("/api/cari?q=a").await;
+    assert!(short.json["results"].as_array().unwrap().is_empty());
+    assert!(short.json["ralat"].as_str().unwrap().contains("2"));
+
+    let inv = c.post("/api/inventori/aset", json!({
+        "kod": "AST-CARI", "nama": "Projektor GlobalX", "kategori": "AV",
+    })).await;
+    assert_eq!(inv.status, StatusCode::CREATED, "{}", inv.json);
+
+    let lap = c.post("/api/laporan/rekod", json!({
+        "kod": "LAP-CARI", "nama": "Laporan GlobalX Q1", "jenis": "ADHOC",
+    })).await;
+    assert_eq!(lap.status, StatusCode::CREATED, "{}", lap.json);
+
+    let hit = c.get("/api/cari?q=GlobalX").await;
+    assert_eq!(hit.status, StatusCode::OK, "{}", hit.json);
+    let results = hit.json["results"].as_array().unwrap();
+    assert!(results.len() >= 2, "{}", hit.json);
+    let sumber: Vec<&str> = results.iter().filter_map(|r| r["sumber"].as_str()).collect();
+    assert!(sumber.contains(&"inventori"), "{sumber:?}");
+    assert!(sumber.contains(&"laporan"), "{sumber:?}");
+
+    // Tanpa kebenaran domain → counts kosong / tiada inventori
+    sqlx::query(
+        "INSERT INTO roles (kod, label, tahap, kebenaran)
+         VALUES ('PEMBACA_LAP2', 'Pembaca Lap 2', 10, ARRAY['laporan.lihat'])
+         ON CONFLICT (kod) DO UPDATE SET kebenaran = ARRAY['laporan.lihat']",
+    )
+    .execute(&db).await.unwrap();
+    let mut baca = app.logged_in("cari-baca@ujian.test", "PEMBACA_LAP2").await;
+    let only_lap = baca.get("/api/cari?q=GlobalX").await;
+    assert_eq!(only_lap.status, StatusCode::OK, "{}", only_lap.json);
+    let sumber2: Vec<&str> = only_lap.json["results"].as_array().unwrap()
+        .iter().filter_map(|r| r["sumber"].as_str()).collect();
+    assert!(sumber2.iter().all(|s| *s == "laporan"), "{sumber2:?}");
+    assert!(!sumber2.is_empty());
 }
