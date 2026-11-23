@@ -14,42 +14,88 @@ project_samara/
   apps/<app_baharu>/    ← sistem seterusnya
 ```
 
-Contoh nyata: `cargo run -p samara_demo` → http://127.0.0.1:3501/demo/hello (selepas log masuk).
+Contoh nyata: `cargo run -p samara_demo` → http://127.0.0.1:3501 (bukan `BIND_ADDR` produk).
+Log masuk di `/login`, kemudian `/demo/hello`. Port demo: `DEMO_BIND_ADDR` (lalai `:3501`).
 
-## Cara guna dalam app baharu
+## Cara buat sistem / modul baharu (salin Hello)
 
-1. Tambah member workspace dan dependensi:
+Jangan edit logik login/RBAC dalam `samara_core` kecuali feature enjin.
+Modul domain hidup dalam `apps/…`. Template siap sedia: [`apps/demo`](../../apps/demo).
 
-```toml
-# apps/my_app/Cargo.toml
-[dependencies]
-samara_core = { path = "../../crates/samara_core" }
-axum = { version = "0.7", features = ["macros"] }
-# … tokio, sqlx, dotenvy, tracing, …
+### Langkah cepat (disyorkan)
+
+1. **Salin app contoh** (atau salin fail modul sahaja jika app sudah wujud):
+
+```text
+apps/demo/          →  apps/nama_sistem/
+  src/main.rs
+  src/hello.rs      →  src/inventori.rs   (contoh nama)
+  Cargo.toml        →  tukar name = "nama_sistem"
 ```
 
-2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs): sambung DB, `samara_core::run_migrations`, `seed_super_admin`, bina `AppState`, kemudian:
+Tambah `"apps/nama_sistem"` dalam `[workspace].members` di root `Cargo.toml`.
+
+2. **Edit modul** (`inventori.rs`, salinan daripada `hello.rs`):
+
+| Apa | Contoh |
+|---|---|
+| `KOD` | `"inventori"` |
+| Route halaman | `/inventori` |
+| Route API | `/api/inventori/...` |
+| HTML | kekalkan shell enjin (`theme.css`, topbar, sidebar); ubah kandungan `main` sahaja |
+| Link kembali | `/portal/dashboard` (bukan `/portal`) |
+| Gate | `modules::ensure_enabled(&s, KOD)?` di setiap handler |
+
+3. **Daftar dalam `main.rs`:**
 
 ```rust
-use axum::{routing::get, Router};
-use samara_core::{app::{build_app, AppConfig}, state::AppState};
+mod inventori;
 
-mod modul_x {
-    use axum::{routing::get, Json, Router};
-    use samara_core::state::AppState;
+use samara_core::services::modules::{self, ModuleSpec};
 
-    pub fn router() -> Router<AppState> {
-        Router::new().route("/api/modul-x", get(|| async { Json("ok") }))
-    }
-}
+let module_flags = modules::register(&db, &[ModuleSpec {
+    kod: inventori::KOD,
+    nama: "Inventori",
+    keterangan: "Modul domain inventori",
+    sort_order: 210,
+    menu_title: Some("Inventori"),
+    menu_url: Some("/inventori"),
+    menu_icon: Some("📦"),
+    roles: &["SUPER_ADMIN", "PEGAWAI"],
+}]).await?;
 
-let extra = modul_x::router(); // Router<AppState>, belum with_state
+// masukkan module_flags ke AppState.modules
+
+let extra = inventori::router();
+// beberapa modul: inventori::router().merge(laporan::router())
 let app = build_app(state, &cfg, extra)?;
 ```
 
-`build_app` menggabungkan `extra` dengan route teras **sebelum** middleware paksa tukar kata laluan / pelawat, kemudian memasang sesi, CORS, CSP dan had body.
+4. **Jalankan & uji**
 
-3. Daftarkan item menu melalui UI **Menu Sistem** (atau seed SQL) supaya muncul di sidebar.
+```bash
+cargo run -p nama_sistem
+```
+
+- Log masuk → sidebar nampak item menu modul.
+- Super Admin: `/admin/modules` untuk aktif / nyahaktif (tanpa restart).
+- Port demo: guna `DEMO_BIND_ADDR` (lalai `127.0.0.1:3501`), **bukan** `BIND_ADDR` produk.
+
+### Nota UI
+
+Halaman modul mesti muat CSS/JS enjin supaya theme ikut SAMARA:
+
+- `/static/css/theme.css` + `/static/css/style.css`
+- topbar + `<aside class="sidebar" id="sidebar">`
+- skrip: `theme.js`, `user-menu.js`, `sidebar.js` (dan lain jika perlu)
+
+Rujuk [`apps/demo/src/hello.rs`](../../apps/demo/src/hello.rs) sebagai contoh lengkap.
+
+### Ringkas bootstrap (tanpa salin demo)
+
+1. Depend `samara_core` dalam `Cargo.toml` app.
+2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs) / [`apps/demo/src/main.rs`](../../apps/demo/src/main.rs): DB → `run_migrations` → `seed_super_admin` → `modules::register` → `AppState` → `build_app`.
+3. `build_app` gabung `extra` dengan route teras **sebelum** middleware paksa tukar kata laluan / pelawat, kemudian sesi, CORS, CSP.
 
 ## Env penting
 
@@ -64,6 +110,8 @@ let app = build_app(state, &cfg, extra)?;
 | `CAPTCHA_SECRET` | rawak | HMAC CAPTCHA (≥16 aksara) |
 | `ADMIN_EMEL` / `ADMIN_PASSWORD` | — | Seed Super Admin |
 | `SMTP_*` | — | Mel (opsional; tanpa host = log konsol) |
+| `DEMO_BIND_ADDR` | `127.0.0.1:3501` | Port `samara_demo` sahaja (jangan kongsi `BIND_ADDR`) |
+| `DEMO_ALLOWED_ORIGIN` | ikut bind demo | CORS/Origin untuk demo |
 
 ## API enjin berguna
 

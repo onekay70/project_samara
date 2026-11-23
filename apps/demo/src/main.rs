@@ -100,22 +100,27 @@ async fn main() -> anyhow::Result<()> {
         modules: module_flags,
     };
 
+    // Jangan guna BIND_ADDR produk — .env dikongsi, demo mesti port sendiri.
+    let addr: SocketAddr = std::env::var("DEMO_BIND_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:3501".into())
+        .parse()
+        .context("DEMO_BIND_ADDR tidak sah")?;
+    let allowed_origin = std::env::var("DEMO_ALLOWED_ORIGIN")
+        .unwrap_or_else(|_| format!("http://{addr}"));
+
     let cfg = AppConfig {
         secure,
-        allowed_origin: std::env::var("ALLOWED_ORIGIN")
-            .unwrap_or_else(|_| "http://127.0.0.1:3501".into()),
+        allowed_origin,
         app_name,
         session_cookie,
     };
 
     let app = build_app(state, &cfg, hello::router())?;
 
-    let addr: SocketAddr = std::env::var("BIND_ADDR")
-        .unwrap_or_else(|_| "127.0.0.1:3501".into())
-        .parse()?;
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(addr).await
+        .with_context(|| format!("Gagal bind {addr} — pastikan port kosong"))?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — /demo/hello · /admin/modules",
+        "🟢 {} berjalan di http://{} — buka /login kemudian /demo/hello",
         cfg.app_name, addr
     );
 
