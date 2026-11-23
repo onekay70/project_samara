@@ -1,4 +1,5 @@
 mod inventori;
+mod peminjaman;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -59,17 +60,29 @@ async fn main() -> anyhow::Result<()> {
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
     seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
 
-    let module_flags = modules::register(&db, &[ModuleSpec {
-        kod: inventori::KOD,
-        nama: "Inventori",
-        keterangan: "Pengurusan aset inventori (CRUD + carian)",
-        sort_order: 210,
-        menu_title: Some("Inventori"),
-        menu_url: Some("/inventori"),
-        menu_icon: Some("📦"),
-        roles: &["SUPER_ADMIN", "PEGAWAI"],
-    }]).await?;
-    tracing::info!("✅ Modul Inventori didaftarkan.");
+    let module_flags = modules::register(&db, &[
+        ModuleSpec {
+            kod: inventori::KOD,
+            nama: "Inventori",
+            keterangan: "Pengurusan aset inventori (CRUD + carian)",
+            sort_order: 210,
+            menu_title: Some("Inventori"),
+            menu_url: Some("/inventori"),
+            menu_icon: Some("📦"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
+        ModuleSpec {
+            kod: peminjaman::KOD,
+            nama: "Peminjaman",
+            keterangan: "Rekod pinjaman aset inventori (CRUD + carian)",
+            sort_order: 220,
+            menu_title: Some("Peminjaman"),
+            menu_url: Some("/peminjaman"),
+            menu_icon: Some(" Recip"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
+    ]).await?;
+    tracing::info!("✅ Modul Inventori & Peminjaman didaftarkan.");
 
     let _ = dummy_hash();
     session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
@@ -117,7 +130,8 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
-    let app = build_app(state, &cfg, inventori::router())?
+    let extra = inventori::router().merge(peminjaman::router());
+    let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 
     let addr: SocketAddr = std::env::var("BIND_ADDR")
@@ -125,7 +139,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — /inventori",
+        "🟢 {} berjalan di http://{} — /inventori · /peminjaman",
         cfg.app_name, addr
     );
 

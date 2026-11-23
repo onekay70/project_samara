@@ -1,0 +1,374 @@
+//! Modul domain: Peminjaman aset — CRUD + carian, paut ke inventori.
+//! Dilindungi `modules::ensure_enabled`; UI ikut shell standard enjin.
+
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::Html,
+    routing::get,
+    Json, Router,
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::FromRow;
+use uuid::Uuid;
+
+use samara_core::{
+    app::html_page,
+    error::AppError,
+    middleware::{AdminUser, PageUser},
+    services::modules,
+    state::AppState,
+};
+
+pub const KOD: &str = "peminjaman";
+
+const STATUSES: &[&str] = &["DIPINJAM", "DIPULANGKAN", "DIBATALKAN"];
+
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct Peminjaman {
+    pub id:                   Uuid,
+    pub aset_id:              Uuid,
+    pub aset_kod:             String,
+    pub aset_nama:            String,
+    pub peminjam:             String,
+    pub jabatan:              Option<String>,
+    pub tarikh_pinjam:        NaiveDate,
+    pub tarikh_jangka_pulang: Option<NaiveDate>,
+    pub tarikh_pulang:        Option<NaiveDate>,
+    pub status:               String,
+    pub catatan:              Option<String>,
+    pub created_by:           Option<Uuid>,
+    pub created_at:           DateTime<Utc>,
+    pub updated_at:           DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct AsetRingkas {
+    pub id:     Uuid,
+    pub kod:    String,
+    pub nama:   String,
+    pub status: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    #[serde(default = "d_page")] pub page:     i64,
+    #[serde(default = "d_pp")]   pub per_page: i64,
+    pub q:      Option<String>,
+    pub status: Option<String>,
+}
+fn d_page() -> i64 { 1 }
+fn d_pp()   -> i64 { 10 }
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePinjam {
+    pub aset_id:              Uuid,
+    pub peminjam:             String,
+    pub jabatan:              Option<String>,
+    pub tarikh_pinjam:        Option<NaiveDate>,
+    pub tarikh_jangka_pulang: Option<NaiveDate>,
+    pub catatan:              Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdatePinjam {
+    pub peminjam:             Option<String>,
+    pub jabatan:              Option<String>,
+    pub tarikh_jangka_pulang: Option<NaiveDate>,
+    pub status:               Option<String>,
+    pub catatan:              Option<String>,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/peminjaman", get(page))
+        .route("/api/peminjaman", get(list).post(create))
+        .route("/api/peminjaman/aset-tersedia", get(aset_tersedia))
+        .route(
+            "/api/peminjaman/:id",
+            get(get_one).patch(update).delete(delete),
+        )
+}
+
+fn clean(s: &str) -> String { s.trim().to_owned() }
+
+fn validate_status(s: &str) -> Result<(), AppError> {
+    if STATUSES.contains(&s) { Ok(()) }
+    else { Err(AppError::BadRequest("Status peminjaman tidak sah.".into())) }
+}
+
+async fn gate(s: &AppState) -> Result<(), AppError> {
+    modules::ensure_enabled(s, KOD)
+}
+
+const SELECT: &str = r#"
+    SELECT p.id, p.aset_id, a.kod AS aset_kod, a.nama AS aset_nama,
+           p.peminjam, p.jabatan, p.tarikh_pinjam, p.tarikh_jangka_pulang,
+           p.tarikh_pulang, p.status, p.catatan, p.created_by,
+           p.created_at, p.updated_at
+    FROM peminjaman p
+    JOIN inventori_aset a ON a.id = p.aset_id
+"#;
+
+async fn page(
+    State(s): State<AppState>,
+    PageUser(_): PageUser,
+) -> Result<Html<String>, AppError> {
+    gate(&s).await?;
+    Ok(html_page(PAGE, &s.app_name))
+}
+
+async fn list(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, AppError> {
+    gate(&s).await?;
+    let page = q.page.max(1);
+    let pp = q.per_page.clamp(1, 50);
+    let offset = (page - 1) * pp;
+    let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(st) = status { validate_status(st)?; }
+
+    let (total,): (i64,) = sqlx::query_as(
+        r#"SELECT COUNT(*) FROM peminjaman p
+           JOIN inventori_aset a ON a.id = p.aset_id
+           WHERE ($1::text IS NULL
+                  OR p.peminjam ILIKE '%' || $1 || '%'
+                  OR COALESCE(p.jabatan,'') ILIKE '%' || $1 || '%'
+                  OR a.kod ILIKE '%' || $1 || '%'
+                  OR a.nama ILIKE '%' || $1 || '%')
+             AND ($2::text IS NULL OR p.status = $2)"#,
+    )
+    .bind(needle).bind(status)
+    .fetch_one(&s.db).await?;
+
+    let rows: Vec<Peminjaman> = sqlx::query_as(&format!(
+        "{SELECT}
+         WHERE ($1::text IS NULL
+                OR p.peminjam ILIKE '%' || $1 || '%'
+                OR COALESCE(p.jabatan,'') ILIKE '%' || $1 || '%'
+                OR a.kod ILIKE '%' || $1 || '%'
+                OR a.nama ILIKE '%' || $1 || '%')
+           AND ($2::text IS NULL OR p.status = $2)
+         ORDER BY p.tarikh_pinjam DESC, p.created_at DESC
+         LIMIT $3 OFFSET $4"
+    ))
+    .bind(needle).bind(status).bind(pp).bind(offset)
+    .fetch_all(&s.db).await?;
+
+    let pages = ((total as f64) / (pp as f64)).ceil() as i64;
+    Ok(Json(json!({
+        "data": rows,
+        "page": page,
+        "per_page": pp,
+        "total": total,
+        "total_pages": pages.max(1),
+    })))
+}
+
+async fn get_one(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Peminjaman>, AppError> {
+    gate(&s).await?;
+    let row: Option<Peminjaman> = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+        .bind(id).fetch_optional(&s.db).await?;
+    Ok(Json(row.ok_or(AppError::NotFound)?))
+}
+
+async fn aset_tersedia(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+) -> Result<Json<Vec<AsetRingkas>>, AppError> {
+    gate(&s).await?;
+    let rows: Vec<AsetRingkas> = sqlx::query_as(
+        r#"SELECT id, kod, nama, status FROM inventori_aset
+           WHERE status = 'AKTIF'
+           ORDER BY kod"#,
+    )
+    .fetch_all(&s.db).await?;
+    Ok(Json(rows))
+}
+
+async fn create(
+    State(s): State<AppState>,
+    AdminUser(u): AdminUser,
+    Json(p): Json<CreatePinjam>,
+) -> Result<(StatusCode, Json<Peminjaman>), AppError> {
+    gate(&s).await?;
+    let peminjam = clean(&p.peminjam);
+    if peminjam.len() < 2 {
+        return Err(AppError::BadRequest("Nama peminjam terlalu pendek.".into()));
+    }
+    let tarikh = p.tarikh_pinjam.unwrap_or_else(|| Utc::now().date_naive());
+
+    let mut tx = s.db.begin().await?;
+
+    let aset: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, status FROM inventori_aset WHERE id = $1 FOR UPDATE",
+    )
+    .bind(p.aset_id).fetch_optional(&mut *tx).await?;
+    let Some((_, st)) = aset else {
+        return Err(AppError::BadRequest("Aset tidak dijumpai.".into()));
+    };
+    if st != "AKTIF" {
+        return Err(AppError::BadRequest(
+            "Aset tidak tersedia untuk dipinjam (status mestilah AKTIF).".into(),
+        ));
+    }
+
+    let id: Uuid = sqlx::query_scalar(
+        r#"INSERT INTO peminjaman
+             (aset_id, peminjam, jabatan, tarikh_pinjam, tarikh_jangka_pulang, catatan, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           RETURNING id"#,
+    )
+    .bind(p.aset_id).bind(&peminjam)
+    .bind(p.jabatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(tarikh)
+    .bind(p.tarikh_jangka_pulang)
+    .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(u.id)
+    .fetch_one(&mut *tx).await
+    .map_err(|e| {
+        if let sqlx::Error::Database(ref db) = e {
+            if db.constraint() == Some("uq_peminjaman_aset_aktif") {
+                return AppError::BadRequest("Aset ini sudah ada pinjaman aktif.".into());
+            }
+        }
+        AppError::from(e)
+    })?;
+
+    sqlx::query(
+        "UPDATE inventori_aset SET status = 'DIPINJAM', updated_at = NOW() WHERE id = $1",
+    )
+    .bind(p.aset_id).execute(&mut *tx).await?;
+
+    tx.commit().await?;
+
+    let row: Peminjaman = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+        .bind(id).fetch_one(&s.db).await?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+async fn update(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(p): Json<UpdatePinjam>,
+) -> Result<Json<Peminjaman>, AppError> {
+    gate(&s).await?;
+
+    let mut tx = s.db.begin().await?;
+
+    let cur: Option<(String, Uuid)> = sqlx::query_as(
+        "SELECT status, aset_id FROM peminjaman WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id).fetch_optional(&mut *tx).await?;
+    let Some((cur_status, aset_id)) = cur else {
+        return Err(AppError::NotFound);
+    };
+
+    let new_status = if let Some(ref st) = p.status {
+        let st = st.trim();
+        validate_status(st)?;
+        if cur_status != "DIPINJAM" && st != cur_status {
+            return Err(AppError::BadRequest(
+                "Hanya rekod DIPINJAM boleh ditukar status.".into(),
+            ));
+        }
+        if st == "DIPINJAM" && cur_status != "DIPINJAM" {
+            return Err(AppError::BadRequest("Tidak boleh kembalikan status ke DIPINJAM.".into()));
+        }
+        Some(st.to_owned())
+    } else {
+        None
+    };
+
+    if cur_status != "DIPINJAM" && (p.peminjam.is_some() || p.jabatan.is_some()
+        || p.tarikh_jangka_pulang.is_some() || p.catatan.is_some())
+        && new_status.is_none()
+    {
+        return Err(AppError::BadRequest(
+            "Rekod yang sudah selesai tidak boleh dikemaskini.".into(),
+        ));
+    }
+
+    let peminjam = p.peminjam.as_deref().map(clean).filter(|s| !s.is_empty());
+    if let Some(ref n) = peminjam {
+        if n.len() < 2 {
+            return Err(AppError::BadRequest("Nama peminjam terlalu pendek.".into()));
+        }
+    }
+
+    let closing = new_status.as_deref()
+        .filter(|s| matches!(*s, "DIPULANGKAN" | "DIBATALKAN"));
+
+    let row_id: Option<Uuid> = sqlx::query_scalar(
+        r#"UPDATE peminjaman SET
+             peminjam             = COALESCE($2, peminjam),
+             jabatan              = COALESCE($3, jabatan),
+             tarikh_jangka_pulang = COALESCE($4, tarikh_jangka_pulang),
+             status               = COALESCE($5, status),
+             catatan              = COALESCE($6, catatan),
+             tarikh_pulang        = CASE
+                                      WHEN $7::bool THEN CURRENT_DATE
+                                      ELSE tarikh_pulang
+                                    END,
+             updated_at           = NOW()
+           WHERE id = $1
+           RETURNING id"#,
+    )
+    .bind(id)
+    .bind(peminjam.as_deref())
+    .bind(p.jabatan.as_deref().map(str::trim))
+    .bind(p.tarikh_jangka_pulang)
+    .bind(new_status.as_deref())
+    .bind(p.catatan.as_deref().map(str::trim))
+    .bind(closing.is_some())
+    .fetch_optional(&mut *tx).await?;
+
+    if row_id.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    if closing.is_some() && cur_status == "DIPINJAM" {
+        sqlx::query(
+            "UPDATE inventori_aset SET status = 'AKTIF', updated_at = NOW() WHERE id = $1",
+        )
+        .bind(aset_id).execute(&mut *tx).await?;
+    }
+
+    tx.commit().await?;
+
+    let row: Peminjaman = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+        .bind(id).fetch_one(&s.db).await?;
+    Ok(Json(row))
+}
+
+async fn delete(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    gate(&s).await?;
+    let st: Option<(String,)> = sqlx::query_as("SELECT status FROM peminjaman WHERE id = $1")
+        .bind(id).fetch_optional(&s.db).await?;
+    let Some((status,)) = st else { return Err(AppError::NotFound); };
+    if status == "DIPINJAM" {
+        return Err(AppError::BadRequest(
+            "Pulangkan atau batalkan pinjaman dahulu sebelum padam.".into(),
+        ));
+    }
+    let n = sqlx::query("DELETE FROM peminjaman WHERE id = $1")
+        .bind(id).execute(&s.db).await?.rows_affected();
+    if n == 0 { return Err(AppError::NotFound); }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+const PAGE: &str = include_str!("../templates/peminjaman.html");
