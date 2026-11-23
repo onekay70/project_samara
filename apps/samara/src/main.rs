@@ -1,6 +1,3 @@
-mod inventori;
-mod peminjaman;
-
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::Context;
@@ -9,6 +6,7 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
+use samara::{inventori, peminjaman};
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::dummy_hash,
