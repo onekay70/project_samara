@@ -28,8 +28,23 @@
     </button>
     <nav class="topnav" id="topnav">
       <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
       <div class="user-menu"></div>
     </nav>
+    <div id="notif-panel" class="notif-panel">
+      <div class="notif-panel-head"><span>Notifikasi</span></div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
   </div>
 </header>
 
@@ -72,6 +87,8 @@
 
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
 <script src="/static/js/user-menu.js"></script>
 <script src="/static/js/sidebar.js"></script>
 <script src="/static/js/modules.js"></script>
