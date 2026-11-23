@@ -57,7 +57,10 @@
         <h1>Inventori / Aset</h1>
         <p>Urus aset: tambah, kemaskini, padam dan cari mengikut kod, nama, kategori atau lokasi.</p>
       </div>
-      <button class="btn btn-primary" id="btn-tambah">+ Aset Baharu</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn btn-secondary" id="btn-export" href="/api/inventori/aset/export.csv">Eksport CSV</a>
+        <button class="btn btn-primary" id="btn-tambah">+ Aset Baharu</button>
+      </div>
     </div>
 
     <div class="card">

@@ -57,7 +57,10 @@
         <h1>Peminjaman Aset</h1>
         <p>Rekod pinjaman aset inventori: pinjam, pulangkan, batalkan dan cari mengikut peminjam atau aset.</p>
       </div>
-      <button class="btn btn-primary" id="btn-tambah">+ Pinjam Baharu</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn btn-secondary" id="btn-export" href="/api/peminjaman/export.csv">Eksport CSV</a>
+        <button class="btn btn-primary" id="btn-tambah">+ Pinjam Baharu</button>
+      </div>
     </div>
 
     <div class="card">

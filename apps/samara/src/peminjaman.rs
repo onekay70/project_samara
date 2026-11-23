@@ -3,8 +3,8 @@
 
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::Html,
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
     routing::get,
     Json, Router,
 };
@@ -91,11 +91,20 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/peminjaman", get(page))
         .route("/api/peminjaman", get(list).post(create))
+        .route("/api/peminjaman/export.csv", get(export_csv))
         .route("/api/peminjaman/aset-tersedia", get(aset_tersedia))
         .route(
             "/api/peminjaman/:id",
             get(get_one).patch(update).delete(delete),
         )
+}
+
+fn csv_cell(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_owned()
+    }
 }
 
 fn clean(s: &str) -> String { s.trim().to_owned() }
@@ -198,6 +207,59 @@ async fn get_one(
     let row: Option<Peminjaman> = sqlx::query_as(&sql)
         .bind(id).fetch_optional(&s.db).await?;
     Ok(Json(row.ok_or(AppError::NotFound)?))
+}
+
+async fn export_csv(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Query(q): Query<ListQuery>,
+) -> Result<Response, AppError> {
+    gate(&s).await?;
+    require_lihat(&u)?;
+    let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(st) = status { validate_status(st)?; }
+
+    let sql = format!(
+        "{SELECT}
+         WHERE ($1::text IS NULL
+                OR p.peminjam ILIKE '%' || $1 || '%'
+                OR COALESCE(p.jabatan,'') ILIKE '%' || $1 || '%'
+                OR a.kod ILIKE '%' || $1 || '%'
+                OR a.nama ILIKE '%' || $1 || '%')
+           AND ($2::text IS NULL OR p.status = $2)
+         ORDER BY p.tarikh_pinjam DESC
+         LIMIT 5000"
+    );
+    let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
+        .bind(needle).bind(status)
+        .fetch_all(&s.db).await?;
+
+    let mut out = String::from(
+        "aset_kod,aset_nama,peminjam,jabatan,tarikh_pinjam,tarikh_jangka_pulang,tarikh_pulang,status,catatan\n",
+    );
+    for r in &rows {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{}\n",
+            csv_cell(&r.aset_kod),
+            csv_cell(&r.aset_nama),
+            csv_cell(&r.peminjam),
+            csv_cell(r.jabatan.as_deref().unwrap_or("")),
+            r.tarikh_pinjam,
+            r.tarikh_jangka_pulang.map(|d| d.to_string()).unwrap_or_default(),
+            r.tarikh_pulang.map(|d| d.to_string()).unwrap_or_default(),
+            csv_cell(&r.status),
+            csv_cell(r.catatan.as_deref().unwrap_or("")),
+        ));
+    }
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        "attachment; filename=\"peminjaman.csv\"".parse().unwrap(),
+    );
+    Ok((headers, out).into_response())
 }
 
 async fn aset_tersedia(

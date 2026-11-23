@@ -24,9 +24,18 @@ Modul domain hidup dalam `apps/…`. Template siap sedia: [`apps/demo`](../../ap
 
 ### Kit modul domain (CRUD lengkap — disyorkan untuk modul dalam app sedia ada)
 
-Salin folder [`_templates/modul_domain`](../../_templates/modul_domain):
-`modul_x.rs` + `.html` + `.js` + migrasi SQL. Find-replace `modul_x` → nama anda,
-kemudian wire 3 baris di `lib.rs` / `main.rs` (lihat README dalam folder kit).
+**Automatik (disyorkan):**
+
+```bash
+cargo run -p samara_cli -- module add nama_modul --app samara
+# pilihan: --icon 🏫  --sort 230
+```
+
+Salin kit [`_templates/modul_domain`](../../_templates/modul_domain), rename placeholder,
+dan wire `lib.rs` / `main.rs` (register + merge router).
+
+**Manual:** salin fail kit → find-replace `modul_x` → nama anda → wire 3 baris
+(lihat README dalam folder kit).
 
 ### Langkah cepat (disyorkan)
 
@@ -187,3 +196,10 @@ Nyahaktif → route modul pulangkan 404, item menu `is_active = false`. Tiada mu
 
 - Tiada plugin dinamis (`dylib`).
 - Seed alamat PROMIS kekal dalam migrasi enjin (boleh diganti kemudian).
+
+## Backlog (dirancang)
+
+**Enjin:** migrasi app berasingan; semver/CHANGELOG; `/health`; kebenaran enjin lebih lengkap.  
+**Produk:** dashboard domain; eksport CSV; notifikasi domain (cth. pinjaman lewat).  
+**Operasi:** `.env.example` / panduan deploy; DB berasingan per app dalam produksi.  
+**Tangguh:** chat, Elasticsearch, carian global, `dylib`.

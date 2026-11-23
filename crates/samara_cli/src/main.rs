@@ -1,6 +1,7 @@
-//! `samara-cli` — scaffold aplikasi di atas samara_core.
+//! `samara-cli` — scaffold app + tambah modul domain.
 //!
 //!   cargo run -p samara_cli -- new <nama> [--module <kod>] [--port <n>]
+//!   cargo run -p samara_cli -- module add <kod> [--app samara]
 
 use std::{
     env, fs,
@@ -28,32 +29,38 @@ fn run() -> anyhow::Result<()> {
             let opts = NewOpts::parse(&args)?;
             cmd_new(opts)?;
         }
+        "module" => {
+            let sub = args.first().map(String::as_str).unwrap_or("");
+            match sub {
+                "add" => {
+                    let opts = ModuleAddOpts::parse(&args[1..])?;
+                    cmd_module_add(opts)?;
+                }
+                "help" | "--help" | "-h" | "" => print!("{HELP}"),
+                other => anyhow::bail!("subperintah module tidak dikenali: {other}\n\n{HELP}"),
+            }
+        }
         "help" | "--help" | "-h" => print!("{HELP}"),
         other => anyhow::bail!("perintah tidak dikenali: {other}\n\n{HELP}"),
     }
     Ok(())
 }
 
-const HELP: &str = r#"samara-cli — scaffold aplikasi di atas samara_core
+const HELP: &str = r#"samara-cli — scaffold aplikasi & modul di atas samara_core
 
 Guna:
-  cargo run -p samara_cli -- new <nama_app> [pilihan]
-  # atau: target/debug/samara-cli new <nama_app>
+  cargo run -p samara_cli -- new <nama_app> [--module <kod>] [--port <n>]
+  cargo run -p samara_cli -- module add <kod> [--app <nama>] [--icon <emoji>] [--sort <n>]
 
-Pilihan:
-  --module <kod>   Nama modul domain (lalai = nama_app, _ ganti -)
-  --port <n>       Port bind lalai (lalai = 3510 + hash nama)
-
-Contoh:
+Contoh app baharu:
   cargo run -p samara_cli -- new sekolah
   cargo run -p samara_cli -- new klinik --module pesakit --port 3520
-  cargo run -p sekolah
 
-Hasil:
-  apps/<nama>/src/main.rs + <modul>.rs
-  apps/<nama>/migrations/   (sedia untuk skema domain)
-  + member dalam Cargo.toml workspace
+Contoh modul dalam app sedia ada (salin kit + wire):
+  cargo run -p samara_cli -- module add sekolah
+  cargo run -p samara_cli -- module add pesakit --app samara --icon 🏫 --sort 230
 
+Kit: _templates/modul_domain/
 Panduan: crates/samara_core/README.md
 "#;
 
@@ -432,4 +439,268 @@ fn add_workspace_member(root: &Path, member: &str) -> anyhow::Result<()> {
     t.insert_str(after + rel, &format!("\n    \"{member}\","));
     fs::write(&cargo, t)?;
     Ok(())
+}
+
+// =====================================================================
+//  module add — salin kit + wire lib/main
+// =====================================================================
+
+struct ModuleAddOpts {
+    kod:  String,
+    app:  String,
+    icon: String,
+    sort: i32,
+}
+
+impl ModuleAddOpts {
+    fn parse(args: &[String]) -> anyhow::Result<Self> {
+        let mut kod: Option<String> = None;
+        let mut app = "samara".to_string();
+        let mut icon = "📋".to_string();
+        let mut sort: Option<i32> = None;
+        let mut i = 0;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--app" => {
+                    i += 1;
+                    app = args.get(i).ok_or_else(|| anyhow::anyhow!("--app perlukan nilai"))?.clone();
+                }
+                "--icon" => {
+                    i += 1;
+                    icon = args.get(i).ok_or_else(|| anyhow::anyhow!("--icon perlukan nilai"))?.clone();
+                }
+                "--sort" => {
+                    i += 1;
+                    let v = args.get(i).ok_or_else(|| anyhow::anyhow!("--sort perlukan nilai"))?;
+                    sort = Some(v.parse().map_err(|_| anyhow::anyhow!("--sort tidak sah"))?);
+                }
+                flag if flag.starts_with('-') => anyhow::bail!("pilihan tidak dikenali: {flag}"),
+                val => {
+                    if kod.is_some() {
+                        anyhow::bail!("kod modul sudah ditetapkan; argumen lebih: {val}");
+                    }
+                    kod = Some(val.to_string());
+                }
+            }
+            i += 1;
+        }
+        let kod = kod.ok_or_else(|| {
+            anyhow::anyhow!("guna: samara-cli module add <kod> [--app samara] [--icon 📋] [--sort 230]")
+        })?;
+        validate_module(&kod)?;
+        if matches!(kod.as_str(), "inventori" | "peminjaman" | "hello") {
+            anyhow::bail!("kod '{kod}' biasanya sudah wujud — pilih nama lain atau padam manual dulu");
+        }
+        let sort = sort.unwrap_or(300);
+        Ok(Self { kod, app, icon, sort })
+    }
+}
+
+fn cmd_module_add(opts: ModuleAddOpts) -> anyhow::Result<()> {
+    let ModuleAddOpts { kod, app, icon, sort } = opts;
+    let root = workspace_root()?;
+    let kit = root.join("_templates/modul_domain");
+    if !kit.join("modul_x.rs").is_file() {
+        anyhow::bail!("kit tidak jumpa: {}", kit.display());
+    }
+
+    let app_dir = root.join("apps").join(&app);
+    if !app_dir.join("src/main.rs").is_file() {
+        anyhow::bail!("app tidak jumpa: {}", app_dir.display());
+    }
+
+    let title = title_case(&kod);
+    let audit = kod.to_ascii_uppercase();
+
+    // Destinasi
+    let src_rs = app_dir.join("src").join(format!("{kod}.rs"));
+    let html = app_dir.join("templates").join(format!("{kod}.html"));
+    let js = app_dir.join("static/js").join(format!("{kod}.js"));
+    let mig_dir = app_dir.join("migrations");
+    fs::create_dir_all(app_dir.join("templates"))?;
+    fs::create_dir_all(app_dir.join("static/js"))?;
+    fs::create_dir_all(&mig_dir)?;
+
+    if src_rs.exists() || html.exists() || js.exists() {
+        anyhow::bail!("fail modul '{kod}' sudah wujud dalam apps/{app} — batalkan untuk elak tulis ganti");
+    }
+
+    let mig_name = next_migration_filename(&mig_dir, &kod)?;
+    let mig_path = mig_dir.join(&mig_name);
+
+    // Salin + replace placeholder
+    write_replaced(&kit.join("modul_x.rs"), &src_rs, &kod, &title, &audit)?;
+    write_replaced(&kit.join("modul_x.html"), &html, &kod, &title, &audit)?;
+    write_replaced(&kit.join("modul_x.js"), &js, &kod, &title, &audit)?;
+    write_replaced(&kit.join("20250101999999_modul_x.sql"), &mig_path, &kod, &title, &audit)?;
+
+    // Wire lib.rs (jika ada) atau main.rs mod
+    let lib_path = app_dir.join("src/lib.rs");
+    if lib_path.is_file() {
+        wire_lib_mod(&lib_path, &kod)?;
+    } else {
+        wire_main_mod(&app_dir.join("src/main.rs"), &kod)?;
+    }
+
+    let main_path = app_dir.join("src/main.rs");
+    wire_register_and_router(&main_path, &kod, &title, &icon, sort)?;
+
+    // Pastikan ServeDir /app-static wujud untuk produk gaya samara
+    let main_txt = fs::read_to_string(&main_path)?;
+    if !main_txt.contains("/app-static") {
+        println!("⚠️  apps/{app} tiada nest /app-static — JS modul di /app-static/js/{kod}.js mungkin 404.");
+        println!("    Rujuk apps/samara/src/main.rs (ServeDir) jika perlu.");
+    }
+
+    println!("✅ Modul `{kod}` ditambah ke apps/{app}");
+    println!("   src/{kod}.rs");
+    println!("   templates/{kod}.html");
+    println!("   static/js/{kod}.js");
+    println!("   migrations/{mig_name}");
+    println!("   + wire lib/main (register + merge router)");
+    println!();
+    println!("   Seterusnya: cargo run -p {app}");
+    println!("   Halaman: /{kod}  ·  Toggle: /admin/modules");
+    Ok(())
+}
+
+fn write_replaced(from: &Path, to: &Path, kod: &str, title: &str, audit: &str) -> anyhow::Result<()> {
+    let mut s = fs::read_to_string(from)?;
+    s = s.replace("modul_x", kod);
+    s = s.replace("Modul X", title);
+    s = s.replace("MODUL_X", audit);
+    fs::write(to, s)?;
+    Ok(())
+}
+
+fn next_migration_filename(dir: &Path, kod: &str) -> anyhow::Result<String> {
+    let mut max: u64 = 2025_01_01_000_000;
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if let Some(prefix) = name.split('_').next() {
+                if let Ok(n) = prefix.parse::<u64>() {
+                    max = max.max(n);
+                }
+            }
+        }
+    }
+    Ok(format!("{}_{}.sql", max + 1, kod))
+}
+
+fn wire_lib_mod(lib: &Path, kod: &str) -> anyhow::Result<()> {
+    let mut t = fs::read_to_string(lib)?;
+    let line = format!("pub mod {kod};");
+    if t.contains(&line) || t.contains(&format!("pub mod {kod} ")) {
+        return Ok(());
+    }
+    if !t.ends_with('\n') {
+        t.push('\n');
+    }
+    t.push_str(&line);
+    t.push('\n');
+    fs::write(lib, t)?;
+    Ok(())
+}
+
+fn wire_main_mod(main: &Path, kod: &str) -> anyhow::Result<()> {
+    let mut t = fs::read_to_string(main)?;
+    let line = format!("mod {kod};");
+    if t.contains(&line) || t.contains(&format!("use samara::{{{kod}")) || t.contains(&format!("{kod}::")) {
+        // mungkin sudah diimport melalui crate lib
+        if t.contains(&format!("mod {kod};")) {
+            return Ok(());
+        }
+    }
+    // Selepas baris `mod ...;` terakhir di bahagian atas, atau sebelum `use `
+    if let Some(pos) = t.find("\nuse ") {
+        t.insert_str(pos + 1, &format!("{line}\n"));
+    } else {
+        t = format!("{line}\n{t}");
+    }
+    fs::write(main, t)?;
+    Ok(())
+}
+
+fn wire_register_and_router(
+    main: &Path, kod: &str, title: &str, icon: &str, sort: i32,
+) -> anyhow::Result<()> {
+    let mut t = fs::read_to_string(main)?;
+    if t.contains(&format!("{kod}::KOD")) {
+        println!("ℹ️  ModuleSpec untuk {kod} nampak sudah ada — skip register.");
+    } else {
+        let spec = format!(
+            r#"
+        ModuleSpec {{
+            kod: {kod}::KOD,
+            nama: "{title}",
+            keterangan: "Pengurusan {title} (CRUD + carian)",
+            sort_order: {sort},
+            menu_title: Some("{title}"),
+            menu_url: Some("/{kod}"),
+            menu_icon: Some("{icon}"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        }},"#
+        );
+        // Sisip sebelum penutup array register: cari `modules::register` kemudian `]).await`
+        let Some(reg_at) = t.find("modules::register") else {
+            anyhow::bail!("tidak jumpa modules::register dalam main.rs — wire ModuleSpec secara manual");
+        };
+        let after = &t[reg_at..];
+        let Some(rel_end) = after.find("]).await") else {
+            anyhow::bail!("tidak jumpa ]).await selepas modules::register");
+        };
+        let insert_at = reg_at + rel_end;
+        t.insert_str(insert_at, &spec);
+    }
+
+    // Merge router
+    if t.contains(&format!("{kod}::router()")) {
+        println!("ℹ️  router() untuk {kod} nampak sudah ada — skip merge.");
+    } else if let Some(pos) = find_router_merge_point(&t) {
+        t.insert_str(pos, &format!(".merge({kod}::router())"));
+    } else {
+        anyhow::bail!(
+            "tidak jumpa corak router untuk merge — tambah `.merge({kod}::router())` secara manual"
+        );
+    }
+
+    ensure_samara_use_import(&mut t, kod);
+
+    fs::write(main, t)?;
+    Ok(())
+}
+
+/// Pastikan `use samara::{..., kod, ...}` mengandungi modul (elak false-positive dari "/kod" dalam string).
+fn ensure_samara_use_import(t: &mut String, kod: &str) {
+    const PREFIX: &str = "use samara::{";
+    let Some(start) = t.find(PREFIX) else { return };
+    let after = start + PREFIX.len();
+    let Some(rel) = t[after..].find('}') else { return };
+    let end = after + rel;
+    let inside = &t[after..end];
+    if inside.split(',').any(|p| p.trim() == kod) {
+        return;
+    }
+    t.insert_str(after, &format!("{kod}, "));
+}
+
+/// Cari titik selepas `something::router()` untuk sisip `.merge(...)`.
+fn find_router_merge_point(t: &str) -> Option<usize> {
+    // Utama: `let extra = ...router()...;` — sisip sebelum `;` pada baris extra
+    if let Some(extra_at) = t.find("let extra =") {
+        let line_end = t[extra_at..].find(';')?;
+        return Some(extra_at + line_end);
+    }
+    // Demo: build_app(state, &cfg, hello::router())
+    let needle = "build_app(state, &cfg, ";
+    let at = t.find(needle)?;
+    let start = at + needle.len();
+    // jumpa penutup `)` berpasangan mudah: cari `)?` atau `);` selepas router
+    let rest = &t[start..];
+    if let Some(r) = rest.find("::router()") {
+        let after_router = start + r + "::router()".len();
+        return Some(after_router);
+    }
+    None
 }

@@ -3,8 +3,8 @@
 
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::Html,
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
     routing::get,
     Json, Router,
 };
@@ -81,14 +81,20 @@ pub struct UpdateAset {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/inventori", get(page))
-        .route(
-            "/api/inventori/aset",
-            get(list).post(create),
-        )
+        .route("/api/inventori/aset", get(list).post(create))
+        .route("/api/inventori/aset/export.csv", get(export_csv))
         .route(
             "/api/inventori/aset/:id",
             get(get_one).patch(update).delete(delete),
         )
+}
+
+fn csv_cell(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_owned()
+    }
 }
 
 fn clean(s: &str) -> String { s.trim().to_owned() }
@@ -165,6 +171,54 @@ async fn list(
         "total": total,
         "total_pages": pages.max(1),
     })))
+}
+
+async fn export_csv(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Query(q): Query<ListQuery>,
+) -> Result<Response, AppError> {
+    gate(&s).await?;
+    require_lihat(&u)?;
+    let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(st) = status { validate_status(st)?; }
+
+    let rows: Vec<Aset> = sqlx::query_as(
+        r#"SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
+                  created_by, created_at, updated_at
+           FROM inventori_aset
+           WHERE ($1::text IS NULL OR nama ILIKE '%' || $1 || '%' OR kod ILIKE '%' || $1 || '%'
+                  OR COALESCE(kategori,'') ILIKE '%' || $1 || '%'
+                  OR COALESCE(lokasi,'') ILIKE '%' || $1 || '%')
+             AND ($2::text IS NULL OR status = $2)
+           ORDER BY kod
+           LIMIT 5000"#,
+    )
+    .bind(needle).bind(status)
+    .fetch_all(&s.db).await?;
+
+    let mut out = String::from("kod,nama,kategori,lokasi,status,kuantiti,catatan\n");
+    for r in &rows {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            csv_cell(&r.kod),
+            csv_cell(&r.nama),
+            csv_cell(r.kategori.as_deref().unwrap_or("")),
+            csv_cell(r.lokasi.as_deref().unwrap_or("")),
+            csv_cell(&r.status),
+            r.kuantiti,
+            csv_cell(r.catatan.as_deref().unwrap_or("")),
+        ));
+    }
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        "attachment; filename=\"inventori_aset.csv\"".parse().unwrap(),
+    );
+    Ok((headers, out).into_response())
 }
 
 async fn get_one(

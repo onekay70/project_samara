@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Laporan · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Laporan</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+    <div id="notif-panel" class="notif-panel">
+      <div class="notif-panel-head"><span>Notifikasi</span></div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Laporan</h1>
+        <p>Urus rekod: tambah, kemaskini, padam dan cari mengikut kod atau nama.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-tambah">+ Rekod Baharu</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Senarai Rekod</h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="cari" class="search-input" type="search" placeholder="Cari kod, nama…" />
+          <select id="tapis-status" class="search-input" style="width:auto;">
+            <option value="">Semua status</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="TIDAK_AKTIF">Tidak aktif</option>
+            <option value="ARKIB">Arkib</option>
+          </select>
+          <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Kod</th>
+              <th>Nama</th>
+              <th style="width:120px;">Status</th>
+              <th>Catatan</th>
+              <th style="width:140px;text-align:right;">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="body-rekod">
+            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <div class="pagination-info" id="page-info"></div>
+        <div class="page-btns" id="page-btns"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-rekod">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-title">Rekod Baharu</h3>
+        <p id="modal-sub">Isi maklumat rekod Laporan.</p>
+      </div>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert" class="alert"></div>
+      <form id="form-rekod">
+        <div class="field">
+          <label>Kod *</label>
+          <input name="kod" required maxlength="40" placeholder="MDX-001" />
+        </div>
+        <div class="field">
+          <label>Nama *</label>
+          <input name="nama" required minlength="2" placeholder="Nama rekod" />
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select name="status">
+            <option value="AKTIF">Aktif</option>
+            <option value="TIDAK_AKTIF">Tidak aktif</option>
+            <option value="ARKIB">Arkib</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Catatan</label>
+          <textarea name="catatan" rows="2" maxlength="500"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-area"></div>
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/app-static/js/laporan.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

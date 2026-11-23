@@ -4,7 +4,16 @@ Template **CRUD + carian** siap shell enjin (topbar BM/notif/roles, sidebar, pag
 
 Placeholder: `modul_x` / `Modul X`. Ganti semua dengan nama modul anda.
 
-## 1. Salin fail
+## Cara pantas (CLI)
+
+```bash
+cargo run -p samara_cli -- module add nama_modul --app samara
+# pilihan: --icon 🏫  --sort 230
+```
+
+CLI salin kit, rename, dan wire `lib.rs` / `main.rs` automatik.
+
+## 1. Salin fail (manual)
 
 Dari root workspace, contoh modul `sekolah` dalam produk `apps/samara`:
 

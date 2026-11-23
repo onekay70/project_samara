@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Dashboard Domain</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+    <div id="notif-panel" class="notif-panel">
+      <div class="notif-panel-head"><span>Notifikasi</span></div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Dashboard Domain</h1>
+        <p>Ringkasan Inventori &amp; Peminjaman. Auto-kemas kini setiap 10 saat.</p>
+      </div>
+      <div class="meta">Dikemas kini: <span id="dikemas">—</span></div>
+    </div>
+
+    <div class="stat-grid" id="stat-inv">
+      <div class="stat">
+        <div class="label">Jumlah Aset</div>
+        <div class="value" id="inv-jumlah">—</div>
+        <div class="foot"><a href="/inventori">Buka Inventori</a></div>
+      </div>
+      <div class="stat">
+        <div class="label">Aset Aktif</div>
+        <div class="value" id="inv-aktif">—</div>
+        <div class="foot">Status AKTIF</div>
+      </div>
+      <div class="stat">
+        <div class="label">Aset Dipinjam</div>
+        <div class="value" id="inv-pinjam">—</div>
+        <div class="foot">Status DIPINJAM</div>
+      </div>
+    </div>
+
+    <div class="stat-grid" style="margin-top:16px;" id="stat-pinjam">
+      <div class="stat">
+        <div class="label">Pinjaman Aktif</div>
+        <div class="value" id="pj-aktif">—</div>
+        <div class="foot"><a href="/peminjaman">Buka Peminjaman</a></div>
+      </div>
+      <div class="stat">
+        <div class="label">Lewat Pulang</div>
+        <div class="value" id="pj-lewat" style="color:var(--danger,#b3453a);">—</div>
+        <div class="foot">Melebihi jangka pulang</div>
+      </div>
+      <div class="stat">
+        <div class="label">Sudah Dipulangkan</div>
+        <div class="value" id="pj-pulang">—</div>
+        <div class="foot">Sejarah DIPULANGKAN</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/app-static/js/dashboard.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

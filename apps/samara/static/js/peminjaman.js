@@ -136,6 +136,19 @@
     });
   }
 
+  function syncExportHref() {
+    const a = $('btn-export');
+    if (!a) return;
+    const q = new URLSearchParams({
+      q: $('cari')?.value.trim() || '',
+      status: $('tapis-status')?.value || '',
+    });
+    a.href = '/api/peminjaman/export.csv?' + q;
+  }
+  $('cari')?.addEventListener('input', syncExportHref);
+  $('tapis-status')?.addEventListener('change', syncExportHref);
+  syncExportHref();
+
   $('btn-tambah')?.addEventListener('click', () => openModal(null));
   modal?.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
 

@@ -6,7 +6,7 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use samara::{inventori, peminjaman};
+use samara::{dashboard, inventori, laporan, peminjaman};
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::dummy_hash,
@@ -60,6 +60,16 @@ async fn main() -> anyhow::Result<()> {
 
     let module_flags = modules::register(&db, &[
         ModuleSpec {
+            kod: dashboard::KOD,
+            nama: "Dashboard",
+            keterangan: "Ringkasan inventori & peminjaman (poll)",
+            sort_order: 200,
+            menu_title: Some("Dashboard"),
+            menu_url: Some("/dashboard"),
+            menu_icon: Some("📊"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
+        ModuleSpec {
             kod: inventori::KOD,
             nama: "Inventori",
             keterangan: "Pengurusan aset inventori (CRUD + carian)",
@@ -79,8 +89,19 @@ async fn main() -> anyhow::Result<()> {
             menu_icon: Some(" Recip"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
+    
+        ModuleSpec {
+            kod: laporan::KOD,
+            nama: "Laporan",
+            keterangan: "Pengurusan Laporan (CRUD + carian)",
+            sort_order: 230,
+            menu_title: Some("Laporan"),
+            menu_url: Some("/laporan"),
+            menu_icon: Some("📑"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
     ]).await?;
-    tracing::info!("✅ Modul Inventori & Peminjaman didaftarkan.");
+    tracing::info!("✅ Modul domain didaftarkan.");
 
     let _ = dummy_hash();
     session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
@@ -128,7 +149,10 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
-    let extra = inventori::router().merge(peminjaman::router());
+    let extra = dashboard::router()
+        .merge(inventori::router())
+        .merge(peminjaman::router())
+        .merge(laporan::router());
     let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 
@@ -137,7 +161,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — /inventori · /peminjaman",
+        "🟢 {} berjalan di http://{} — /dashboard · /inventori · /peminjaman · /laporan",
         cfg.app_name, addr
     );
 
