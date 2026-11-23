@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<title>Dashboard · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub" id="user-role">—</div>
+      </div>
+    </div>
+
+    <!-- Satu butang sahaja — untuk toggle sidebar -->
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+  <div id="notif-panel" class="notif-panel">
+    <div class="notif-panel-head"><span>Notifikasi</span></div>
+    <div id="notif-list" class="notif-list"></div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:100%;">
+    <div class="page-head">
+      <h1>Selamat datang, <span id="user-nama">—</span></h1>
+      <p>Ringkasan status sistem {{APP_NAME}}.</p>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="label">Status Sistem</div>
+        <div class="value" style="color:#4f8a5b; font-size:16px;">● Beroperasi</div>
+        <div class="foot">Uptime &amp; respons normal</div>
+      </div>
+      <div class="stat">
+        <div class="label">Jumlah Pengguna</div>
+        <div class="value" id="stat-jumlah">—</div>
+        <div class="foot">Dalaman &amp; luaran</div>
+      </div>
+      <div class="stat">
+        <div class="label">Keselamatan</div>
+        <div class="value" style="font-size:16px;">Argon2id · RBAC</div>
+        <div class="foot">Security headers aktif</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Modul Utama</h2>
+      </div>
+      <div style="padding: 20px; display:grid; gap:12px; grid-template-columns: repeat(auto-fit,minmax(240px,1fr));">
+        <a href="/admin/pengguna" class="card" style="padding:18px; display:block;">
+          <div style="font-weight:600;">Pengurusan Pengguna</div>
+          <div style="font-size:13px; color:var(--text-2); margin-top:4px;">
+            Lihat, cari, dan urus pengguna sistem.
+          </div>
+        </a>
+        <a href="/admin/pengumuman" class="card" style="padding:18px; display:block;">
+          <div style="font-weight:600;">Pengurusan Pengumuman</div>
+          <div style="font-size:13px; color:var(--text-2); margin-top:4px;">
+            Lihat, cari, dan urus pengumuman sistem.
+          </div>
+        </a>
+        <a href="/admin/audit" class="card" style="padding:18px; display:block;">
+          <div style="font-weight:600;">Pengurusan Audit</div>
+          <div style="font-size:13px; color:var(--text-2); margin-top:4px;">
+            Lihat, cari, dan urus rekod audit sistem.
+          </div>
+        </a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<!-- Skrip utama (mount UI) -->
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+
+<script>
+// ---- Toggle sidebar (mobile) ----
+document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar')?.classList.toggle('open');
+});
+
+// Klik luar → tutup sidebar
+document.addEventListener('click', (e) => {
+  const sb = document.getElementById('sidebar');
+  const tg = document.getElementById('sidebar-toggle');
+  if (!sb || !sb.classList.contains('open')) return;
+  if (!sb.contains(e.target) && !tg?.contains(e.target)) {
+    sb.classList.remove('open');
+  }
+});
+
+// Resize ke desktop → tutup drawer
+window.addEventListener('resize', () => {
+  if (window.innerWidth >= 768) {
+    document.getElementById('sidebar')?.classList.remove('open');
+  }
+});
+
+// ---- Muat user info + stat ----
+(async () => {
+  const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  if (!r.ok) return location.href = '/login';
+  const u = await r.json();
+  await window.samaraRoles.ready;
+
+  document.getElementById('user-nama').textContent = u.nama_penuh;
+
+  const roles = u.roles && u.roles.length ? u.roles : [u.role];
+  document.getElementById('user-role').textContent = roles
+    .map(r => window.samaraRoles.label(r))
+    .join(' · ');
+
+  // Statistik pengguna
+  const r2 = await fetch('/api/admin/pengguna?page=1&per_page=1', { credentials: 'same-origin' });
+  if (r2.ok) {
+    const d = await r2.json();
+    document.getElementById('stat-jumlah').textContent = d.total;
+  }
+})();
+</script>
+
+</body>
+</html>

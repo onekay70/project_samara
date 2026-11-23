@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<title>Portal Saya · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Portal Pengguna</div>
+      </div>
+    </div>
+
+    <!-- Satu butang sahaja — untuk toggle sidebar -->
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+  <div id="notif-panel" class="notif-panel">
+    <div class="notif-panel-head"><span>Notifikasi</span></div>
+    <div id="notif-list" class="notif-list"></div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:100%;">
+    <div class="page-head">
+      <h1>Selamat datang, <span id="user-nama">—</span></h1>
+      <p>Status akaun dan ringkasan aktiviti anda.</p>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="label">Status Akaun</div>
+        <div class="value" style="color:#16a34a;font-size:16px;">● Aktif</div>
+        <div class="foot">Semua fungsi tersedia</div>
+      </div>
+      <div class="stat">
+        <div class="label">Peranan</div>
+        <div class="value" style="font-size:16px;" id="user-role">—</div>
+        <div class="foot">Pengguna Luaran</div>
+      </div>
+      <div class="stat">
+        <div class="label">Keselamatan</div>
+        <div class="value" style="font-size:16px;color:#16a34a;" id="pw-status">—</div>
+        <div class="foot">Status kata laluan</div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:24px;">
+      <h2 style="font-size:16px;margin-bottom:8px;">Aktiviti Anda</h2>
+      <p style="color:var(--text-2);font-size:14px;">
+        Halaman permohonan & status akan dipaparkan di sini pada fasa akan datang.
+      </p>
+    </div>
+  </main>
+</div>
+
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<!-- Skrip utama (mount UI) -->
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script>
+(async () => {
+  const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  if (!r.ok) return location.href = '/login';
+  const u = await r.json();
+  document.getElementById('user-nama').textContent = u.nama_penuh;
+  document.getElementById('user-role').textContent = u.role;
+  document.getElementById('pw-status').textContent =
+    u.require_password_change ? '⚠️ Perlu tukar' : '✓ Selamat';
+})();
+document.getElementById('logout').addEventListener('click', async (e) => {
+  e.preventDefault();
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  location.href = '/';
+});
+</script>
+
+</body>
+</html>

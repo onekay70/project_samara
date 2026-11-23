@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Portal Cards · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Portal Cards</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+  <div id="notif-panel" class="notif-panel">
+    <div class="notif-panel-head"><span>Notifikasi</span></div>
+    <div id="notif-list" class="notif-list"></div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:100%;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Portal Cards</h1>
+        <p>Urus kad maklumat di Public Portal.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-tambah">+ Kad Baharu</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Senarai Kad</h2>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input id="cari" class="search-input" type="search" placeholder="Cari tajuk..." />
+          <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:60px;">Urutan</th>
+              <th style="width:60px;">Ikon</th>
+              <th>Tajuk &amp; Keterangan</th>
+              <th style="width:100px;">Status</th>
+              <th style="width:120px; text-align:right;">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="body-cards">
+            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <div class="pagination-info" id="page-info"></div>
+        <div class="page-btns" id="page-btns"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modal-card">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head">
+      <div><h3 id="mc-title">Kad Baharu</h3><p>Isi maklumat kad.</p></div>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="mc-alert" class="alert"></div>
+      <form id="form-card">
+        <div class="grid-2">
+          <div class="field">
+            <label>Ikon (emoji)</label>
+            <input name="icon" maxlength="4" placeholder="📌" />
+          </div>
+          <div class="field">
+            <label>Urutan</label>
+            <input name="layout_order" type="number" min="0" value="10" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Tajuk *</label>
+          <input name="title" required minlength="2" />
+        </div>
+        <div class="field">
+          <label>Keterangan *</label>
+          <textarea name="description" rows="3" required minlength="3"
+                    style="width:100%;padding:10px 12px;font-family:inherit;
+                           border:1px solid var(--border-2);border-radius:8px;
+                           background:var(--surface);color:var(--text);"></textarea>
+        </div>
+        <div class="field">
+          <label>Link URL (opsional)</label>
+          <input name="link_url" placeholder="/daftar" />
+        </div>
+        <div class="field" id="wrap-active" style="display:none;">
+          <label>
+            <input type="checkbox" name="is_active" />
+            Aktif (paparkan di portal)
+          </label>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-area"></div>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/static/js/portal_cards.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

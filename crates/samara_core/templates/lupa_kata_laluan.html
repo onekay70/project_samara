@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lupa Kata Laluan · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- Topbar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Portal Rasmi</div>
+      </div>
+    </div>
+
+    <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <nav class="topnav" id="topnav">
+      <a href="/" data-i18n="nav.home">Utama</a>
+      <a href="/daftar" data-i18n="nav.register">Daftar</a>
+      <a href="/login" data-i18n="nav.login">Log Masuk</a>
+
+      <!-- Theme switcher (auto-mount) -->
+      <div class="theme-switch"></div>
+
+      <!-- Language toggle -->
+      <button type="button" class="btn btn-ghost btn-sm lang-btn" title="Tukar bahasa">
+        <span class="lang-btn-label">BM</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Announcement container (kosong, JS akan isi) -->
+  <div id="ann-container"></div>
+</header>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+    <h1>Lupa Kata Laluan</h1>
+    <p class="sub">Masukkan emel berdaftar. Pautan pemulihan akan dihantar ke emel anda.</p>
+
+    <div id="alert" class="alert"></div>
+
+    <form id="borang-lupa" autocomplete="off">
+      <div class="field">
+        <label>No. Kad Pengenalan *</label>
+        <input name="no_kp" required placeholder="900101-14-5566" />
+      </div>
+      <div class="field">
+        <label>Emel Berdaftar *</label>
+        <input type="email" name="emel" required />
+      </div>
+
+      <div class="field">
+        <label>Pengesahan Keselamatan *</label>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <input id="captcha-answer" name="captcha-answer" type="number" required
+                placeholder="Jawapan" style="flex:1;" />
+          <div id="captcha-q"
+              style="font-family:var(--mono); background:var(--surface-2);
+                      padding:10px 14px; border-radius:8px; border:1px solid var(--border);
+                      font-weight:600; user-select:none;">
+            ...
+          </div>
+          <button type="button" id="captcha-refresh" class="btn btn-ghost btn-sm"
+                  title="Soalan baharu">↻</button>
+        </div>
+        <input type="hidden" name="captcha_token" id="captcha-token" />
+      </div>
+
+      <button type="submit" class="btn btn-primary">Hantar Permintaan Reset</button>
+    </form>
+
+    <div class="auth-footer">
+      <a href="/login">← Kembali ke Log Masuk</a>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/announcement.js"></script>
+<script>
+  // Hamburger toggle
+  document.getElementById('nav-toggle')?.addEventListener('click', () => {
+    document.getElementById('topnav')?.classList.toggle('open');
+  });
+</script>
+<script>
+// ---- Elemen ----
+const form = document.getElementById('borang-lupa');
+const box  = document.getElementById('alert');
+const cQ   = document.getElementById('captcha-q');
+const cTok = document.getElementById('captcha-token');
+const cAns = document.getElementById('captcha-answer');
+const cRef = document.getElementById('captcha-refresh');
+const btn  = form.querySelector('button[type="submit"]');
+
+// ---- Alert helper ----
+const alertBox = (m, ok = true) => {
+  box.textContent = m;
+  box.className = 'alert show ' + (ok ? 'alert-ok' : 'alert-error');
+};
+
+// ---- Muat / refresh CAPTCHA ----
+async function muatCaptcha() {
+  try {
+    const r = await fetch('/api/auth/captcha', { credentials: 'same-origin' });
+    const d = await r.json();
+    cQ.textContent = d.question;
+    cTok.value     = d.token;
+    cAns.value     = '';
+    cAns.focus();
+  } catch {
+    cQ.textContent = '⚠️ Gagal muat captcha';
+  }
+}
+
+cRef?.addEventListener('click', muatCaptcha);
+
+// ---- Submit ----
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const fd = new FormData(form);
+  const no_kp = (fd.get('no_kp') || '').toString().trim();
+  const emel  = (fd.get('emel')  || '').toString().trim();
+
+  if (!no_kp || !emel) {
+    alertBox('Sila isi No. Kad Pengenalan dan Emel.', false);
+    return;
+  }
+  if (!cAns.value) {
+    alertBox('Sila jawab soalan pengesahan keselamatan.', false);
+    return;
+  }
+
+  btn.disabled = true;
+  const prev = btn.textContent;
+  btn.textContent = 'Menghantar...';
+
+  try {
+    const r = await fetch('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        no_kp:          no_kp,
+        emel:           emel,
+        captcha_token:  cTok.value,
+        captcha_answer: parseInt(cAns.value, 10) || 0,
+      }),
+    });
+
+    const d = await r.json();
+
+    if (r.ok) {
+      alertBox('✅ ' + (d.mesej || 'Permintaan dihantar.'));
+      form.reset();
+      muatCaptcha();
+    } else {
+      alertBox('⚠️ ' + (d.ralat || 'Gagal menghantar permintaan.'), false);
+      muatCaptcha();                    // refresh captcha supaya boleh cuba lagi
+    }
+  } catch (err) {
+    console.error('[SAMARA] forgot-password error:', err);
+    alertBox('Ralat rangkaian. Sila cuba lagi.', false);
+    muatCaptcha();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+});
+
+// ---- Init ----
+muatCaptcha();
+</script>
+</body>
+</html>

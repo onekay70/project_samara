@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/samara_core",
+    "apps/samara",
+    "apps/demo",
+]
+default-members = ["apps/samara"]

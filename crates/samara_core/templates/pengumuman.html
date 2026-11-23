@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pengumuman · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Pengumuman</div>
+      </div>
+    </div>
+
+    <!-- 2. ⭐ BUTANG TOGGLE SIDEBAR (letak di sini) -->
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>  
+      <div class="user-menu"></div>
+    </nav>
+    <div id="notif-panel" class="notif-panel">
+      <div class="notif-panel-head"><span>Notifikasi</span></div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:100%;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Pengumuman Portal</h1>
+        <p>Urus pengumuman yang dipaparkan di portal awam.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="cari" class="search-input" type="search" placeholder="Cari tajuk..." />
+        <select id="tapisan-jenis" class="search-input" style="width:auto;">
+          <option value="">Semua Jenis</option>
+          <option value="INFO">INFO</option>
+          <option value="WARNING">WARNING</option>
+          <option value="PROMO">PROMO</option>
+        </select>
+        <button class="btn btn-primary" id="btn-tambah">+ Pengumuman Baharu</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Senarai Pengumuman</h2>
+        <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:32%;">Tajuk</th>
+              <th>Kandungan</th>
+              <th style="width:100px;">Jenis</th>
+              <th style="width:90px;">Status</th>
+              <th style="width:150px;">Tarikh</th>
+              <th style="width:90px; text-align:right;">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="body-ann">
+            <tr><td colspan="6"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ⭐ PAGINATION FOOTER — mesti ada -->
+      <div class="pagination">
+        <div class="pagination-info" id="page-info"></div>
+        <div class="page-btns" id="page-btns"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL -->
+<div class="modal-backdrop" id="modal-ann">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-title">Pengumuman Baharu</h3>
+        <p id="modal-sub">Isi maklumat pengumuman.</p>
+      </div>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert" class="alert"></div>
+      <form id="form-ann">
+        <div class="field">
+          <label>Tajuk *</label>
+          <input name="title" required minlength="3" />
+        </div>
+        <div class="field">
+          <label>Kandungan *</label>
+          <textarea name="content" rows="4" required minlength="3"
+                    style="width:100%;padding:10px 12px;font-family:inherit;
+                           border:1px solid var(--border-2);border-radius:8px;
+                           background:var(--surface);color:var(--text);"></textarea>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Jenis *</label>
+            <select name="kind" required>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="PROMO">PROMO</option>
+            </select>
+          </div>
+          <div class="field" id="wrap-status" style="display:none;">
+            <label>Status</label>
+            <select name="is_active">
+              <option value="true">Aktif</option>
+              <option value="false">Tidak Aktif</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Tarikh Tamat (opsional)</label>
+          <input type="datetime-local" name="ends_at" />
+          <div class="hint">Biarkan kosong jika tidak mahu luput.</div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-area"></div>
+<footer class="foot" data-i18n="footer.copy">© 2025 {{APP_NAME}}</footer>
+
+<!-- Skrip utama (mount UI) -->
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/pengumuman.js"></script>
+<script>
+  document.getElementById('nav-toggle')?.addEventListener('click', () => {
+    document.getElementById('topnav')?.classList.toggle('open');
+  });
+  document.getElementById('logout')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    location.href = '/';
+  });
+</script>
+
+</body>
+</html>

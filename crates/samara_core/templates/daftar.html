@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Daftar · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- Topbar -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Portal Rasmi</div>
+      </div>
+    </div>
+
+    <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <nav class="topnav" id="topnav">
+      <a href="/" data-i18n="nav.home">Utama</a>
+      <a href="/daftar" data-i18n="nav.register">Daftar</a>
+      <a href="/login" data-i18n="nav.login">Log Masuk</a>
+
+      <!-- Theme switcher (auto-mount) -->
+      <div class="theme-switch"></div>
+
+      <!-- Language toggle -->
+      <button type="button" class="btn btn-ghost btn-sm lang-btn" title="Tukar bahasa">
+        <span class="lang-btn-label">BM</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Announcement container (kosong, JS akan isi) -->
+  <div id="ann-container"></div>
+</header>
+
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width:520px;">
+    <h1>Daftar Akaun</h1>
+    <p class="sub">Sila lengkapkan maklumat. Medan bertanda * wajib.</p>
+
+    <div id="alert" class="alert"></div>
+
+    <form id="borang-daftar" autocomplete="off">
+      <div class="field">
+        <label>Nama Penuh *</label>
+        <input name="nama_penuh" required minlength="3" />
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>Emel *</label>
+          <input type="email" name="emel" required />
+        </div>
+        <div class="field">
+          <label>No. Telefon</label>
+          <input name="no_telefon" />
+        </div>
+      </div>
+      <div class="field">
+        <label>No. Kad Pengenalan</label>
+        <input name="no_kp" />
+      </div>
+      <div id="alamat-box"></div>
+      <div class="field">
+        <label>Pengesahan Keselamatan *</label>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <input id="captcha-answer" type="number" required min="0" max="999" step="1"
+                 placeholder="Jawapan" style="flex:1;" />
+          <div id="captcha-q"
+               style="font-family:var(--mono); background:var(--surface-2);
+                      padding:10px 14px; border-radius:8px; border:1px solid var(--border);
+                      font-weight:600; user-select:none;">...</div>
+          <button type="button" id="captcha-refresh" class="btn btn-ghost btn-sm"
+                  title="Soalan baharu">↻</button>
+        </div>
+        <input type="hidden" id="captcha-token" />
+      </div>
+      <div class="alert alert-ok show" style="background:#eef7ff;border-color:#cce4ff;color:#1a5490;">
+        ℹ️ Kata laluan sementara akan dijana automatik dan dihantar ke emel anda.
+      </div>
+      <button type="submit" class="btn btn-primary" id="btn">Hantar Pendaftaran</button>
+    </form>
+
+    <div class="auth-footer">
+      Sudah ada akaun? <a href="/login">Log masuk</a>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/announcement.js"></script>
+<script src="/static/js/address-picker.js"></script>
+<script>
+  // Hamburger toggle
+  document.getElementById('nav-toggle')?.addEventListener('click', () => {
+    document.getElementById('topnav')?.classList.toggle('open');
+  });
+</script>
+<script>
+const form = document.getElementById('borang-daftar');
+const btn  = document.getElementById('btn');
+const box  = document.getElementById('alert');
+const addr = samaraAddress.mount(document.getElementById('alamat-box'));
+const cAns = document.getElementById('captcha-answer');
+const cQ   = document.getElementById('captcha-q');
+const cTok = document.getElementById('captcha-token');
+
+// ---- CAPTCHA (sekali guna: muat semula selepas setiap percubaan) ----
+async function muatCaptcha() {
+  cAns.value = '';
+  try {
+    const r = await fetch('/api/auth/captcha', { credentials: 'same-origin' });
+    const d = await r.json();
+    cQ.textContent = d.question;
+    cTok.value     = d.token;
+  } catch {
+    cQ.textContent = '⚠️ Gagal muat captcha';
+    cTok.value = '';
+  }
+}
+document.getElementById('captcha-refresh').addEventListener('click', muatCaptcha);
+muatCaptcha();
+
+const alert = (m, ok=true) => {
+  box.textContent = m;
+  box.className = 'alert show ' + (ok ? 'alert-ok' : 'alert-error');
+};
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  btn.disabled = true; btn.textContent = 'Menghantar...';
+
+  const fd = new FormData(form);
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nama_penuh:  fd.get('nama_penuh'),
+        emel:        fd.get('emel'),
+        no_telefon:  fd.get('no_telefon')  || null,
+        no_kp:       fd.get('no_kp'),
+        ...addr.get(),
+        captcha_token:  cTok.value || null,
+        captcha_answer: cAns.value.trim() ? parseInt(cAns.value.trim(), 10) : null,
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok) { muatCaptcha(); return alert(d.ralat || 'Gagal.', false); }
+    alert('✅ ' + d.mesej);
+    form.reset(); addr.clear(); muatCaptcha();
+    setTimeout(() => location.href = '/login', 1200);
+  } catch {
+    muatCaptcha();
+    alert('Ralat rangkaian.', false);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Hantar Pendaftaran';
+  }
+});
+</script>
+</body>
+</html>

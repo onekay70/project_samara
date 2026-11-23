@@ -1,0 +1,118 @@
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+
+use anyhow::Context;
+use axum::Router;
+use sqlx::postgres::PgPoolOptions;
+use tokio::sync::broadcast;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+use samara_core::{
+    app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
+    handlers::auth::dummy_hash,
+    middleware::rate_limit::RateLimiter,
+    models::NotificationEvent,
+    run_migrations,
+    services::{captcha::CaptchaStore, session_store, Mailer},
+    state::AppState,
+};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // ---- 1. Env & Logging -----------------------------------------
+    dotenvy::dotenv().ok();
+
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "samara=debug,samara_core=debug,tower_http=info,sqlx=warn".into()))
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let secure = env_flag("SESSION_SECURE");
+    let trust_proxy = env_flag("TRUST_PROXY");
+    let app_name = std::env::var("APP_NAME").unwrap_or_else(|_| DEFAULT_APP_NAME.into());
+    let session_cookie = std::env::var("SESSION_COOKIE")
+        .unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
+
+    // ---- 2. Database ----------------------------------------------
+    let db_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/samara_db".into());
+
+    let db = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&db_url).await
+        .context("Gagal sambung ke PostgreSQL.")?;
+
+    tracing::info!("✅ PostgreSQL disambung.");
+    run_migrations(&db).await?;
+    tracing::info!("✅ Migrasi selesai.");
+
+    // ---- 3. Seed Super Admin --------------------------------------
+    let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
+    seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
+
+    let _ = dummy_hash();
+    session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
+
+    // ---- 4. Mailer + Notif + Captcha ---------------------------------
+    let mailer = Mailer::spawn(db.clone());
+    let (notif_tx, _) = broadcast::channel::<NotificationEvent>(256);
+
+    let captcha_secret: Vec<u8> = match std::env::var("CAPTCHA_SECRET") {
+        Ok(s) if s.len() >= 16 => s.into_bytes(),
+        Ok(_) => {
+            tracing::warn!("⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara.");
+            uuid::Uuid::new_v4().to_string().into_bytes()
+        }
+        Err(_) => {
+            if secure {
+                tracing::warn!("⚠️  CAPTCHA_SECRET tidak ditetapkan dalam mod produksi — \
+                                guna rahsia rawak (berubah setiap restart). Tetapkan dalam .env.");
+            }
+            uuid::Uuid::new_v4().to_string().into_bytes()
+        }
+    };
+
+    // ---- 5. AppState -------------------------------------------------
+    let state = AppState {
+        db,
+        login_limiter:        Arc::new(RateLimiter::new(10, 60)),
+        daftar_limiter:       Arc::new(RateLimiter::new(5, 60)),
+        forgot_limiter:       Arc::new(RateLimiter::new(5, 600)),
+        forgot_email_limiter: Arc::new(RateLimiter::new(3, 3600)),
+        change_pw_limiter:    Arc::new(RateLimiter::new(5, 600)),
+        mailer,
+        notif_tx,
+        captcha_secret: Arc::new(captcha_secret),
+        captcha_store:  Arc::new(CaptchaStore::new()),
+        trust_proxy,
+        app_name: app_name.clone(),
+    };
+
+    // ---- 6. Router: enjin + modul app (tiada tambahan buat masa ini) --
+    let cfg = AppConfig {
+        secure,
+        allowed_origin: std::env::var("ALLOWED_ORIGIN")
+            .unwrap_or_else(|_| "http://127.0.0.1:3500".into()),
+        app_name,
+        session_cookie,
+    };
+    let app = build_app(state, &cfg, Router::new())?;
+
+    // ---- 7. Serve ----------------------------------------------------
+    let addr: SocketAddr = std::env::var("BIND_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:3500".into())
+        .parse()?;
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(
+        "🟢 {} berjalan di http://{} (secure={}, trust_proxy={})",
+        cfg.app_name, addr, secure, trust_proxy
+    );
+
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    ).await?;
+
+    Ok(())
+}

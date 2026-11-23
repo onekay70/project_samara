@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<title>Kemaskini Kata Laluan · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="/" class="brand" style="text-decoration:none;color:inherit;">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Kemaskini Kata Laluan</div>
+      </div>
+    </a>
+    <nav class="topnav">
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width:480px;">
+    <h1>Tukar Kata Laluan</h1>
+    <p class="sub">
+      Untuk keselamatan, anda <b>wajib</b> tukar kata laluan sementara sebelum meneruskan.
+    </p>
+
+    <div id="alert" class="alert"></div>
+
+    <form id="borang-tukar" autocomplete="off">
+      <div class="field">
+        <label>Kata Laluan Semasa *</label>
+        <input type="password" name="kata_laluan_lama" required />
+      </div>
+
+      <div class="field">
+        <label>Kata Laluan Baharu *</label>
+        <input type="password" name="kata_laluan_baharu" id="pw-baharu" required minlength="8" />
+        <div class="pw-meter">
+          <div class="pw-bar"><span id="pw-fill"></span></div>
+          <div class="pw-label" id="pw-label">—</div>
+        </div>
+        <div class="hint">Min 8 aksara, ada huruf besar, kecil, digit & simbol.</div>
+      </div>
+
+      <div class="field">
+        <label>Sahkan Kata Laluan Baharu *</label>
+        <input type="password" name="kata_laluan_sah" id="pw-sah" required />
+        <div class="hint" id="pw-match"></div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="btn-tukar">Tukar Kata Laluan</button>
+    </form>
+  </div>
+</div>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script>
+const form = document.getElementById('borang-tukar');
+const box  = document.getElementById('alert');
+const pw   = document.getElementById('pw-baharu');
+const sah  = document.getElementById('pw-sah');
+const fill = document.getElementById('pw-fill');
+const lbl  = document.getElementById('pw-label');
+const match= document.getElementById('pw-match');
+const btn  = document.getElementById('btn-tukar');
+
+// ===== Password Strength Meter =====
+function skor(v) {
+  let s = 0;
+  if (v.length >= 8)  s++;
+  if (v.length >= 12) s++;
+  if (/[A-Z]/.test(v)) s++;
+  if (/[a-z]/.test(v)) s++;
+  if (/\d/.test(v))    s++;
+  if (/[^A-Za-z0-9]/.test(v)) s++;
+  return Math.min(4, s);
+}
+
+function updateMeter() {
+  const v = pw.value;
+  const s = skor(v);
+  const map = [
+    { w: 0,   c: '#e8e6df', t: '—' },
+    { w: 25,  c: '#b3453a', t: 'Lemah' },
+    { w: 50,  c: '#d97706', t: 'Sederhana' },
+    { w: 75,  c: '#2563eb', t: 'Baik' },
+    { w: 100, c: '#16a34a', t: 'Kuat' },
+  ][s];
+  fill.style.width = map.w + '%';
+  fill.style.background = map.c;
+  lbl.textContent = map.t;
+  lbl.style.color = map.c;
+}
+
+pw.addEventListener('input', updateMeter);
+sah.addEventListener('input', () => {
+  if (!sah.value) { match.textContent = ''; return; }
+  if (sah.value === pw.value) {
+    match.textContent = '✓ Kata laluan padan';
+    match.style.color = '#16a34a';
+  } else {
+    match.textContent = '✗ Tidak padan';
+    match.style.color = '#b3453a';
+  }
+});
+updateMeter();
+
+// ===== Submit =====
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (pw.value !== sah.value) {
+    box.textContent = 'Kata laluan baharu tidak padan.';
+    box.className = 'alert show alert-error';
+    return;
+  }
+  if (skor(pw.value) < 3) {
+    box.textContent = 'Kata laluan terlalu lemah.';
+    box.className = 'alert show alert-error';
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Memproses...';
+
+  const fd = new FormData(form);
+  try {
+    const r = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        kata_laluan_lama:   fd.get('kata_laluan_lama'),
+        kata_laluan_baharu: fd.get('kata_laluan_baharu'),
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      box.textContent = d.ralat || 'Gagal tukar.';
+      box.className = 'alert show alert-error';
+      return;
+    }
+    box.textContent = '✅ ' + d.mesej;
+    box.className = 'alert show alert-ok';
+    setTimeout(() => location.href = d.redirect || '/', 800);
+  } catch {
+    box.textContent = 'Ralat rangkaian.';
+    box.className = 'alert show alert-error';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Tukar Kata Laluan';
+  }
+});
+
+document.getElementById('logout').addEventListener('click', async (e) => {
+  e.preventDefault();
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  location.href = '/';
+});
+</script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+</body>
+</html>

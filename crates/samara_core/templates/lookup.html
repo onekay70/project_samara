@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kod Rujukan · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Kod Rujukan</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+  <div id="notif-panel" class="notif-panel">
+    <div class="notif-panel-head"><span>Notifikasi</span></div>
+    <div id="notif-list" class="notif-list"></div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Kod Rujukan</h1>
+        <p id="lookup-sub">Urus Negeri / Daerah / Bandar / Poskod.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-tambah">+ Tambah</button>
+    </div>
+
+    <!-- ===== Sub-tab navigation ===== -->
+    <div class="tabs" id="lookup-tabs" style="margin-bottom:20px;">
+      <a class="tab" data-jenis="negeri" href="/admin/lookup/negeri">📍 Negeri</a>
+      <a class="tab" data-jenis="bandar" href="/admin/lookup/bandar">🏙️ Bandar</a>
+      <a class="tab" data-jenis="daerah" href="/admin/lookup/daerah">🗺️ Daerah</a>
+      <a class="tab" data-jenis="mukim"  href="/admin/lookup/mukim">🏘️ Mukim</a>
+      <a class="tab" data-jenis="poskod" href="/admin/lookup/poskod">📮 Poskod</a>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 id="lookup-title">Negeri</h2>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input id="cari" class="search-input" type="search"
+                placeholder="Cari kod atau nama..." />
+          <div class="meta">Jumlah: <span id="jumlah">—</span></div>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead id="lookup-thead">
+            <!-- JS isi -->
+          </thead>
+          <tbody id="body-lookup">
+            <tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <div class="pagination-info" id="lookup-page-info"></div>
+        <div class="page-btns" id="lookup-page-btns"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal Generik -->
+<div class="modal-backdrop" id="modal-lookup">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-title">Tambah</h3>
+        <p id="modal-sub">Isi maklumat.</p>
+      </div>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert" class="alert"></div>
+      <form id="form-lookup">
+        <!-- Field akan diisi oleh JS mengikut jenis -->
+
+        <!-- Field: induk-atas (untuk poskod: tapis bandar mengikut negeri) -->
+        <div class="field" id="field-grand" style="display:none;">
+          <label id="label-grand">Negeri</label>
+          <select id="sel-grand"></select>
+        </div>
+
+        <!-- Field: parent (untuk daerah/bandar/poskod) -->
+        <div class="field" id="field-parent" style="display:none;">
+          <label id="label-parent">Ibu Bapa *</label>
+          <select name="parent" id="sel-parent" required></select>
+        </div>
+
+        <!-- Field: kod (wajib hanya untuk negeri) -->
+        <div class="field" id="field-kod" style="display:none;">
+          <label>Kod *</label>
+          <input name="kod" maxlength="10" placeholder="JHR" />
+        </div>
+
+        <!-- Field: nama (untuk negeri/daerah/bandar) -->
+        <div class="field" id="field-nama" style="display:none;">
+          <label>Nama *</label>
+          <input name="nama" maxlength="100" />
+        </div>
+
+        <!-- Field: poskod (untuk poskod) -->
+        <div class="field" id="field-poskod" style="display:none;">
+          <label>Poskod *</label>
+          <input name="poskod" maxlength="10" placeholder="47300" />
+        </div>
+
+        <!-- Field: status (edit sahaja) -->
+        <div class="field" id="field-active" style="display:none;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer;">
+            <input type="checkbox" name="is_active" />
+            <span>Aktif</span>
+          </label>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-area"></div>
+<footer class="foot">© 2025 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/static/js/lookup.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+</script>
+</body>
+</html>

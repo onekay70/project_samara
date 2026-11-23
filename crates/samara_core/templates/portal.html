@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{{APP_NAME}} · Portal Rasmi</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Portal Rasmi</div>
+      </div>
+    </div>
+
+    <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <nav class="topnav" id="topnav">
+      <a href="/" data-i18n="nav.home">Utama</a>
+      <a href="/daftar" data-i18n="nav.register">Daftar</a>
+      <a href="/login" data-i18n="nav.login">Log Masuk</a>
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn" title="Tukar bahasa">
+        <span class="lang-btn-label">BM</span>
+      </button>
+    </nav>
+  </div>
+  <div id="ann-container"></div>
+</header>
+
+<main class="container">
+
+  <!-- Hero -->
+  <div class="card" style="padding:48px; margin-bottom:28px;">
+    <h1 style="font-size:28px; font-weight:600; letter-spacing:-.5px; margin-bottom:12px;"
+        data-i18n="portal.hero_title">
+      Selamat Datang ke Portal SAMARA
+    </h1>
+    <p style="color:var(--text-2); max-width:640px; margin-bottom:24px; font-size:15px;"
+       data-i18n="portal.hero_sub">
+      Platform bersepadu untuk pendaftaran pengguna, pengurusan sistem,
+      dan kawalan akses berasaskan peranan.
+    </p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="/daftar" class="btn btn-primary" data-i18n="portal.btn_register">Daftar Sekarang</a>
+      <a href="/login"  class="btn btn-secondary" data-i18n="portal.btn_login">Log Masuk</a>
+    </div>
+  </div>
+
+  <!-- ⭐ Portal Cards — diisi oleh JS dari /api/portal-cards -->
+  <div class="stat-grid" id="portal-cards"></div>
+
+</main>
+
+<footer class="foot">
+  <div style="display:flex; justify-content:center; gap:24px; flex-wrap:wrap; margin-bottom:12px;">
+    <span>👥 <b id="vs-active">—</b> <span data-i18n="footer.active">pelawat sedang aktif</span></span>
+    <span>📊 <b id="vs-total">—</b> <span data-i18n="footer.total">jumlah pelawat</span></span>
+  </div>
+  <span data-i18n="footer.copy">© 2025 {{APP_NAME}} — Hak Cipta Terpelihara</span>
+</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/announcement.js"></script>
+<script>
+  document.getElementById('nav-toggle')?.addEventListener('click', () => {
+    document.getElementById('topnav')?.classList.toggle('open');
+  });
+
+  async function muatStats() {
+    try {
+      const r = await fetch('/api/public/stats');
+      const d = await r.json();
+      document.getElementById('vs-active').textContent = d.active_15min;
+      document.getElementById('vs-total').textContent  = d.total_unique;
+    } catch {}
+  }
+  muatStats();
+  setInterval(muatStats, 30000);
+</script>
+<script>
+(async () => {
+  const grid = document.getElementById('portal-cards');
+  if (!grid) return;
+
+  // Escape HTML
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  // URL selamat: laluan dalaman (/...) atau http(s):// sahaja (tolak javascript:, data:, //host)
+  const safeUrl = (u) => {
+    const s = String(u ?? '').trim();
+    if (!s || /[\s\\\u0000-\u001f]/.test(s)) return null;
+    if (s.startsWith('/')) return s.startsWith('//') ? null : s;
+    return /^https?:\/\/.+/i.test(s) ? s : null;
+  };
+
+  try {
+    const r = await fetch('/api/portal-cards');
+    if (!r.ok) return;
+    const list = await r.json();
+
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty">Tiada kad aktif.</div>';
+      return;
+    }
+
+    grid.innerHTML = list.map(c => {
+      const inner = `
+        <div class="portal-card-icon">${esc(c.icon || '📌')}</div>
+        <div class="portal-card-title">${esc(c.title)}</div>
+        <p class="portal-card-desc">${esc(c.description)}</p>
+      `;
+      const href = safeUrl(c.link_url);
+      return href
+        ? `<a href="${esc(href)}" class="card portal-card portal-card-link">${inner}</a>`
+        : `<div class="card portal-card">${inner}</div>`;
+    }).join('');
+  } catch (e) {
+    console.error('[SAMARA] portal-cards error:', e);
+    grid.innerHTML = '<div class="empty">Ralat memuat kad.</div>';
+  }
+})();
+</script>
+</body>
+</html>
