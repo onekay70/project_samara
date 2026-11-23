@@ -1,5 +1,5 @@
 //! Modul domain: Peminjaman aset — CRUD + carian, paut ke inventori.
-//! Dilindungi `modules::ensure_enabled`; UI ikut shell standard enjin.
+//! Gate modul + kebenaran `peminjaman.lihat` / `peminjaman.urus`; audit pada tulis.
 
 use axum::{
     extract::{Path, Query, State},
@@ -17,14 +17,20 @@ use uuid::Uuid;
 use samara_core::{
     app::html_page,
     error::AppError,
-    middleware::{AdminUser, PageUser},
+    middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     services::modules,
     state::AppState,
 };
 
 pub const KOD: &str = "peminjaman";
 
+pub mod perms {
+    pub const LIHAT: &str = "peminjaman.lihat";
+    pub const URUS:  &str = "peminjaman.urus";
+}
+
 const STATUSES: &[&str] = &["DIPINJAM", "DIPULANGKAN", "DIBATALKAN"];
+const AUDIT_MOD: &str = "PEMINJAMAN";
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Peminjaman {
@@ -103,6 +109,15 @@ async fn gate(s: &AppState) -> Result<(), AppError> {
     modules::ensure_enabled(s, KOD)
 }
 
+fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
+    if u.can(perms::LIHAT) || u.can(perms::URUS) { Ok(()) }
+    else { Err(AppError::Forbidden) }
+}
+
+fn require_urus(u: &AuthUser) -> Result<(), AppError> {
+    u.require(perms::URUS)
+}
+
 const SELECT: &str = r#"
     SELECT p.id, p.aset_id, a.kod AS aset_kod, a.nama AS aset_nama,
            p.peminjam, p.jabatan, p.tarikh_pinjam, p.tarikh_jangka_pulang,
@@ -122,10 +137,11 @@ async fn page(
 
 async fn list(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    u: AuthUser,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
+    require_lihat(&u)?;
     let page = q.page.max(1);
     let pp = q.per_page.clamp(1, 50);
     let offset = (page - 1) * pp;
@@ -146,7 +162,7 @@ async fn list(
     .bind(needle).bind(status)
     .fetch_one(&s.db).await?;
 
-    let rows: Vec<Peminjaman> = sqlx::query_as(&format!(
+    let sql = format!(
         "{SELECT}
          WHERE ($1::text IS NULL
                 OR p.peminjam ILIKE '%' || $1 || '%'
@@ -156,7 +172,8 @@ async fn list(
            AND ($2::text IS NULL OR p.status = $2)
          ORDER BY p.tarikh_pinjam DESC, p.created_at DESC
          LIMIT $3 OFFSET $4"
-    ))
+    );
+    let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
     .bind(needle).bind(status).bind(pp).bind(offset)
     .fetch_all(&s.db).await?;
 
@@ -172,20 +189,23 @@ async fn list(
 
 async fn get_one(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    u: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Peminjaman>, AppError> {
     gate(&s).await?;
-    let row: Option<Peminjaman> = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+    require_lihat(&u)?;
+    let sql = format!("{SELECT} WHERE p.id = $1");
+    let row: Option<Peminjaman> = sqlx::query_as(&sql)
         .bind(id).fetch_optional(&s.db).await?;
     Ok(Json(row.ok_or(AppError::NotFound)?))
 }
 
 async fn aset_tersedia(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    u: AuthUser,
 ) -> Result<Json<Vec<AsetRingkas>>, AppError> {
     gate(&s).await?;
+    require_lihat(&u)?;
     let rows: Vec<AsetRingkas> = sqlx::query_as(
         r#"SELECT id, kod, nama, status FROM inventori_aset
            WHERE status = 'AKTIF'
@@ -197,10 +217,12 @@ async fn aset_tersedia(
 
 async fn create(
     State(s): State<AppState>,
-    AdminUser(u): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Json(p): Json<CreatePinjam>,
 ) -> Result<(StatusCode, Json<Peminjaman>), AppError> {
     gate(&s).await?;
+    require_urus(&me)?;
     let peminjam = clean(&p.peminjam);
     if peminjam.len() < 2 {
         return Err(AppError::BadRequest("Nama peminjam terlalu pendek.".into()));
@@ -233,7 +255,7 @@ async fn create(
     .bind(tarikh)
     .bind(p.tarikh_jangka_pulang)
     .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(u.id)
+    .bind(me.id)
     .fetch_one(&mut *tx).await
     .map_err(|e| {
         if let sqlx::Error::Database(ref db) = e {
@@ -251,18 +273,28 @@ async fn create(
 
     tx.commit().await?;
 
-    let row: Peminjaman = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+    let sql = format!("{SELECT} WHERE p.id = $1");
+    let row: Peminjaman = sqlx::query_as(&sql)
         .bind(id).fetch_one(&s.db).await?;
+
+    audit_admin(
+        &s, &me, &ctx, "CREATE", AUDIT_MOD,
+        &format!("peminjaman/{}", row.id),
+        &format!("Pinjam {}: {} → {}", row.aset_kod, row.aset_nama, row.peminjam),
+    ).await;
+
     Ok((StatusCode::CREATED, Json(row)))
 }
 
 async fn update(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Path(id): Path<Uuid>,
     Json(p): Json<UpdatePinjam>,
 ) -> Result<Json<Peminjaman>, AppError> {
     gate(&s).await?;
+    require_urus(&me)?;
 
     let mut tx = s.db.begin().await?;
 
@@ -346,20 +378,39 @@ async fn update(
 
     tx.commit().await?;
 
-    let row: Peminjaman = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+    let sql = format!("{SELECT} WHERE p.id = $1");
+    let row: Peminjaman = sqlx::query_as(&sql)
         .bind(id).fetch_one(&s.db).await?;
+
+    let action_detail = match row.status.as_str() {
+        "DIPULANGKAN" => format!("Pulangkan {}: {}", row.aset_kod, row.peminjam),
+        "DIBATALKAN"  => format!("Batalkan pinjaman {}: {}", row.aset_kod, row.peminjam),
+        _ => format!("Kemaskini pinjaman {}: {}", row.aset_kod, row.peminjam),
+    };
+    audit_admin(
+        &s, &me, &ctx, "UPDATE", AUDIT_MOD,
+        &format!("peminjaman/{}", row.id),
+        &action_detail,
+    ).await;
+
     Ok(Json(row))
 }
 
 async fn delete(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     gate(&s).await?;
-    let st: Option<(String,)> = sqlx::query_as("SELECT status FROM peminjaman WHERE id = $1")
-        .bind(id).fetch_optional(&s.db).await?;
-    let Some((status,)) = st else { return Err(AppError::NotFound); };
+    require_urus(&me)?;
+    let prev: Option<(String, String, String)> = sqlx::query_as(
+        r#"SELECT a.kod, p.peminjam, p.status
+           FROM peminjaman p JOIN inventori_aset a ON a.id = p.aset_id
+           WHERE p.id = $1"#,
+    )
+    .bind(id).fetch_optional(&s.db).await?;
+    let Some((kod, peminjam, status)) = prev else { return Err(AppError::NotFound); };
     if status == "DIPINJAM" {
         return Err(AppError::BadRequest(
             "Pulangkan atau batalkan pinjaman dahulu sebelum padam.".into(),
@@ -368,6 +419,12 @@ async fn delete(
     let n = sqlx::query("DELETE FROM peminjaman WHERE id = $1")
         .bind(id).execute(&s.db).await?.rows_affected();
     if n == 0 { return Err(AppError::NotFound); }
+
+    audit_admin(
+        &s, &me, &ctx, "DELETE", AUDIT_MOD,
+        &format!("peminjaman/{id}"),
+        &format!("Padam rekod pinjaman {kod} ({peminjam})"),
+    ).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

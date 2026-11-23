@@ -138,3 +138,67 @@ async fn peminjaman_cannot_delete_while_active(db: PgPool) {
     let aset_back = c.get(&format!("/api/inventori/aset/{aset_id}")).await;
     assert_eq!(aset_back.json["status"], "AKTIF");
 }
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn inventori_writes_audit_trail(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut c = app.logged_in("audit@ujian.test", "SUPER_ADMIN").await;
+
+    let r = c.post("/api/inventori/aset", json!({
+        "kod": "AST-AUD", "nama": "Monitor",
+    })).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM audit_trails WHERE module = 'INVENTORI' AND action = 'CREATE'
+         AND entity = $1",
+    )
+    .bind(format!("inventori_aset/{id}"))
+    .fetch_one(&db).await.unwrap();
+    assert_eq!(n, 1);
+
+    assert_eq!(
+        c.patch(&format!("/api/inventori/aset/{id}"), json!({"nama": "Monitor 2"}))
+            .await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        c.delete(&format!("/api/inventori/aset/{id}")).await.status,
+        StatusCode::NO_CONTENT
+    );
+
+    let (n_all,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM audit_trails WHERE module = 'INVENTORI'
+         AND action = ANY(ARRAY['CREATE','UPDATE','DELETE'])",
+    )
+    .fetch_one(&db).await.unwrap();
+    assert!(n_all >= 3, "dijangka ≥3 jejak audit, dapat {n_all}");
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn domain_perms_forbid_luaran_and_allow_lihat_only(db: PgPool) {
+    let app = boot(db.clone()).await;
+
+    // Tanpa kebenaran domain → 403
+    let mut luar = app.logged_in("luar@ujian.test", "PENGGUNA_LUARAN").await;
+    assert_eq!(luar.get("/api/inventori/aset").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(luar.get("/api/peminjaman").await.status, StatusCode::FORBIDDEN);
+
+    // Role lihat-sahaja: boleh baca, tidak boleh tulis
+    sqlx::query(
+        "INSERT INTO roles (kod, label, tahap, kebenaran)
+         VALUES ('PEMBACA_INV', 'Pembaca Inventori', 10, ARRAY['inventori.lihat'])
+         ON CONFLICT (kod) DO UPDATE SET kebenaran = ARRAY['inventori.lihat']",
+    )
+    .execute(&db).await.unwrap();
+
+    let mut baca = app.logged_in("baca@ujian.test", "PEMBACA_INV").await;
+    assert_eq!(baca.get("/api/inventori/aset").await.status, StatusCode::OK);
+    assert_eq!(
+        baca.post("/api/inventori/aset", json!({
+            "kod": "X", "nama": "Ditolak",
+        })).await.status,
+        StatusCode::FORBIDDEN
+    );
+}

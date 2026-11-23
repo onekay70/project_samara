@@ -1,5 +1,5 @@
 //! Modul domain: Inventori / Aset — CRUD + carian.
-//! Dilindungi `modules::ensure_enabled`; UI ikut shell standard enjin.
+//! Gate modul + kebenaran `inventori.lihat` / `inventori.urus`; audit pada tulis.
 
 use axum::{
     extract::{Path, Query, State},
@@ -17,14 +17,20 @@ use uuid::Uuid;
 use samara_core::{
     app::html_page,
     error::AppError,
-    middleware::{AdminUser, PageUser},
+    middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     services::modules,
     state::AppState,
 };
 
 pub const KOD: &str = "inventori";
 
+pub mod perms {
+    pub const LIHAT: &str = "inventori.lihat";
+    pub const URUS:  &str = "inventori.urus";
+}
+
 const STATUSES: &[&str] = &["AKTIF", "ROSAK", "LUPUS", "DIPINJAM"];
+const AUDIT_MOD: &str = "INVENTORI";
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Aset {
@@ -96,7 +102,15 @@ async fn gate(s: &AppState) -> Result<(), AppError> {
     modules::ensure_enabled(s, KOD)
 }
 
-// ---- Halaman ----
+fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
+    if u.can(perms::LIHAT) || u.can(perms::URUS) { Ok(()) }
+    else { Err(AppError::Forbidden) }
+}
+
+fn require_urus(u: &AuthUser) -> Result<(), AppError> {
+    u.require(perms::URUS)
+}
+
 async fn page(
     State(s): State<AppState>,
     PageUser(_): PageUser,
@@ -105,13 +119,13 @@ async fn page(
     Ok(html_page(PAGE, &s.app_name))
 }
 
-// ---- API ----
 async fn list(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    u: AuthUser,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
+    require_lihat(&u)?;
     let page = q.page.max(1);
     let pp = q.per_page.clamp(1, 50);
     let offset = (page - 1) * pp;
@@ -155,10 +169,11 @@ async fn list(
 
 async fn get_one(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    u: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Aset>, AppError> {
     gate(&s).await?;
+    require_lihat(&u)?;
     let row: Option<Aset> = sqlx::query_as(
         r#"SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
                   created_by, created_at, updated_at
@@ -170,10 +185,12 @@ async fn get_one(
 
 async fn create(
     State(s): State<AppState>,
-    AdminUser(u): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Json(p): Json<CreateAset>,
 ) -> Result<(StatusCode, Json<Aset>), AppError> {
     gate(&s).await?;
+    require_urus(&me)?;
     let kod = clean(&p.kod).to_uppercase();
     let nama = clean(&p.nama);
     if kod.is_empty() || kod.len() > 40 {
@@ -201,19 +218,27 @@ async fn create(
     .bind(p.lokasi.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(status).bind(kuantiti)
     .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(u.id)
+    .bind(me.id)
     .fetch_one(&s.db).await?;
+
+    audit_admin(
+        &s, &me, &ctx, "CREATE", AUDIT_MOD,
+        &format!("inventori_aset/{}", row.id),
+        &format!("Tambah aset: {} ({})", row.nama, row.kod),
+    ).await;
 
     Ok((StatusCode::CREATED, Json(row)))
 }
 
 async fn update(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Path(id): Path<Uuid>,
     Json(p): Json<UpdateAset>,
 ) -> Result<Json<Aset>, AppError> {
     gate(&s).await?;
+    require_urus(&me)?;
     if let Some(ref st) = p.status {
         validate_status(st.trim())?;
     }
@@ -249,18 +274,39 @@ async fn update(
     .bind(p.catatan.as_deref().map(str::trim))
     .fetch_optional(&s.db).await?;
 
-    Ok(Json(row.ok_or(AppError::NotFound)?))
+    let row = row.ok_or(AppError::NotFound)?;
+    audit_admin(
+        &s, &me, &ctx, "UPDATE", AUDIT_MOD,
+        &format!("inventori_aset/{}", row.id),
+        &format!("Kemaskini aset: {} ({})", row.nama, row.kod),
+    ).await;
+    Ok(Json(row))
 }
 
 async fn delete(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    me: AuthUser,
+    ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     gate(&s).await?;
+    require_urus(&me)?;
+
+    let prev: Option<(String, String)> = sqlx::query_as(
+        "SELECT kod, nama FROM inventori_aset WHERE id = $1",
+    )
+    .bind(id).fetch_optional(&s.db).await?;
+    let Some((kod, nama)) = prev else { return Err(AppError::NotFound); };
+
     let n = sqlx::query("DELETE FROM inventori_aset WHERE id = $1")
         .bind(id).execute(&s.db).await?.rows_affected();
     if n == 0 { return Err(AppError::NotFound); }
+
+    audit_admin(
+        &s, &me, &ctx, "DELETE", AUDIT_MOD,
+        &format!("inventori_aset/{id}"),
+        &format!("Padam aset: {nama} ({kod})"),
+    ).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
