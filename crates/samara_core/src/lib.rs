@@ -13,6 +13,11 @@ pub mod services;
 pub mod state;
 
 /// Jalankan migrasi skema enjin (folder `migrations/` dalam crate ini).
+///
+/// `ignore_missing`: produk boleh tambah migrasi domain dalam jadual `_sqlx_migrations`
+/// yang sama; versi di luar folder enjin tidak dianggap ralat.
 pub async fn run_migrations(db: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    sqlx::migrate!("./migrations").run(db).await
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.set_ignore_missing(true);
+    migrator.run(db).await
 }

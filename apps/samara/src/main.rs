@@ -49,8 +49,11 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("✅ PostgreSQL disambung.");
     run_migrations(&db).await?;
-    // Migrasi skema modul domain (apps/samara/migrations)
-    sqlx::migrate!("./migrations").run(&db).await?;
+    // Migrasi domain kongsi jadual `_sqlx_migrations` dengan enjin —
+    // ignore_missing supaya versi enjin yang sudah applied tidak dianggap hilang.
+    let mut app_migrator = sqlx::migrate!("./migrations");
+    app_migrator.set_ignore_missing(true);
+    app_migrator.run(&db).await?;
     tracing::info!("✅ Migrasi selesai.");
 
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
