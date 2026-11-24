@@ -30,7 +30,9 @@ function iconHTML(icon) {
 
 function buildItem(node, level = 0) {
   const hasChildren = node.children && node.children.length;
-  const isActive = currentPath === node.url;
+  const url = String(node.url || '');
+  const isActive = !!url && (currentPath === url
+    || (url !== '/' && currentPath.startsWith(url + '/')));
 
   if (hasChildren) {
     return `

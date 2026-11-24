@@ -74,7 +74,7 @@ async fn main() -> anyhow::Result<()> {
         ModuleSpec {
             kod: dashboard::KOD,
             nama: "Dashboard",
-            keterangan: "Ringkasan inventori & peminjaman (poll)",
+            keterangan: "Ringkasan inventori, peminjaman, aduan & penyelenggaraan",
             sort_order: 200,
             menu_title: Some("Dashboard"),
             menu_url: Some("/dashboard"),

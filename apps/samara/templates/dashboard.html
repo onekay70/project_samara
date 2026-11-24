@@ -60,6 +60,11 @@
       <div class="meta">Dikemas kini: <span id="dikemas">—</span></div>
     </div>
 
+    <div id="dash-alert" class="dash-alert" role="status">
+      <div class="dash-alert-body" id="dash-alert-body"></div>
+    </div>
+
+    <div class="dash-section"><h2>Inventori</h2></div>
     <div class="stat-grid" id="stat-inv">
       <div class="stat">
         <div class="label">Jumlah Aset</div>
@@ -78,7 +83,8 @@
       </div>
     </div>
 
-    <div class="stat-grid" style="margin-top:16px;" id="stat-pinjam">
+    <div class="dash-section"><h2>Peminjaman</h2></div>
+    <div class="stat-grid" id="stat-pinjam">
       <div class="stat">
         <div class="label">Pinjaman Aktif</div>
         <div class="value" id="pj-aktif">—</div>
@@ -96,7 +102,8 @@
       </div>
     </div>
 
-    <div class="stat-grid" style="margin-top:16px;" id="stat-ops">
+    <div class="dash-section"><h2>Operasi</h2></div>
+    <div class="stat-grid" id="stat-ops">
       <div class="stat">
         <div class="label">Aduan Baru</div>
         <div class="value" id="ad-baru">—</div>
@@ -112,6 +119,18 @@
         <div class="value" id="sg-buka">—</div>
         <div class="foot"><a href="/penyelenggaraan">Buka Penyelenggaraan</a></div>
       </div>
+    </div>
+
+    <div class="dash-section"><h2>Pintasan</h2></div>
+    <div class="dash-links" id="dash-links">
+      <a class="dash-link" href="/cari"><span class="ico">🔍</span><span class="lbl">Carian</span><span class="sub">Cari merentas modul</span></a>
+      <a class="dash-link" href="/inventori"><span class="ico">📦</span><span class="lbl">Inventori</span><span class="sub">Aset &amp; stok</span></a>
+      <a class="dash-link" href="/peminjaman"><span class="ico">🔄</span><span class="lbl">Peminjaman</span><span class="sub">Pinjam &amp; pulang</span></a>
+      <a class="dash-link" href="/aduan"><span class="ico">📩</span><span class="lbl">Aduan</span><span class="sub">Hantar &amp; urus</span></a>
+      <a class="dash-link" href="/penyelenggaraan"><span class="ico">🔧</span><span class="lbl">Penyelenggaraan</span><span class="sub">Jadual aset</span></a>
+      <a class="dash-link" href="/notis"><span class="ico">📢</span><span class="lbl">Notis</span><span class="sub">Pengumuman staf</span></a>
+      <a class="dash-link" href="/dokumen"><span class="ico">📁</span><span class="lbl">Dokumen</span><span class="sub">Metadata fail</span></a>
+      <a class="dash-link" href="/laporan"><span class="ico">📑</span><span class="lbl">Laporan</span><span class="sub">Daftar &amp; CSV</span></a>
     </div>
   </main>
 </div>

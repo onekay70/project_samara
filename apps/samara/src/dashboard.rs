@@ -1,4 +1,4 @@
-//! Dashboard domain — ringkasan inventori, peminjaman, aduan (poll).
+//! Dashboard domain — ringkasan inventori, peminjaman, aduan & penyelenggaraan.
 
 use axum::{
     extract::State,
