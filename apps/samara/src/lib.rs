@@ -4,6 +4,7 @@ pub mod aduan;
 pub mod cari;
 pub mod dashboard;
 pub mod dokumen;
+pub mod integrasi;
 pub mod inventori;
 pub mod laporan;
 pub mod notis;

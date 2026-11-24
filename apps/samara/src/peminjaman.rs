@@ -528,6 +528,14 @@ async fn create(
         },
         format!("{} — {}", row.peminjam, row.aset_nama),
     );
+    crate::integrasi::emit_event(
+        &s,
+        crate::integrasi::events::PEMINJAMAN_CREATED,
+        json!({
+            "id": row.id, "aset_kod": row.aset_kod, "peminjam": row.peminjam,
+            "status": row.status, "segera": p.segera,
+        }),
+    );
 
     Ok((StatusCode::CREATED, Json(row)))
 }
@@ -692,6 +700,14 @@ async fn update(
                 &s,
                 format!("Peminjaman {ke}: {}", row.aset_kod),
                 format!("{} — {}", row.peminjam, row.aset_nama),
+            );
+            crate::integrasi::emit_event(
+                &s,
+                crate::integrasi::events::PEMINJAMAN_STATUS,
+                json!({
+                    "id": row.id, "aset_kod": row.aset_kod, "peminjam": row.peminjam,
+                    "dari": cur_status, "ke": ke,
+                }),
             );
         }
     }

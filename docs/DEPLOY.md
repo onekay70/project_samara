@@ -1,6 +1,8 @@
 # Deploy SAMARA
 
-Checklist promote: [RELEASE.md](./RELEASE.md).
+Checklist promote: [RELEASE.md](./RELEASE.md).  
+Integrasi app-ke-app (API key + webhook): [INTEGRATION.md](./INTEGRATION.md).  
+OpenAPI UI: `/api/docs`.
 
 ## Prinsip
 

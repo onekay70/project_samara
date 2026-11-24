@@ -7,7 +7,8 @@ use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use samara::{
-    aduan, cari, dashboard, dokumen, inventori, laporan, notis, peminjaman, penyelenggaraan,
+    aduan, cari, dashboard, dokumen, integrasi, inventori, laporan, notis, peminjaman,
+    penyelenggaraan,
 };
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
@@ -210,7 +211,8 @@ async fn main() -> anyhow::Result<()> {
         .merge(penyelenggaraan::router())
         .merge(notis::router())
         .merge(aduan::router())
-        .merge(dokumen::router());
+        .merge(dokumen::router())
+        .merge(integrasi::router());
     let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 
@@ -219,7 +221,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
-        "🟢 {} berjalan di http://{} — /cari · /dashboard · /inventori · /peminjaman · /laporan",
+        "🟢 {} berjalan di http://{} — /api/docs · /dashboard · /inventori · /peminjaman",
         cfg.app_name, addr
     );
 

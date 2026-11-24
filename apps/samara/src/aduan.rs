@@ -262,6 +262,14 @@ async fn create(
         "Aduan baharu".into(),
         format!("{} · {} ({})", row.tajuk, row.kategori, me.nama_penuh),
     );
+    crate::integrasi::emit_event(
+        &s,
+        crate::integrasi::events::ADUAN_CREATED,
+        json!({
+            "id": row.id, "tajuk": row.tajuk, "kategori": row.kategori,
+            "status": row.status, "oleh": me.nama_penuh,
+        }),
+    );
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -323,6 +331,14 @@ async fn update(
                 &s,
                 format!("Aduan → {}", row.status),
                 format!("{} dikemas kini oleh {}", row.tajuk, me.nama_penuh),
+            );
+            crate::integrasi::emit_event(
+                &s,
+                crate::integrasi::events::ADUAN_STATUS,
+                json!({
+                    "id": row.id, "tajuk": row.tajuk,
+                    "dari": cur.status, "ke": row.status, "oleh": me.nama_penuh,
+                }),
             );
         }
         audit_admin(&s, &me, &ctx, "UPDATE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Urus aduan: {} ({})", row.tajuk, row.status)).await;

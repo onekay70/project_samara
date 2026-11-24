@@ -467,3 +467,47 @@ async fn cari_global_across_modules(db: PgPool) {
     assert!(sumber2.iter().all(|s| *s == "laporan"), "{sumber2:?}");
     assert!(!sumber2.is_empty());
 }
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn integration_api_key_and_openapi(db: PgPool) {
+    let app = boot(db).await;
+    let mut admin = app.logged_in("integ-admin@ujian.test", "SUPER_ADMIN").await;
+
+    let docs = admin.get("/api/openapi.json").await;
+    assert_eq!(docs.status, StatusCode::OK);
+    assert_eq!(docs.json["openapi"], "3.0.3");
+
+    let ui = admin.get("/api/docs").await;
+    assert_eq!(ui.status, StatusCode::OK);
+
+    let created = admin.post("/api/admin/integration/clients", json!({
+        "kod": "HRMIS",
+        "nama": "Sistem HRMIS",
+        "skop": ["inventori.baca", "aduan.baca", "aduan.tulis"],
+    })).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.json);
+    let key = created.json["api_key"].as_str().unwrap().to_string();
+    assert!(key.starts_with("smk_"), "{key}");
+
+    let mut api = app.client();
+    let ping = api.get_api_key("/api/integration/v1/ping", &key).await;
+    assert_eq!(ping.status, StatusCode::OK, "{}", ping.json);
+    assert_eq!(ping.json["client"], "HRMIS");
+
+    let _ = admin.post("/api/inventori/aset", json!({
+        "kod": "INT-01", "nama": "Aset Integrasi", "status": "AKTIF",
+    })).await;
+
+    let inv = api.get_api_key("/api/integration/v1/inventori/aset?q=INT-01", &key).await;
+    assert_eq!(inv.status, StatusCode::OK, "{}", inv.json);
+    assert!(inv.json["total"].as_i64().unwrap_or(0) >= 1);
+
+    let ad = api.post_api_key("/api/integration/v1/aduan", &key, json!({
+        "tajuk": "Aduan dari HRMIS", "perihal": "Ujian integrasi", "kategori": "LAIN",
+    })).await;
+    assert_eq!(ad.status, StatusCode::CREATED, "{}", ad.json);
+    assert_eq!(ad.json["status"], "BARU");
+
+    let bad = api.get_api_key("/api/integration/v1/ping", "smk_invalid_key_xxxxx").await;
+    assert_eq!(bad.status, StatusCode::UNAUTHORIZED);
+}

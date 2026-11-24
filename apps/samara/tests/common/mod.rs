@@ -138,7 +138,8 @@ impl TestApp {
             .merge(samara::peminjaman::router())
             .merge(samara::laporan::router())
             .merge(samara::aduan::router())
-            .merge(samara::dokumen::router());
+            .merge(samara::dokumen::router())
+            .merge(samara::integrasi::router());
         let router = build_app(state, &cfg, extra).expect("build_app");
         Self { router, db }
     }
@@ -185,10 +186,23 @@ pub struct Client {
 
 impl Client {
     pub async fn send(&mut self, method: Method, path: &str, body: Option<Value>) -> Resp {
+        self.send_headers(method, path, body, &[]).await
+    }
+
+    pub async fn send_headers(
+        &mut self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+        extra: &[(&str, &str)],
+    ) -> Resp {
         let mut b = Request::builder().method(method).uri(path);
         if !self.cookies.is_empty() {
             let c = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ");
             b = b.header(header::COOKIE, c);
+        }
+        for (k, v) in extra {
+            b = b.header(*k, *v);
         }
         let req = match body {
             Some(v) => b.header(header::CONTENT_TYPE, "application/json")
@@ -222,6 +236,13 @@ impl Client {
     }
     pub async fn delete(&mut self, path: &str) -> Resp {
         self.send(Method::DELETE, path, None).await
+    }
+
+    pub async fn get_api_key(&mut self, path: &str, key: &str) -> Resp {
+        self.send_headers(Method::GET, path, None, &[("x-api-key", key)]).await
+    }
+    pub async fn post_api_key(&mut self, path: &str, key: &str, body: Value) -> Resp {
+        self.send_headers(Method::POST, path, Some(body), &[("x-api-key", key)]).await
     }
 
     pub async fn captcha(&mut self) -> (String, u32) {
