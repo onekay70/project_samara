@@ -69,6 +69,7 @@ async fn main() -> anyhow::Result<()> {
         menu_title: Some("Hello (Demo)"),
         menu_url: Some("/demo/hello"),
         menu_icon: Some("👋"),
+        menu_group: None,
         roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
     }]).await?;
     tracing::info!("✅ Modul didaftarkan.");

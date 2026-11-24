@@ -4,8 +4,25 @@ use std::{collections::HashMap, sync::Arc};
 
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use uuid::Uuid;
 
 use crate::{error::AppError, state::AppState};
+
+/// Kumpulan menu sidebar (induk). URL dalaman: `/__menu__/{key}`.
+#[derive(Debug, Clone)]
+pub struct MenuGroupSpec {
+    pub key:        &'static str,
+    pub title:      &'static str,
+    pub icon:       &'static str,
+    pub sort_order: i32,
+    pub roles:      &'static [&'static str],
+}
+
+impl MenuGroupSpec {
+    pub fn menu_url(&self) -> String {
+        format!("/__menu__/{}", self.key)
+    }
+}
 
 /// Spesifikasi modul yang didaftarkan dari kod (boot).
 #[derive(Debug, Clone)]
@@ -17,6 +34,8 @@ pub struct ModuleSpec {
     pub menu_title:  Option<&'static str>,
     pub menu_url:    Option<&'static str>,
     pub menu_icon:   Option<&'static str>,
+    /// Kunci kumpulan (`MenuGroupSpec.key`); `None` = top-level.
+    pub menu_group:  Option<&'static str>,
     /// Kod peranan yang boleh nampak menu.
     pub roles:       &'static [&'static str],
 }
@@ -53,8 +72,38 @@ impl ModuleFlags {
     }
 }
 
+/// Upsert kumpulan menu induk (sidebar bertingkat).
+pub async fn sync_menu_groups(
+    db: &PgPool,
+    groups: &[MenuGroupSpec],
+) -> Result<(), sqlx::Error> {
+    for g in groups {
+        let roles: Vec<String> = g.roles.iter().map(|r| (*r).to_owned()).collect();
+        let url = g.menu_url();
+        sqlx::query(
+            r#"INSERT INTO sys_menus (title, url, icon, role_permissions, sort_order, is_active, parent_id)
+               SELECT $1, $2, $3, $4, $5, TRUE, NULL
+               WHERE NOT EXISTS (SELECT 1 FROM sys_menus WHERE url = $2)"#,
+        )
+        .bind(g.title).bind(&url).bind(g.icon).bind(&roles).bind(g.sort_order)
+        .execute(db).await?;
+        sqlx::query(
+            r#"UPDATE sys_menus SET
+                 title = $1, icon = $3, role_permissions = $4,
+                 sort_order = $5, is_active = TRUE, parent_id = NULL
+               WHERE url = $2"#,
+        )
+        .bind(g.title).bind(&url).bind(g.icon).bind(&roles).bind(g.sort_order)
+        .execute(db).await?;
+    }
+    Ok(())
+}
+
 /// Upsert spesifikasi modul + sync menu sidebar. Memulangkan bendera runtime.
 pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, sqlx::Error> {
+    // Cache id kumpulan mengikut URL
+    let mut group_ids: HashMap<String, Uuid> = HashMap::new();
+
     for s in specs {
         let roles: Vec<String> = s.roles.iter().map(|r| (*r).to_owned()).collect();
         sqlx::query(
@@ -82,20 +131,47 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
                 "SELECT is_enabled FROM app_modules WHERE kod = $1")
                 .bind(s.kod).fetch_one(db).await?;
             let icon = s.menu_icon.unwrap_or("📦");
+
+            let parent_id: Option<Uuid> = if let Some(gk) = s.menu_group {
+                let gurl = format!("/__menu__/{gk}");
+                if let Some(id) = group_ids.get(&gurl) {
+                    Some(*id)
+                } else {
+                    let id: Option<(Uuid,)> = sqlx::query_as(
+                        "SELECT id FROM sys_menus WHERE url = $1",
+                    )
+                    .bind(&gurl).fetch_optional(db).await?;
+                    if let Some((id,)) = id {
+                        group_ids.insert(gurl, id);
+                        Some(id)
+                    } else {
+                        tracing::warn!(
+                            "menu_group `{gk}` untuk modul `{}` tidak dijumpai — menu top-level",
+                            s.kod
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
             sqlx::query(
-                r#"INSERT INTO sys_menus (title, url, icon, role_permissions, sort_order, is_active)
-                   SELECT $1, $2, $3, $4, $5, $6
+                r#"INSERT INTO sys_menus (title, url, icon, parent_id, role_permissions, sort_order, is_active)
+                   SELECT $1, $2, $3, $4, $5, $6, $7
                    WHERE NOT EXISTS (SELECT 1 FROM sys_menus WHERE url = $2)"#,
             )
-            .bind(title).bind(url).bind(icon).bind(&roles).bind(s.sort_order).bind(enabled)
+            .bind(title).bind(url).bind(icon).bind(parent_id).bind(&roles)
+            .bind(s.sort_order).bind(enabled)
             .execute(db).await?;
             sqlx::query(
                 r#"UPDATE sys_menus SET
-                     title = $1, icon = $3, role_permissions = $4,
-                     sort_order = $5, is_active = $6
+                     title = $1, icon = $3, parent_id = $4, role_permissions = $5,
+                     sort_order = $6, is_active = $7
                    WHERE url = $2"#,
             )
-            .bind(title).bind(url).bind(icon).bind(&roles).bind(s.sort_order).bind(enabled)
+            .bind(title).bind(url).bind(icon).bind(parent_id).bind(&roles)
+            .bind(s.sort_order).bind(enabled)
             .execute(db).await?;
         }
     }
@@ -105,4 +181,9 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
 /// Semak status modul; `NotFound` jika dinyahaktifkan.
 pub fn ensure_enabled(state: &AppState, kod: &str) -> Result<(), AppError> {
     if state.modules.is_enabled(kod) { Ok(()) } else { Err(AppError::NotFound) }
+}
+
+/// True jika URL ialah kumpulan menu sintetik.
+pub fn is_menu_group_url(url: &str) -> bool {
+    url.starts_with("/__menu__/")
 }

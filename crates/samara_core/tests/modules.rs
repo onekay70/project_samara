@@ -32,6 +32,7 @@ fn spec() -> ModuleSpec {
         menu_title: Some("Ujian Modul"),
         menu_url: Some("/api/ujian-modul"),
         menu_icon: Some("🧪"),
+        menu_group: None,
         roles: &["SUPER_ADMIN"],
     }
 }

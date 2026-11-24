@@ -45,6 +45,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Carian"),
             menu_url: Some("/cari"),
             menu_icon: Some("🔍"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         ModuleSpec {
@@ -55,6 +56,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Inventori"),
             menu_url: Some("/inventori"),
             menu_icon: Some("📦"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         ModuleSpec {
@@ -65,6 +67,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Peminjaman"),
             menu_url: Some("/peminjaman"),
             menu_icon: Some("🔄"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         ModuleSpec {
@@ -75,6 +78,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Laporan"),
             menu_url: Some("/laporan"),
             menu_icon: Some("📑"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         ModuleSpec {
@@ -85,6 +89,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Aduan"),
             menu_url: Some("/aduan"),
             menu_icon: Some("📩"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
@@ -95,6 +100,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("Dokumen"),
             menu_url: Some("/dokumen"),
             menu_icon: Some("📁"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
@@ -105,6 +111,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_title: Some("API Docs"),
             menu_url: Some("/docs-api"),
             menu_icon: Some("📘"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
     ]).await.expect("register modul")

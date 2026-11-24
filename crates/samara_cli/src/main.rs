@@ -640,6 +640,7 @@ fn wire_register_and_router(
             menu_title: Some("{title}"),
             menu_url: Some("/{kod}"),
             menu_icon: Some("{icon}"),
+            menu_group: None,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         }},"#
         );

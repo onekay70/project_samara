@@ -113,6 +113,10 @@ fn build_tree(
                 icon:     r.icon.clone(),
                 children: build_tree(by_parent, Some(r.id)),
             })
+            // Sembunyikan kumpulan induk tanpa anak yang nampak untuk peranan ini
+            .filter(|n| {
+                !n.children.is_empty() || !crate::services::modules::is_menu_group_url(&n.url)
+            })
             .collect()
     })
 }

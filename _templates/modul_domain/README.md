@@ -55,11 +55,12 @@ ModuleSpec {
     menu_title: Some("Sekolah"),
     menu_url: Some("/sekolah"),
     menu_icon: Some("🏫"),
+    menu_group: Some("aset"), // atau None; kumpulan di `sync_menu_groups`
     roles: &["SUPER_ADMIN", "PEGAWAI"],
 },
 ```
 
-(tambah dalam array `modules::register`)
+(tambah dalam array `modules::register`; pastikan kumpulan wujud melalui `sync_menu_groups`)
 
 ### `apps/samara/src/main.rs` — merge router
 
