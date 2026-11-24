@@ -21,7 +21,7 @@ RabbitMQ **tidak** diperlukan untuk fasa ini. Tambah broker kemudian jika ada ra
 ## OpenAPI / Swagger
 
 - Spesifikasi: `GET /api/openapi.json`
-- UI: `GET /api/docs` (Swagger UI)
+- UI: `GET /api/docs` (Swagger UI — aset lokal di `/app-static/vendor/swagger-ui/`, patuh CSP)
 - Fail sumber: `apps/samara/static/openapi.json`
 
 ## Setup pantas

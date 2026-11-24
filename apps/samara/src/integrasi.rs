@@ -42,18 +42,19 @@ pub mod events {
 }
 
 const OPENAPI: &str = include_str!("../static/openapi.json");
+// Aset di /app-static (bukan CDN) — CSP `script-src 'self'` sekat unpkg.
 const DOCS_HTML: &str = r#"<!DOCTYPE html>
 <html lang="ms">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SAMARA API Docs</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css" />
-  <style>body{margin:0} .topbar{display:none}</style>
+  <link rel="stylesheet" href="/app-static/vendor/swagger-ui/swagger-ui.css" />
+  <style>body{margin:0;background:#fafafa} .topbar{display:none!important}</style>
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script src="/app-static/vendor/swagger-ui/swagger-ui-bundle.js"></script>
   <script>
     window.ui = SwaggerUIBundle({
       url: '/api/openapi.json',
