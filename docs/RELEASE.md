@@ -31,19 +31,23 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 
 ## 4. Smoke HTTP
 
-- [ ] `GET /health` → `{"status":"ok","engine":"…"}`
-- [ ] `GET /health/ready` → `database: ok` (503 jika DB mati)
-- [ ] Log masuk + CAPTCHA (Super Admin / Pegawai / Pengguna Luaran)
-- [ ] Dashboard: ringkasan inventori / peminjaman / aduan / penyelenggaraan
-- [ ] Inventori: CRUD ringkas + eksport CSV
-- [ ] Peminjaman: **tempahan → lulus → serah → pulang**; pinjam segera (`segera`); jejak tindakan; notifikasi lewat
-- [ ] Aduan: pegawai urus status; awam hantar + edit/batal sendiri semasa `BARU` sahaja
-- [ ] Dokumen: pegawai CRUD; awam baca **AWAM+AKTIF** sahaja (tiada tulis)
-- [ ] Carian global `/cari` merentas modul yang dibenarkan
-- [ ] Laporan: CRUD + tapis jenis + eksport CSV
-- [ ] Audit trail rekod CREATE/UPDATE (admin); `/admin/audit` ringkas 24j + eksport CSV
-- [ ] Mail logs: status SUCCESS/FAILED + eksport CSV
-- [ ] Pengguna luaran **tidak** boleh Inventori/Peminjaman/Laporan API
+Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
+
+- [x] `GET /health` → `{"status":"ok","engine":"…"}`
+- [x] `GET /health/ready` → DB ok
+- [x] Log masuk + CAPTCHA (Super Admin); Pengguna Luaran (termasuk **tukar kata laluan pertama** selepas dicipta admin)
+- [x] Dashboard: ringkasan inventori / peminjaman / aduan / penyelenggaraan
+- [x] Inventori: CRUD ringkas + eksport CSV
+- [x] Peminjaman: **tempahan → lulus → serah → pulang**; pinjam segera (`segera`); jejak tindakan
+- [x] Aduan: pegawai urus status; awam hantar + edit sendiri semasa `BARU`; awam **tidak** boleh tukar status
+- [x] Dokumen: pegawai CRUD; awam baca **AWAM+AKTIF** sahaja (tiada tulis / tiada DALAMAN)
+- [x] Carian global `/cari` merentas modul
+- [x] Laporan: CRUD + eksport CSV
+- [x] Audit ringkas 24j + eksport CSV
+- [x] Mail logs API + eksport CSV
+- [x] Pengguna luaran **tidak** boleh Inventori/Peminjaman/Laporan API (selepas clear `require_password_change`)
+
+Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.
 
 ## 5. Deploy
 
