@@ -237,10 +237,89 @@ async fn inventori_writes_audit_trail(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn awam_aduan_own_and_dokumen_awam_only(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut peg = app.logged_in("peg-awam@ujian.test", "PEGAWAI").await;
+    let mut luar = app.logged_in("luar-aduan@ujian.test", "PENGGUNA_LUARAN").await;
+
+    // Dokumen: awam baca AWAM+AKTIF sahaja; tidak boleh tulis
+    let dok_awam = peg.post("/api/dokumen", json!({
+        "tajuk": "Panduan Awam", "skop": "AWAM", "status": "AKTIF",
+        "fail_url": "https://example.test/panduan.pdf",
+    })).await;
+    assert_eq!(dok_awam.status, StatusCode::CREATED, "{}", dok_awam.json);
+    let dok_id = dok_awam.json["id"].as_str().unwrap().to_string();
+
+    let dok_dalam = peg.post("/api/dokumen", json!({
+        "tajuk": "Memo Dalaman", "skop": "DALAMAN", "status": "AKTIF",
+    })).await;
+    assert_eq!(dok_dalam.status, StatusCode::CREATED, "{}", dok_dalam.json);
+    let dalam_id = dok_dalam.json["id"].as_str().unwrap().to_string();
+
+    let list_luar = luar.get("/api/dokumen").await;
+    assert_eq!(list_luar.status, StatusCode::OK, "{}", list_luar.json);
+    assert_eq!(list_luar.json["boleh_urus"], false);
+    assert_eq!(list_luar.json["total"], 1);
+    assert_eq!(list_luar.json["data"][0]["tajuk"], "Panduan Awam");
+    assert_eq!(luar.get(&format!("/api/dokumen/{dok_id}")).await.status, StatusCode::OK);
+    assert_eq!(luar.get(&format!("/api/dokumen/{dalam_id}")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        luar.post("/api/dokumen", json!({ "tajuk": "Hack" })).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    // Aduan: awam hantar sendiri; tidak nampak aduan orang lain; tidak boleh urus status
+    let aduan = luar.post("/api/aduan", json!({
+        "tajuk": "Lampu rosak", "perihal": "Di tingkat 2", "kategori": "ASET",
+    })).await;
+    assert_eq!(aduan.status, StatusCode::CREATED, "{}", aduan.json);
+    let aid = aduan.json["id"].as_str().unwrap().to_string();
+    assert_eq!(aduan.json["status"], "BARU");
+
+    let peg_aduan = peg.post("/api/aduan", json!({
+        "tajuk": "Aduan Pegawai", "perihal": "Dalam", "kategori": "LAIN",
+    })).await;
+    assert_eq!(peg_aduan.status, StatusCode::CREATED, "{}", peg_aduan.json);
+    let peg_aid = peg_aduan.json["id"].as_str().unwrap().to_string();
+
+    let list_a = luar.get("/api/aduan").await;
+    assert_eq!(list_a.status, StatusCode::OK, "{}", list_a.json);
+    assert_eq!(list_a.json["boleh_urus"], false);
+    assert_eq!(list_a.json["boleh_hantar"], true);
+    assert_eq!(list_a.json["total"], 1);
+    assert_eq!(list_a.json["data"][0]["tajuk"], "Lampu rosak");
+    assert_eq!(luar.get(&format!("/api/aduan/{peg_aid}")).await.status, StatusCode::FORBIDDEN);
+
+    assert_eq!(
+        luar.patch(&format!("/api/aduan/{aid}"), json!({
+            "status": "SELESAI",
+        })).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let edit_ok = luar.patch(&format!("/api/aduan/{aid}"), json!({
+        "perihal": "Di tingkat 2 — dikemas kini",
+    })).await;
+    assert_eq!(edit_ok.status, StatusCode::OK, "{}", edit_ok.json);
+
+    // Pegawai proses → awam tak boleh edit/padam lagi
+    let proses = peg.patch(&format!("/api/aduan/{aid}"), json!({
+        "status": "SEDANG_DIPROSES", "balasan": "Sedang disemak",
+    })).await;
+    assert_eq!(proses.status, StatusCode::OK, "{}", proses.json);
+    assert_eq!(
+        luar.patch(&format!("/api/aduan/{aid}"), json!({
+            "perihal": "cuba ubah",
+        })).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(luar.delete(&format!("/api/aduan/{aid}")).await.status, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
 async fn domain_perms_forbid_luaran_and_allow_lihat_only(db: PgPool) {
     let app = boot(db.clone()).await;
 
-    // Tanpa kebenaran domain → 403
+    // Tanpa kebenaran domain inventori/peminjaman → 403
     let mut luar = app.logged_in("luar@ujian.test", "PENGGUNA_LUARAN").await;
     assert_eq!(luar.get("/api/inventori/aset").await.status, StatusCode::FORBIDDEN);
     assert_eq!(luar.get("/api/peminjaman").await.status, StatusCode::FORBIDDEN);

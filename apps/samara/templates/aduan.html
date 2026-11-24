@@ -25,7 +25,11 @@
   <aside class="sidebar" id="sidebar"></aside>
   <main class="container" style="max-width:none;margin:0;width:100%;min-width:0;">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
-  <div><h1>Aduan / Permintaan</h1><p>Awam menghantar (lampiran URL); pegawai menyemak, lulus/tolak, dan balas. Notifikasi SSE bila status berubah.</p></div>
+  <div>
+    <h1>Aduan / Permintaan</h1>
+    <p id="page-desc-pegawai">Pegawai menyemak, lulus/tolak, dan balas. Notifikasi SSE bila status berubah.</p>
+    <p id="page-desc-awam" hidden>Hantar aduan anda (lampiran URL dibenarkan). Edit/batal hanya semasa status BARU. Anda hanya nampak aduan sendiri.</p>
+  </div>
   <button class="btn btn-primary" id="btn-tambah">+ Aduan Baharu</button>
 </div>
 <div class="card"><div class="card-head"><h2>Senarai</h2>

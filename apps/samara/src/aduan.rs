@@ -196,6 +196,8 @@ async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>
     Ok(Json(json!({
         "data": rows, "page": page, "per_page": pp, "total": total, "total_pages": pages.max(1),
         "boleh_urus": is_pengurus(&u),
+        "boleh_hantar": u.can(perms::HANTAR) || is_pengurus(&u),
+        "saya_id": u.id,
     })))
 }
 
@@ -330,7 +332,11 @@ async fn update(
     if cur.created_by != me.id || cur.status != "BARU" {
         return Err(AppError::Forbidden);
     }
-    if !(me.can(perms::HANTAR) || me.can(perms::LIHAT)) {
+    if !me.can(perms::HANTAR) {
+        return Err(AppError::Forbidden);
+    }
+    // Awam tidak boleh ubah status/balasan walaupun dihantar dalam payload
+    if p.status.is_some() || p.balasan.is_some() {
         return Err(AppError::Forbidden);
     }
     let tajuk = p.tajuk.as_deref().map(clean).filter(|s| !s.is_empty());
@@ -371,7 +377,7 @@ async fn delete(
         audit_admin(&s, &me, &ctx, "DELETE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Padam aduan: {tajuk}")).await;
         return Ok(StatusCode::NO_CONTENT);
     }
-    if owner != me.id || status != "BARU" {
+    if !me.can(perms::HANTAR) || owner != me.id || status != "BARU" {
         return Err(AppError::Forbidden);
     }
     sqlx::query("DELETE FROM aduan WHERE id = $1").bind(id).execute(&s.db).await?;

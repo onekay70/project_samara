@@ -33,6 +33,9 @@
     const d = await r.json();
     bolehUrus = !!d.boleh_urus;
     if ($('btn-tambah')) $('btn-tambah').hidden = !bolehUrus;
+    document.querySelectorAll('.filter-pegawai').forEach((el) => { el.hidden = !bolehUrus; });
+    if ($('page-desc-awam')) $('page-desc-awam').hidden = bolehUrus;
+    if ($('page-desc-pegawai')) $('page-desc-pegawai').hidden = !bolehUrus;
     $('jumlah').textContent = String(d.total ?? 0);
     window.samaraPager?.render({ infoEl: $('page-info'), btnsEl: $('page-btns'), page: d.page, total: d.total, per_page: d.per_page, total_pages: d.total_pages, onPage: (n) => load(n), onPerPage: (n) => { perPage = n; load(1); } });
     if (!d.data?.length) { body.innerHTML = '<tr><td colspan="5"><div class="empty">Tiada rekod.</div></td></tr>'; return; }

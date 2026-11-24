@@ -4,9 +4,11 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 
 ## 1. Kod & ujian
 
+- [ ] GitHub Actions **CI / Check & test** hijau pada commit yang akan di-promote
 - [ ] `cargo test -p samara_core --lib`
+- [ ] `cargo test -p samara_core --tests` (termasuk `roles`)
 - [ ] `cargo test -p samara --test domain_modules`
-- [ ] `cargo build -p samara --release` (atau binary CI)
+- [ ] `cargo build -p samara --release` (atau artifact CI)
 - [ ] Working tree bersih / tag versi dicatat (`samara_core` semver dalam `CHANGELOG.md`)
 
 ## 2. Konfigurasi persekitaran
@@ -31,13 +33,17 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 
 - [ ] `GET /health` → `{"status":"ok","engine":"…"}`
 - [ ] `GET /health/ready` → `database: ok` (503 jika DB mati)
-- [ ] Log masuk + CAPTCHA
+- [ ] Log masuk + CAPTCHA (Super Admin / Pegawai / Pengguna Luaran)
+- [ ] Dashboard: ringkasan inventori / peminjaman / aduan / penyelenggaraan
 - [ ] Inventori: CRUD ringkas + eksport CSV
-- [ ] Peminjaman: pinjam → pulang; notifikasi lewat (jika ada rekod lampau)
+- [ ] Peminjaman: **tempahan → lulus → serah → pulang**; pinjam segera (`segera`); jejak tindakan; notifikasi lewat
+- [ ] Aduan: pegawai urus status; awam hantar + edit/batal sendiri semasa `BARU` sahaja
+- [ ] Dokumen: pegawai CRUD; awam baca **AWAM+AKTIF** sahaja (tiada tulis)
+- [ ] Carian global `/cari` merentas modul yang dibenarkan
 - [ ] Laporan: CRUD + tapis jenis + eksport CSV
 - [ ] Audit trail rekod CREATE/UPDATE (admin); `/admin/audit` ringkas 24j + eksport CSV
 - [ ] Mail logs: status SUCCESS/FAILED + eksport CSV
-- [ ] Pengguna luaran **tidak** boleh API domain tanpa kebenaran
+- [ ] Pengguna luaran **tidak** boleh Inventori/Peminjaman/Laporan API
 
 ## 5. Deploy
 

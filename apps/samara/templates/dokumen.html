@@ -25,14 +25,18 @@
   <aside class="sidebar" id="sidebar"></aside>
   <main class="container" style="max-width:none;margin:0;width:100%;min-width:0;">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
-  <div><h1>Dokumen / Fail</h1><p>Metadata fail. Skop AWAM boleh dibaca pengguna luar.</p></div>
+  <div>
+    <h1>Dokumen / Fail</h1>
+    <p id="page-desc-pegawai">Metadata fail. Skop AWAM boleh dibaca pengguna luar; DALAMAN untuk staf.</p>
+    <p id="page-desc-awam" hidden>Dokumen awam yang aktif sahaja. Baca sahaja — tiada muat naik dari akaun awam.</p>
+  </div>
   <button class="btn btn-primary" id="btn-tambah">+ Dokumen</button>
 </div>
 <div class="card"><div class="card-head"><h2>Senarai</h2>
 <div style="display:flex;gap:8px;flex-wrap:wrap;">
 <input id="cari" class="search-input" type="search" placeholder="Cari tajuk…" />
-<select id="tapis-status" class="search-input" style="width:auto;"><option value="">Semua status</option><option value="DRAF">Draf</option><option value="AKTIF">Aktif</option><option value="ARKIB">Arkib</option></select>
-<select id="tapis-skop" class="search-input" style="width:auto;"><option value="">Semua skop</option><option value="DALAMAN">Dalaman</option><option value="AWAM">Awam</option></select>
+<select id="tapis-status" class="search-input filter-pegawai" style="width:auto;"><option value="">Semua status</option><option value="DRAF">Draf</option><option value="AKTIF">Aktif</option><option value="ARKIB">Arkib</option></select>
+<select id="tapis-skop" class="search-input filter-pegawai" style="width:auto;"><option value="">Semua skop</option><option value="DALAMAN">Dalaman</option><option value="AWAM">Awam</option></select>
 <div class="meta">Jumlah: <span id="jumlah">—</span></div></div></div>
 <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tajuk</th><th>Skop</th><th>Status</th><th>Pautan</th><th style="text-align:right;">Tindakan</th></tr></thead>
 <tbody id="body-rekod"><tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr></tbody></table></div>
