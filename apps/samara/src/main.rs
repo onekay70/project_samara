@@ -6,13 +6,15 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use samara::{cari, dashboard, dewan, inventori, laporan, peminjaman};
+use samara::{
+    aduan, cari, dashboard, dokumen, inventori, laporan, notis, peminjaman, penyelenggaraan,
+};
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::dummy_hash,
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    run_app_migrations, run_migrations,
+    bridge_app_migrations, run_app_migrations, run_migrations,
     services::{
         captcha::CaptchaStore,
         modules::{self, ModuleSpec},
@@ -47,8 +49,12 @@ async fn main() -> anyhow::Result<()> {
         .context("Gagal sambung ke PostgreSQL.")?;
 
     tracing::info!("✅ PostgreSQL disambung.");
+    // Domain dulu di-bridge keluar `_sqlx_migrations`, baru migrasi enjin,
+    // kemudian terapkan migrasi domain yang belum ada.
+    let app_migrator = sqlx::migrate!("./migrations");
+    bridge_app_migrations(&db, &app_migrator).await?;
     run_migrations(&db).await?;
-    run_app_migrations(&db, &sqlx::migrate!("./migrations")).await?;
+    run_app_migrations(&db, &app_migrator).await?;
     tracing::info!("✅ Migrasi selesai.");
 
     let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
@@ -106,17 +112,47 @@ async fn main() -> anyhow::Result<()> {
             menu_icon: Some("📑"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
-    
         ModuleSpec {
-            kod: dewan::KOD,
-            nama: "Dewan",
-            keterangan: "Pengurusan Dewan (CRUD + carian)",
-            sort_order: 300,
-            menu_title: Some("Dewan"),
-            menu_url: Some("/dewan"),
-            menu_icon: Some("📋"),
+            kod: penyelenggaraan::KOD,
+            nama: "Penyelenggaraan",
+            keterangan: "Jadual & rekod penyelenggaraan aset (dalaman)",
+            sort_order: 240,
+            menu_title: Some("Penyelenggaraan"),
+            menu_url: Some("/penyelenggaraan"),
+            menu_icon: Some("🔧"),
             roles: &["SUPER_ADMIN", "PEGAWAI"],
-        },]).await?;
+        },
+        ModuleSpec {
+            kod: notis::KOD,
+            nama: "Notis",
+            keterangan: "Pengumuman dalaman untuk staf",
+            sort_order: 250,
+            menu_title: Some("Notis"),
+            menu_url: Some("/notis"),
+            menu_icon: Some("📢"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
+        ModuleSpec {
+            kod: aduan::KOD,
+            nama: "Aduan",
+            keterangan: "Aduan/permintaan — awam hantar, pegawai urus",
+            sort_order: 260,
+            menu_title: Some("Aduan"),
+            menu_url: Some("/aduan"),
+            menu_icon: Some("📩"),
+            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+        },
+        ModuleSpec {
+            kod: dokumen::KOD,
+            nama: "Dokumen",
+            keterangan: "Metadata fail — dalaman/awam",
+            sort_order: 270,
+            menu_title: Some("Dokumen"),
+            menu_url: Some("/dokumen"),
+            menu_icon: Some("📁"),
+            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+        },
+    ]).await?;
     tracing::info!("✅ Modul domain didaftarkan.");
 
     let _ = dummy_hash();
@@ -171,7 +207,10 @@ async fn main() -> anyhow::Result<()> {
         .merge(inventori::router())
         .merge(peminjaman::router())
         .merge(laporan::router())
-        .merge(dewan::router());
+        .merge(penyelenggaraan::router())
+        .merge(notis::router())
+        .merge(aduan::router())
+        .merge(dokumen::router());
     let app = build_app(state, &cfg, extra)?
         .nest_service("/app-static", ServeDir::new(app_static));
 

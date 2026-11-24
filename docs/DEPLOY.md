@@ -5,7 +5,7 @@ Checklist promote: [RELEASE.md](./RELEASE.md).
 ## Prinsip
 
 - **Satu app = satu pangkalan data.** Jangan kongsi `DATABASE_URL` antara `apps/samara`, demo, atau app CLI yang berbeza dalam produksi.
-- Migrasi enjin (`samara_core`) → `_sqlx_migrations`. Migrasi domain app → `_samara_app_migrations` (`run_app_migrations`).
+- Boot migrasi: `bridge_app_migrations` → enjin (`_sqlx_migrations`) → domain (`_samara_app_migrations`). Bridge wajib supaya versi domain lama tidak kekal dalam jadual enjin.
 - Probe: `GET /health` (proses), `GET /health/ready` (DB).
 
 ## Contoh susunan

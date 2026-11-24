@@ -135,7 +135,8 @@ fn cmd_new(opts: NewOpts) -> anyhow::Result<()> {
     fs::write(
         app_dir.join("migrations/.gitkeep"),
         "# Letak migrasi domain di sini (sqlx).\n\
-         # Tracking: _samara_app_migrations melalui samara_core::run_app_migrations.\n",
+         # Boot: bridge_app_migrations → run_migrations → run_app_migrations.\n\
+         # Tracking domain: _samara_app_migrations (bukan _sqlx_migrations).\n",
     )?;
 
     let pkg = &name;

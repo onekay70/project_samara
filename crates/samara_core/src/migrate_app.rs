@@ -6,12 +6,7 @@ use sqlx::{migrate::Migrator, PgPool};
 
 const TABLE: &str = "_samara_app_migrations";
 
-/// Jalankan migrasi domain produk pada jadual tracking sendiri.
-///
-/// Jika versi pernah direkod dalam `_sqlx_migrations` (era lama kongsi jadual),
-/// baris dipindahkan ke `_samara_app_migrations` sekali supaya enjin boleh
-/// `run_migrations` tanpa `ignore_missing`.
-pub async fn run_app_migrations(db: &PgPool, migrator: &Migrator) -> Result<(), sqlx::Error> {
+async fn ensure_app_table(db: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
 CREATE TABLE IF NOT EXISTS _samara_app_migrations (
@@ -25,8 +20,30 @@ CREATE TABLE IF NOT EXISTS _samara_app_migrations (
     )
     .execute(db)
     .await?;
+    Ok(())
+}
 
-    // Bridging: pindah rekod domain yang tersangkut di jadual enjin
+async fn sqlx_migrations_exists(db: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (
+             SELECT 1 FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_name = '_sqlx_migrations'
+           )"#,
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// Pindah rekod migrasi domain keluar dari `_sqlx_migrations` (era kongsi jadual).
+///
+/// **Mesti dipanggil sebelum** [`crate::run_migrations`] supaya enjin tidak
+/// menganggap versi domain sebagai "applied tetapi hilang".
+pub async fn bridge_app_migrations(db: &PgPool, migrator: &Migrator) -> Result<(), sqlx::Error> {
+    ensure_app_table(db).await?;
+    if !sqlx_migrations_exists(db).await? {
+        return Ok(());
+    }
+
     for m in migrator.iter() {
         if m.migration_type.is_down_migration() {
             continue;
@@ -54,8 +71,37 @@ ON CONFLICT (version) DO NOTHING
                 "Migrasi domain v{} dipindah ke {TABLE} (dari _sqlx_migrations)",
                 m.version
             );
+        } else {
+            // Sudah dalam jadual app, tapi masih tersangkut di enjin — buang salinan enjin.
+            let dangling: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM _sqlx_migrations WHERE version = $1)",
+            )
+            .bind(m.version)
+            .fetch_one(db)
+            .await?;
+            if dangling {
+                sqlx::query("DELETE FROM _sqlx_migrations WHERE version = $1")
+                    .bind(m.version)
+                    .execute(db)
+                    .await?;
+                tracing::info!(
+                    "Migrasi domain v{} dibuang dari _sqlx_migrations (sudah dalam {TABLE})",
+                    m.version
+                );
+            }
         }
     }
+
+    Ok(())
+}
+
+/// Jalankan migrasi domain produk pada jadual tracking sendiri.
+///
+/// Panggil [`bridge_app_migrations`] dahulu (sebelum migrasi enjin), kemudian
+/// fungsi ini selepas enjin siap.
+pub async fn run_app_migrations(db: &PgPool, migrator: &Migrator) -> Result<(), sqlx::Error> {
+    // Bridging idempoten — selamat jika sudah dipanggil sebelum enjin.
+    bridge_app_migrations(db, migrator).await?;
 
     let applied: Vec<(i64, Vec<u8>)> = sqlx::query_as(
         "SELECT version, checksum FROM _samara_app_migrations WHERE success ORDER BY version",

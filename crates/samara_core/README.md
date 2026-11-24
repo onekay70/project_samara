@@ -123,7 +123,7 @@ Rujuk [`apps/demo/src/hello.rs`](../../apps/demo/src/hello.rs) sebagai contoh le
 ### Ringkas bootstrap (tanpa salin demo)
 
 1. Depend `samara_core` dalam `Cargo.toml` app.
-2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs) / [`apps/demo/src/main.rs`](../../apps/demo/src/main.rs): DB → `run_migrations` → `run_app_migrations` (jika ada `migrations/` domain) → `seed_super_admin` → `modules::register` → `AppState` → `build_app`.
+2. Bootstrap seperti [`apps/samara/src/main.rs`](../../apps/samara/src/main.rs) / [`apps/demo/src/main.rs`](../../apps/demo/src/main.rs): DB → `bridge_app_migrations` (jika ada domain) → `run_migrations` → `run_app_migrations` → `seed_super_admin` → `modules::register` → `AppState` → `build_app`.
 3. `build_app` gabung `extra` dengan route teras **sebelum** middleware paksa tukar kata laluan / pelawat, kemudian sesi, CORS, CSP.
 
 ## Env penting
@@ -145,8 +145,9 @@ Rujuk [`apps/demo/src/hello.rs`](../../apps/demo/src/hello.rs) sebagai contoh le
 ## API enjin berguna
 
 - `samara_core::ENGINE_VERSION` — versi semantik crate
+- `samara_core::bridge_app_migrations(&db, &app_mig)` — pindah versi domain keluar `_sqlx_migrations` (**sebelum** enjin)
 - `samara_core::run_migrations(&db)` — migrasi skema enjin (`_sqlx_migrations`)
-- `samara_core::run_app_migrations(&db, &sqlx::migrate!("./migrations"))` — migrasi domain (`_samara_app_migrations`)
+- `samara_core::run_app_migrations(&db, &app_mig)` — migrasi domain (`_samara_app_migrations`)
 - `GET /health` · `GET /health/ready` — liveness / readiness
 - `samara_core::app::build_app(state, &cfg, extra)` — router siap produksi
 - `samara_core::app::seed_super_admin(...)` — admin pertama

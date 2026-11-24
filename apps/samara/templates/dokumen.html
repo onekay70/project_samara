@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dokumen · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><div class="brand-mark">PS</div><div><div class="brand-name">{{APP_NAME}}</div><div class="brand-sub">Dokumen</div></div></div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn"><span class="lang-btn-label">BM</span></button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notif-count" class="notif-badge" hidden>0</span></a>
+      <div class="user-menu"></div>
+    </nav>
+    <div id="notif-panel" class="notif-panel"><div class="notif-panel-head"><span>Notifikasi</span></div><div id="notif-list" class="notif-list"></div></div>
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:none;margin:0;width:100%;min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+  <div><h1>Dokumen / Fail</h1><p>Metadata fail. Skop AWAM boleh dibaca pengguna luar.</p></div>
+  <button class="btn btn-primary" id="btn-tambah">+ Dokumen</button>
+</div>
+<div class="card"><div class="card-head"><h2>Senarai</h2>
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+<input id="cari" class="search-input" type="search" placeholder="Cari tajuk…" />
+<select id="tapis-status" class="search-input" style="width:auto;"><option value="">Semua status</option><option value="DRAF">Draf</option><option value="AKTIF">Aktif</option><option value="ARKIB">Arkib</option></select>
+<select id="tapis-skop" class="search-input" style="width:auto;"><option value="">Semua skop</option><option value="DALAMAN">Dalaman</option><option value="AWAM">Awam</option></select>
+<div class="meta">Jumlah: <span id="jumlah">—</span></div></div></div>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tajuk</th><th>Skop</th><th>Status</th><th>Pautan</th><th style="text-align:right;">Tindakan</th></tr></thead>
+<tbody id="body-rekod"><tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr></tbody></table></div>
+<div class="pagination"><div class="pagination-info" id="page-info"></div><div class="page-btns" id="page-btns"></div></div></div>
+<div class="modal-backdrop" id="modal-rekod"><div class="modal" style="max-width:560px;"><div class="modal-head"><div><h3 id="modal-title">Dokumen</h3><p id="modal-sub"></p></div><button class="modal-close" data-close>&times;</button></div>
+<div class="modal-body"><div id="modal-alert" class="alert"></div>
+<form id="form-rekod">
+<div class="field"><label>Tajuk *</label><input name="tajuk" required minlength="2" /></div>
+<div class="field"><label>Keterangan</label><textarea name="keterangan" rows="2"></textarea></div>
+<div class="field"><label>Nama fail</label><input name="fail_nama" /></div>
+<div class="field"><label>URL / pautan</label><input name="fail_url" placeholder="https://…" /></div>
+<div class="field"><label>Skop</label><select name="skop"><option value="DALAMAN">Dalaman</option><option value="AWAM">Awam</option></select></div>
+<div class="field"><label>Status</label><select name="status"><option value="DRAF">Draf</option><option value="AKTIF">Aktif</option><option value="ARKIB">Arkib</option></select></div>
+</form></div>
+<div class="modal-foot"><button class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="btn-simpan">Simpan</button></div></div></div>
+  </main>
+</div>
+<div id="toast-area"></div>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/app-static/js/dokumen.js"></script>
+<script>document.getElementById('sidebar-toggle')?.addEventListener('click',()=>document.getElementById('sidebar')?.classList.toggle('open'));</script>
+</body>
+</html>
