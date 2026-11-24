@@ -477,7 +477,7 @@ async fn integration_api_key_and_openapi(db: PgPool) {
     assert_eq!(docs.status, StatusCode::OK);
     assert_eq!(docs.json["openapi"], "3.0.3");
 
-    let ui = admin.get("/api/docs").await;
+    let ui = admin.get("/docs-api").await;
     assert_eq!(ui.status, StatusCode::OK);
 
     let created = admin.post("/api/admin/integration/clients", json!({

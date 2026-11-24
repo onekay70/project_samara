@@ -153,6 +153,16 @@ async fn main() -> anyhow::Result<()> {
             menu_icon: Some("📁"),
             roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
+        ModuleSpec {
+            kod: integrasi::KOD,
+            nama: "API Docs",
+            keterangan: "OpenAPI / Swagger dalam shell admin",
+            sort_order: 290,
+            menu_title: Some("API Docs"),
+            menu_url: Some("/docs-api"),
+            menu_icon: Some("📘"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
     ]).await?;
     tracing::info!("✅ Modul domain didaftarkan.");
 

@@ -97,6 +97,16 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_icon: Some("📁"),
             roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
+        ModuleSpec {
+            kod: samara::integrasi::KOD,
+            nama: "API Docs",
+            keterangan: "ujian",
+            sort_order: 290,
+            menu_title: Some("API Docs"),
+            menu_url: Some("/docs-api"),
+            menu_icon: Some("📘"),
+            roles: &["SUPER_ADMIN", "PEGAWAI"],
+        },
     ]).await.expect("register modul")
 }
 

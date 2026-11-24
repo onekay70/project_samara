@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>API Docs · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+<link rel="stylesheet" href="/app-static/vendor/swagger-ui/swagger-ui.css" />
+<style>
+  .docs-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 120px);
+  }
+  .docs-frame {
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: auto;
+  }
+  #swagger-ui .swagger-ui .topbar { display: none !important; }
+  #swagger-ui .swagger-ui { font-family: inherit; }
+  #swagger-ui .swagger-ui .info { margin: 20px 0; }
+  #swagger-ui .swagger-ui .scheme-container {
+    background: var(--surface-2, var(--surface));
+    box-shadow: none;
+    border-bottom: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">API Docs</div>
+      </div>
+    </div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn">
+        <span class="lang-btn-label">BM</span>
+      </button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+        </svg>
+        <span id="notif-count" class="notif-badge" hidden>0</span>
+      </a>
+      <div class="user-menu"></div>
+    </nav>
+    <div id="notif-panel" class="notif-panel">
+      <div class="notif-panel-head"><span>Notifikasi</span></div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <main class="container docs-shell" style="max-width:none; margin:0; width:100%; min-width:0;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>API Docs</h1>
+        <p>Spesifikasi OpenAPI untuk UI sesi &amp; integrasi app-ke-app. Spec JSON: <a href="/api/openapi.json"><code>/api/openapi.json</code></a></p>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="/api/openapi.json" target="_blank" rel="noopener">Muat turun JSON</a>
+    </div>
+    <div class="docs-frame">
+      <div id="swagger-ui"></div>
+    </div>
+  </main>
+</div>
+
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
+
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/app-static/vendor/swagger-ui/swagger-ui-bundle.js"></script>
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+    document.getElementById('sidebar')?.classList.toggle('open');
+  });
+  window.ui = SwaggerUIBundle({
+    url: '/api/openapi.json',
+    dom_id: '#swagger-ui',
+    presets: [SwaggerUIBundle.presets.apis],
+    layout: 'BaseLayout',
+    persistAuthorization: true,
+    deepLinking: true,
+  });
+</script>
+</body>
+</html>

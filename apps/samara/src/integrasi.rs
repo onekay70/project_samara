@@ -21,11 +21,15 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use samara_core::{
+    app::html_page,
     error::AppError,
-    middleware::{audit_admin, AuthUser, ClientCtx},
+    middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     models::perms,
+    services::modules,
     state::AppState,
 };
+
+pub const KOD: &str = "docs_api";
 
 pub mod scopes {
     pub const INVENTORI_BACA: &str = "inventori.baca";
@@ -42,30 +46,7 @@ pub mod events {
 }
 
 const OPENAPI: &str = include_str!("../static/openapi.json");
-// Aset di /app-static (bukan CDN) — CSP `script-src 'self'` sekat unpkg.
-const DOCS_HTML: &str = r#"<!DOCTYPE html>
-<html lang="ms">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SAMARA API Docs</title>
-  <link rel="stylesheet" href="/app-static/vendor/swagger-ui/swagger-ui.css" />
-  <style>body{margin:0;background:#fafafa} .topbar{display:none!important}</style>
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="/app-static/vendor/swagger-ui/swagger-ui-bundle.js"></script>
-  <script>
-    window.ui = SwaggerUIBundle({
-      url: '/api/openapi.json',
-      dom_id: '#swagger-ui',
-      presets: [SwaggerUIBundle.presets.apis],
-      layout: 'BaseLayout',
-      persistAuthorization: true
-    });
-  </script>
-</body>
-</html>"#;
+const PAGE: &str = include_str!("../templates/docs_api.html");
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct ClientRow {
@@ -178,8 +159,9 @@ fn hint(raw: &str) -> String {
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/docs-api", get(docs_page))
         .route("/api/openapi.json", get(openapi_json))
-        .route("/api/docs", get(docs_ui))
+        .route("/api/docs", get(docs_redirect))
         // Admin (sesi)
         .route(
             "/api/admin/integration/clients",
@@ -211,8 +193,22 @@ async fn openapi_json() -> Response {
         .into_response()
 }
 
-async fn docs_ui() -> Html<&'static str> {
-    Html(DOCS_HTML)
+/// Halaman dalam shell admin (topbar + sidebar). Login wajib; menu hadkan peranan.
+async fn docs_page(
+    State(s): State<AppState>,
+    PageUser(_): PageUser,
+) -> Result<Html<String>, AppError> {
+    modules::ensure_enabled(&s, KOD)?;
+    Ok(html_page(PAGE, &s.app_name))
+}
+
+/// Alias lama → shell dalam app.
+async fn docs_redirect() -> Response {
+    (
+        StatusCode::TEMPORARY_REDIRECT,
+        [(header::LOCATION, "/docs-api")],
+    )
+        .into_response()
 }
 
 fn require_admin(u: &AuthUser) -> Result<(), AppError> {
