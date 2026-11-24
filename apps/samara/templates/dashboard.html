@@ -55,7 +55,7 @@
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1>Dashboard Domain</h1>
-        <p>Ringkasan Inventori &amp; Peminjaman. Auto-kemas kini setiap 10 saat.</p>
+        <p>Ringkasan inventori, peminjaman, aduan &amp; penyelenggaraan. Auto-kemas kini setiap 10 saat.</p>
       </div>
       <div class="meta">Dikemas kini: <span id="dikemas">—</span></div>
     </div>
@@ -95,10 +95,28 @@
         <div class="foot">Sejarah DIPULANGKAN</div>
       </div>
     </div>
+
+    <div class="stat-grid" style="margin-top:16px;" id="stat-ops">
+      <div class="stat">
+        <div class="label">Aduan Baru</div>
+        <div class="value" id="ad-baru">—</div>
+        <div class="foot"><a href="/aduan">Buka Aduan</a></div>
+      </div>
+      <div class="stat">
+        <div class="label">Aduan Diproses</div>
+        <div class="value" id="ad-proses">—</div>
+        <div class="foot">Sedang diproses</div>
+      </div>
+      <div class="stat">
+        <div class="label">Penyelenggaraan Terbuka</div>
+        <div class="value" id="sg-buka">—</div>
+        <div class="foot"><a href="/penyelenggaraan">Buka Penyelenggaraan</a></div>
+      </div>
+    </div>
   </main>
 </div>
 
-<footer class="foot">© 2025 {{APP_NAME}}</footer>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
 
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>

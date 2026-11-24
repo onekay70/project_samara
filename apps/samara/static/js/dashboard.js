@@ -14,6 +14,9 @@
       $('pj-aktif').textContent = d.peminjaman?.aktif ?? '—';
       $('pj-lewat').textContent = d.peminjaman?.lewat ?? '—';
       $('pj-pulang').textContent = d.peminjaman?.dipulangkan ?? '—';
+      if ($('ad-baru')) $('ad-baru').textContent = d.aduan?.baru ?? '—';
+      if ($('ad-proses')) $('ad-proses').textContent = d.aduan?.diproses ?? '—';
+      if ($('sg-buka')) $('sg-buka').textContent = d.penyelenggaraan?.terbuka ?? '—';
       if (d.dikemas_kini) {
         const t = new Date(d.dikemas_kini);
         $('dikemas').textContent = Number.isNaN(t.getTime())

@@ -25,7 +25,7 @@
   <aside class="sidebar" id="sidebar"></aside>
   <main class="container" style="max-width:none;margin:0;width:100%;min-width:0;">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
-  <div><h1>Aduan / Permintaan</h1><p>Awam menghantar; pegawai menyemak dan membalas.</p></div>
+  <div><h1>Aduan / Permintaan</h1><p>Awam menghantar (lampiran URL); pegawai menyemak, lulus/tolak, dan balas. Notifikasi SSE bila status berubah.</p></div>
   <button class="btn btn-primary" id="btn-tambah">+ Aduan Baharu</button>
 </div>
 <div class="card"><div class="card-head"><h2>Senarai</h2>
@@ -33,18 +33,25 @@
 <input id="cari" class="search-input" type="search" placeholder="Cari tajuk…" />
 <select id="tapis-status" class="search-input" style="width:auto;"><option value="">Semua</option><option value="BARU">Baru</option><option value="SEDANG_DIPROSES">Diproses</option><option value="SELESAI">Selesai</option><option value="DITOLAK">Ditolak</option></select>
 <div class="meta">Jumlah: <span id="jumlah">—</span></div></div></div>
-<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tajuk</th><th>Kategori</th><th>Status</th><th style="text-align:right;">Tindakan</th></tr></thead>
-<tbody id="body-rekod"><tr><td colspan="4"><div class="empty">Memuatkan...</div></td></tr></tbody></table></div>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tajuk</th><th>Kategori</th><th>Status</th><th>Lampiran</th><th style="text-align:right;">Tindakan</th></tr></thead>
+<tbody id="body-rekod"><tr><td colspan="5"><div class="empty">Memuatkan...</div></td></tr></tbody></table></div>
 <div class="pagination"><div class="pagination-info" id="page-info"></div><div class="page-btns" id="page-btns"></div></div></div>
-<div class="modal-backdrop" id="modal-rekod"><div class="modal" style="max-width:560px;"><div class="modal-head"><div><h3 id="modal-title">Aduan</h3><p id="modal-sub"></p></div><button class="modal-close" data-close>&times;</button></div>
+<div class="modal-backdrop" id="modal-rekod"><div class="modal" style="max-width:580px;"><div class="modal-head"><div><h3 id="modal-title">Aduan</h3><p id="modal-sub"></p></div><button class="modal-close" data-close>&times;</button></div>
 <div class="modal-body"><div id="modal-alert" class="alert"></div>
 <form id="form-rekod">
 <div class="field"><label>Tajuk *</label><input name="tajuk" required minlength="2" /></div>
 <div class="field"><label>Perihal *</label><textarea name="perihal" rows="3" required></textarea></div>
 <div class="field"><label>Kategori</label><select name="kategori"><option value="ASET">Aset</option><option value="PERKHIDMATAN">Perkhidmatan</option><option value="LAIN">Lain</option></select></div>
-<div class="field field-urus" hidden><label>Status (pegawai)</label><select name="status"><option value="BARU">Baru</option><option value="SEDANG_DIPROSES">Diproses</option><option value="SELESAI">Selesai</option><option value="DITOLAK">Ditolak</option></select></div>
+<div class="field"><label>Nama lampiran</label><input name="lampiran_nama" placeholder="cth. gambar_rosak.jpg" /></div>
+<div class="field"><label>URL lampiran</label><input name="lampiran_url" placeholder="https://…" /></div>
+<div class="field field-urus" hidden><label>Status (kelulusan)</label><select name="status"><option value="BARU">Baru</option><option value="SEDANG_DIPROSES">Diproses</option><option value="SELESAI">Selesai / Lulus</option><option value="DITOLAK">Ditolak</option></select></div>
 <div class="field field-urus" hidden><label>Balasan pegawai</label><textarea name="balasan" rows="2"></textarea></div>
-</form></div>
+</form>
+<div id="tindakan-box" hidden style="margin-top:14px;">
+  <h4 style="margin:0 0 8px;font-size:13px;">Jejak tindakan</h4>
+  <ul id="tindakan-list" style="list-style:none;padding:0;margin:0;font-size:13px;color:var(--text-2);"></ul>
+</div>
+</div>
 <div class="modal-foot"><button class="btn btn-secondary" data-close>Batal</button><button class="btn btn-primary" id="btn-simpan">Simpan</button></div></div></div>
   </main>
 </div>

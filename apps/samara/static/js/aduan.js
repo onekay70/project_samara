@@ -14,6 +14,22 @@
   function setUrusFields(show) {
     document.querySelectorAll('.field-urus').forEach((el) => { el.hidden = !show; });
   }
+  async function loadTindakan(id) {
+    const box = $('tindakan-box'), list = $('tindakan-list');
+    if (!box || !list || !id) { if (box) box.hidden = true; return; }
+    const r = await fetch(API + '/' + id + '/tindakan', { credentials: 'same-origin' });
+    if (!r.ok) { box.hidden = true; return; }
+    const d = await r.json();
+    const rows = d.data || [];
+    if (!rows.length) { box.hidden = true; return; }
+    box.hidden = false;
+    list.innerHTML = rows.map((t) => {
+      const dari = t.dari_status ? esc(t.dari_status) + ' → ' : '';
+      const note = t.catatan ? ` — ${esc(t.catatan)}` : '';
+      const when = t.created_at ? new Date(t.created_at).toLocaleString('ms-MY') : '';
+      return `<li style="padding:6px 0;border-bottom:1px solid var(--border);"><strong>${dari}${esc(t.ke_status)}</strong>${note}<div style="font-size:11px;color:var(--text-3);">${when}</div></li>`;
+    }).join('');
+  }
   function openModal(row) {
     editId = row?.id || null;
     $('modal-title').textContent = editId ? 'Kemaskini Aduan' : 'Aduan Baharu';
@@ -23,8 +39,13 @@
     if (row) {
       form.tajuk.value = row.tajuk || ''; form.perihal.value = row.perihal || '';
       form.kategori.value = row.kategori || 'LAIN';
+      form.lampiran_nama.value = row.lampiran_nama || '';
+      form.lampiran_url.value = row.lampiran_url || '';
       if (form.status) form.status.value = row.status || 'BARU';
       if (form.balasan) form.balasan.value = row.balasan || '';
+      loadTindakan(row.id);
+    } else {
+      $('tindakan-box').hidden = true;
     }
     modal.classList.add('show');
   }
@@ -33,17 +54,20 @@
     page = p || page;
     const q = new URLSearchParams({ page: String(page), per_page: String(perPage), q: $('cari').value.trim(), status: $('tapis-status').value });
     const r = await fetch(API + '?' + q, { credentials: 'same-origin' });
-    if (!r.ok) { body.innerHTML = '<tr><td colspan="4"><div class="empty">Gagal memuat.</div></td></tr>'; return; }
+    if (!r.ok) { body.innerHTML = '<tr><td colspan="5"><div class="empty">Gagal memuat.</div></td></tr>'; return; }
     const d = await r.json();
     bolehUrus = !!d.boleh_urus;
     $('jumlah').textContent = String(d.total ?? 0);
     window.samaraPager?.render({ infoEl: $('page-info'), btnsEl: $('page-btns'), page: d.page, total: d.total, per_page: d.per_page, total_pages: d.total_pages, onPage: (n) => load(n), onPerPage: (n) => { perPage = n; load(1); } });
-    if (!d.data?.length) { body.innerHTML = '<tr><td colspan="4"><div class="empty">Tiada rekod.</div></td></tr>'; return; }
+    if (!d.data?.length) { body.innerHTML = '<tr><td colspan="5"><div class="empty">Tiada rekod.</div></td></tr>'; return; }
     body.textContent = ''; cache.clear();
     d.data.forEach((row) => {
       cache.set(row.id, row);
+      const lamp = row.lampiran_url
+        ? `<a href="${esc(row.lampiran_url)}" target="_blank" rel="noopener">${esc(row.lampiran_nama || 'Pautan')}</a>`
+        : '—';
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${esc(row.tajuk)}</td><td>${esc(row.kategori)}</td><td><span class="badge">${esc(row.status)}</span></td>
+      tr.innerHTML = `<td>${esc(row.tajuk)}</td><td>${esc(row.kategori)}</td><td><span class="badge">${esc(row.status)}</span></td><td>${lamp}</td>
         <td style="text-align:right"><button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
         <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button></td>`;
       body.appendChild(tr);
@@ -53,11 +77,16 @@
   modal?.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
   $('btn-simpan')?.addEventListener('click', async () => {
     if (!form.reportValidity()) return;
-    let payload;
+    let payload = {
+      tajuk: form.tajuk.value.trim(),
+      perihal: form.perihal.value.trim(),
+      kategori: form.kategori.value,
+      lampiran_nama: form.lampiran_nama.value.trim() || null,
+      lampiran_url: form.lampiran_url.value.trim() || null,
+    };
     if (editId && bolehUrus) {
-      payload = { tajuk: form.tajuk.value.trim(), perihal: form.perihal.value.trim(), kategori: form.kategori.value, status: form.status.value, balasan: form.balasan.value.trim() || null };
-    } else {
-      payload = { tajuk: form.tajuk.value.trim(), perihal: form.perihal.value.trim(), kategori: form.kategori.value };
+      payload.status = form.status.value;
+      payload.balasan = form.balasan.value.trim() || null;
     }
     const r = await fetch(editId ? API + '/' + editId : API, { method: editId ? 'PATCH' : 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     const d = await r.json().catch(() => ({}));

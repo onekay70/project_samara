@@ -1,4 +1,4 @@
-//! Dashboard domain — ringkasan Inventori + Peminjaman (poll).
+//! Dashboard domain — ringkasan inventori, peminjaman, aduan (poll).
 
 use axum::{
     extract::State,
@@ -16,6 +16,8 @@ use samara_core::{
     services::modules,
     state::AppState,
 };
+
+use crate::{aduan, inventori, peminjaman, penyelenggaraan};
 
 pub const KOD: &str = "dashboard";
 
@@ -38,11 +40,14 @@ async fn ringkas(
     u: AuthUser,
 ) -> Result<Json<Value>, AppError> {
     modules::ensure_enabled(&s, KOD)?;
-    // Baca jika user ada sekurang-kurangnya satu kebenaran domain berkaitan
-    let boleh = u.can(crate::inventori::perms::LIHAT)
-        || u.can(crate::inventori::perms::URUS)
-        || u.can(crate::peminjaman::perms::LIHAT)
-        || u.can(crate::peminjaman::perms::URUS)
+    let boleh = u.can(inventori::perms::LIHAT)
+        || u.can(inventori::perms::URUS)
+        || u.can(peminjaman::perms::LIHAT)
+        || u.can(peminjaman::perms::URUS)
+        || u.can(aduan::perms::LIHAT)
+        || u.can(aduan::perms::URUS)
+        || u.can(aduan::perms::HANTAR)
+        || u.can(penyelenggaraan::perms::LIHAT)
         || u.is_super();
     if !boleh {
         return Err(AppError::Forbidden);
@@ -75,6 +80,17 @@ async fn ringkas(
     )
     .fetch_one(&s.db).await?;
 
+    let aduan_baru: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM aduan WHERE status = 'BARU'")
+        .fetch_one(&s.db).await.unwrap_or((0,));
+    let aduan_proses: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM aduan WHERE status = 'SEDANG_DIPROSES'",
+    )
+    .fetch_one(&s.db).await.unwrap_or((0,));
+    let selenggara_buka: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM penyelenggaraan WHERE status IN ('DIRANCANG','BERJALAN')",
+    )
+    .fetch_one(&s.db).await.unwrap_or((0,));
+
     Ok(Json(json!({
         "inventori": {
             "jumlah": inv_total.0,
@@ -85,6 +101,13 @@ async fn ringkas(
             "aktif": pinjam_aktif.0,
             "lewat": pinjam_lewat.0,
             "dipulangkan": pinjam_pulang.0,
+        },
+        "aduan": {
+            "baru": aduan_baru.0,
+            "diproses": aduan_proses.0,
+        },
+        "penyelenggaraan": {
+            "terbuka": selenggara_buka.0,
         },
         "dikemas_kini": Utc::now().to_rfc3339(),
     })))
