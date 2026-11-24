@@ -1,5 +1,5 @@
 /* =====================================================================
-   SAMARA :: Peminjaman Aset (CRUD + carian) — /app-static/js/peminjaman.js
+   SAMARA :: Peminjaman — tempahan / kelulusan / serah / pulang
    ===================================================================== */
 (() => {
   'use strict';
@@ -12,6 +12,7 @@
   let page = 1;
   let perPage = 10;
   let editId = null;
+  let bolehUrus = false;
   const cache = new Map();
 
   function esc(s) {
@@ -34,6 +35,24 @@
     return String(d).slice(0, 10);
   }
 
+  async function loadTindakan(id) {
+    const box = $('tindakan-box');
+    const list = $('tindakan-list');
+    if (!box || !list || !id) { if (box) box.hidden = true; return; }
+    const r = await fetch('/api/peminjaman/' + id + '/tindakan', { credentials: 'same-origin' });
+    if (!r.ok) { box.hidden = true; return; }
+    const d = await r.json();
+    const rows = d.data || [];
+    if (!rows.length) { box.hidden = true; return; }
+    box.hidden = false;
+    list.innerHTML = rows.map((t) => {
+      const dari = t.dari_status ? esc(t.dari_status) + ' → ' : '';
+      const note = t.catatan ? ` — ${esc(t.catatan)}` : '';
+      const when = t.created_at ? new Date(t.created_at).toLocaleString('ms-MY') : '';
+      return `<li style="padding:6px 0;border-bottom:1px solid var(--border);"><strong>${dari}${esc(t.ke_status)}</strong>${note}<div style="font-size:11px;color:var(--text-3);">${when}</div></li>`;
+    }).join('');
+  }
+
   async function loadAsetOptions() {
     const sel = $('sel-aset');
     sel.innerHTML = '<option value="">— Pilih aset aktif —</option>';
@@ -48,12 +67,34 @@
     });
   }
 
+  function actionButtons(row) {
+    if (!bolehUrus) {
+      return `<button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Lihat</button>`;
+    }
+    const id = esc(row.id);
+    const st = row.status;
+    const bits = [`<button type="button" class="btn btn-sm btn-secondary" data-edit="${id}">Edit</button>`];
+    if (st === 'TEMPAHAN') {
+      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DILULUSKAN">Lulus</button>`);
+      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DITOLAK">Tolak</button>`);
+    } else if (st === 'DILULUSKAN') {
+      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPINJAM">Serah</button>`);
+      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
+    } else if (st === 'DIPINJAM') {
+      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPULANGKAN">Pulang</button>`);
+      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
+    } else {
+      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-del="${id}">Padam</button>`);
+    }
+    return bits.join(' ');
+  }
+
   async function openModal(row) {
     editId = row?.id || null;
-    $('modal-title').textContent = editId ? 'Kemaskini Peminjaman' : 'Pinjam Baharu';
+    $('modal-title').textContent = editId ? 'Kemaskini / Jejak' : 'Tempahan Baharu';
     $('modal-sub').textContent = editId
-      ? 'Kemaskini maklumat pinjaman aktif.'
-      : 'Pilih aset aktif dan isi maklumat peminjam.';
+      ? 'Kemaskini maklumat atau lihat jejak tindakan.'
+      : 'Buat tempahan (atau tandakan pinjam segera).';
     alertEl.className = 'alert';
     alertEl.textContent = '';
     form.reset();
@@ -61,8 +102,10 @@
     const createOnly = !editId;
     $('field-aset').hidden = !createOnly;
     $('field-aset-label').hidden = createOnly;
+    $('field-segera').hidden = !createOnly;
     form.aset_id.required = createOnly;
     form.tarikh_pinjam.disabled = !!editId;
+    $('btn-simpan').hidden = editId ? !bolehUrus || !['TEMPAHAN', 'DILULUSKAN', 'DIPINJAM'].includes(row.status) : false;
 
     if (editId) {
       $('aset-label').value = `${row.aset_kod} — ${row.aset_nama}`;
@@ -72,10 +115,20 @@
       form.tarikh_jangka_pulang.value = row.tarikh_jangka_pulang
         ? fmtDate(row.tarikh_jangka_pulang) : '';
       form.catatan.value = row.catatan || '';
+      const locked = !['TEMPAHAN', 'DILULUSKAN', 'DIPINJAM'].includes(row.status);
+      form.peminjam.disabled = locked || !bolehUrus;
+      form.jabatan.disabled = locked || !bolehUrus;
+      form.tarikh_jangka_pulang.disabled = locked || !bolehUrus;
+      form.catatan.disabled = locked || !bolehUrus;
+      await loadTindakan(row.id);
     } else {
+      form.peminjam.disabled = false;
+      form.jabatan.disabled = false;
+      form.tarikh_jangka_pulang.disabled = false;
+      form.catatan.disabled = false;
+      $('tindakan-box').hidden = true;
       await loadAsetOptions();
-      const today = new Date().toISOString().slice(0, 10);
-      form.tarikh_pinjam.value = today;
+      form.tarikh_pinjam.value = new Date().toISOString().slice(0, 10);
     }
     modal.classList.add('show');
   }
@@ -96,6 +149,7 @@
       return;
     }
     const d = await r.json();
+    bolehUrus = !!d.boleh_urus;
     $('jumlah').textContent = String(d.total ?? 0);
     if (window.samaraPager) {
       window.samaraPager.render({
@@ -117,7 +171,6 @@
     cache.clear();
     d.data.forEach((row) => {
       cache.set(row.id, row);
-      const aktif = row.status === 'DIPINJAM';
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><code>${esc(row.aset_kod)}</code><div class="meta">${esc(row.aset_nama)}</div></td>
@@ -126,12 +179,7 @@
         <td>${esc(fmtDate(row.tarikh_pinjam))}</td>
         <td>${esc(fmtDate(row.tarikh_jangka_pulang))}</td>
         <td><span class="badge">${esc(row.status)}</span></td>
-        <td style="text-align:right">
-          ${aktif ? `<button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
-                     <button type="button" class="btn btn-sm btn-primary" data-pulang="${esc(row.id)}">Pulang</button>
-                     <button type="button" class="btn btn-sm btn-danger" data-batal="${esc(row.id)}">Batal</button>`
-                  : `<button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>`}
-        </td>`;
+        <td style="text-align:right">${actionButtons(row)}</td>`;
       body.appendChild(tr);
     });
   }
@@ -161,6 +209,7 @@
       tarikh_pinjam: form.tarikh_pinjam.value || null,
       tarikh_jangka_pulang: form.tarikh_jangka_pulang.value || null,
       catatan: form.catatan.value.trim() || null,
+      segera: !!$('chk-segera')?.checked,
     };
     const payloadUpdate = {
       peminjam: form.peminjam.value.trim(),
@@ -182,12 +231,21 @@
       return;
     }
     closeModal();
-    toast(editId ? 'Peminjaman dikemaskini.' : 'Peminjaman direkod.', true);
+    toast(editId ? 'Peminjaman dikemaskini.' : (payloadCreate.segera ? 'Pinjaman segera direkod.' : 'Tempahan dihantar.'), true);
     load(editId ? page : 1);
   });
 
-  async function patchStatus(id, status, confirmMsg) {
-    if (!confirm(confirmMsg)) return;
+  const CONFIRM = {
+    DILULUSKAN: 'Luluskan tempahan ini?',
+    DITOLAK: 'Tolak tempahan ini?',
+    DIPINJAM: 'Serahkan aset kepada peminjam? Status aset akan jadi DIPINJAM.',
+    DIPULANGKAN: 'Tandakan aset sebagai dipulangkan?',
+    DIBATALKAN: 'Batalkan rekod ini?',
+  };
+
+  async function patchStatus(id, status) {
+    const msg = CONFIRM[status] || `Tukar status ke ${status}?`;
+    if (!confirm(msg)) return;
     const r = await fetch('/api/peminjaman/' + id, {
       method: 'PATCH', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
@@ -195,7 +253,7 @@
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { toast(d.ralat || 'Gagal mengemas kini.', false); return; }
-    toast(status === 'DIPULANGKAN' ? 'Aset dipulangkan.' : 'Peminjaman dibatalkan.', true);
+    toast(`Status → ${status}`, true);
     load(page);
   }
 
@@ -205,14 +263,9 @@
       openModal(cache.get(edit.getAttribute('data-edit')) || null);
       return;
     }
-    const pulang = e.target.closest('[data-pulang]');
-    if (pulang) {
-      await patchStatus(pulang.getAttribute('data-pulang'), 'DIPULANGKAN', 'Tandakan aset sebagai dipulangkan?');
-      return;
-    }
-    const batal = e.target.closest('[data-batal]');
-    if (batal) {
-      await patchStatus(batal.getAttribute('data-batal'), 'DIBATALKAN', 'Batalkan pinjaman ini? Aset akan kembali AKTIF.');
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      await patchStatus(act.getAttribute('data-act'), act.getAttribute('data-status'));
       return;
     }
     const del = e.target.closest('[data-del]');
@@ -236,6 +289,7 @@
     t = setTimeout(() => load(1), 300);
   });
   $('tapis-status')?.addEventListener('change', () => load(1));
+  window.addEventListener('samara:notif', () => load(page));
 
   load(1);
 })();

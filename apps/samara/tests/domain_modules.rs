@@ -78,11 +78,13 @@ async fn peminjaman_flow_updates_aset_status(db: PgPool) {
     assert_eq!(tersedia.status, StatusCode::OK);
     assert!(tersedia.json.as_array().unwrap().iter().any(|a| a["kod"] == "AST-P01"));
 
+    // Pinjam segera — terus kunci aset
     let pinjam = c.post("/api/peminjaman", json!({
         "aset_id": aset_id,
         "peminjam": "Ali Bin Abu",
         "jabatan": "IT",
         "tarikh_jangka_pulang": "2030-01-15",
+        "segera": true,
     })).await;
     assert_eq!(pinjam.status, StatusCode::CREATED, "{}", pinjam.json);
     let pid = pinjam.json["id"].as_str().unwrap().to_string();
@@ -92,7 +94,7 @@ async fn peminjaman_flow_updates_aset_status(db: PgPool) {
     let aset_now = c.get(&format!("/api/inventori/aset/{aset_id}")).await;
     assert_eq!(aset_now.json["status"], "DIPINJAM");
 
-    // Tidak boleh pinjam semula aset yang sama
+    // Tidak boleh tempah/pinjam semula aset yang sama
     let dup = c.post("/api/peminjaman", json!({
         "aset_id": aset_id,
         "peminjam": "Siti",
@@ -109,8 +111,66 @@ async fn peminjaman_flow_updates_aset_status(db: PgPool) {
     let aset_back = c.get(&format!("/api/inventori/aset/{aset_id}")).await;
     assert_eq!(aset_back.json["status"], "AKTIF");
 
+    let jejak = c.get(&format!("/api/peminjaman/{pid}/tindakan")).await;
+    assert_eq!(jejak.status, StatusCode::OK, "{}", jejak.json);
+    assert!(jejak.json["data"].as_array().unwrap().len() >= 2);
+
     let del_ok = c.delete(&format!("/api/peminjaman/{pid}")).await;
     assert_eq!(del_ok.status, StatusCode::NO_CONTENT, "{}", del_ok.json);
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn peminjaman_tempahan_kelulusan_flow(db: PgPool) {
+    let app = boot(db).await;
+    let mut c = app.logged_in("tempah@ujian.test", "PEGAWAI").await;
+
+    let aset = c.post("/api/inventori/aset", json!({
+        "kod": "AST-T01", "nama": "Speaker", "status": "AKTIF",
+    })).await;
+    let aset_id = aset.json["id"].as_str().unwrap().to_string();
+
+    let tempah = c.post("/api/peminjaman", json!({
+        "aset_id": aset_id, "peminjam": "Siti", "jabatan": "HR",
+    })).await;
+    assert_eq!(tempah.status, StatusCode::CREATED, "{}", tempah.json);
+    let pid = tempah.json["id"].as_str().unwrap().to_string();
+    assert_eq!(tempah.json["status"], "TEMPAHAN");
+    // Tempahan tidak kunci aset
+    assert_eq!(
+        c.get(&format!("/api/inventori/aset/{aset_id}")).await.json["status"],
+        "AKTIF"
+    );
+
+    let lulus = c.patch(&format!("/api/peminjaman/{pid}"), json!({
+        "status": "DILULUSKAN", "catatan_tindakan": "OK",
+    })).await;
+    assert_eq!(lulus.status, StatusCode::OK, "{}", lulus.json);
+    assert_eq!(lulus.json["status"], "DILULUSKAN");
+
+    // Tidak boleh terus pulang dari DILULUSKAN
+    let bad = c.patch(&format!("/api/peminjaman/{pid}"), json!({
+        "status": "DIPULANGKAN",
+    })).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.json);
+
+    let serah = c.patch(&format!("/api/peminjaman/{pid}"), json!({
+        "status": "DIPINJAM",
+    })).await;
+    assert_eq!(serah.status, StatusCode::OK, "{}", serah.json);
+    assert_eq!(serah.json["status"], "DIPINJAM");
+    assert_eq!(
+        c.get(&format!("/api/inventori/aset/{aset_id}")).await.json["status"],
+        "DIPINJAM"
+    );
+
+    let pulang = c.patch(&format!("/api/peminjaman/{pid}"), json!({
+        "status": "DIPULANGKAN",
+    })).await;
+    assert_eq!(pulang.status, StatusCode::OK, "{}", pulang.json);
+    assert_eq!(
+        c.get(&format!("/api/inventori/aset/{aset_id}")).await.json["status"],
+        "AKTIF"
+    );
 }
 
 #[sqlx::test(migrations = "../../crates/samara_core/migrations")]
@@ -127,6 +187,7 @@ async fn peminjaman_cannot_delete_while_active(db: PgPool) {
         "aset_id": aset_id, "peminjam": "Ahmad",
     })).await;
     let pid = pinjam.json["id"].as_str().unwrap().to_string();
+    assert_eq!(pinjam.json["status"], "TEMPAHAN");
 
     assert_eq!(c.delete(&format!("/api/peminjaman/{pid}")).await.status, StatusCode::BAD_REQUEST);
 
@@ -138,7 +199,6 @@ async fn peminjaman_cannot_delete_while_active(db: PgPool) {
     let aset_back = c.get(&format!("/api/inventori/aset/{aset_id}")).await;
     assert_eq!(aset_back.json["status"], "AKTIF");
 }
-
 #[sqlx::test(migrations = "../../crates/samara_core/migrations")]
 async fn inventori_writes_audit_trail(db: PgPool) {
     let app = boot(db.clone()).await;

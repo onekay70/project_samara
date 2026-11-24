@@ -55,11 +55,11 @@
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1>Peminjaman Aset</h1>
-        <p>Rekod pinjaman aset inventori: pinjam, pulangkan, batalkan dan cari mengikut peminjam atau aset.</p>
+        <p>Tempahan → kelulusan → serah pinjam → pulang. Jejak tindakan &amp; notifikasi SSE disertakan.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn btn-secondary" id="btn-export" href="/api/peminjaman/export.csv">Eksport CSV</a>
-        <button class="btn btn-primary" id="btn-tambah">+ Pinjam Baharu</button>
+        <button class="btn btn-primary" id="btn-tambah">+ Tempahan</button>
       </div>
     </div>
 
@@ -70,9 +70,12 @@
           <input id="cari" class="search-input" type="search" placeholder="Cari peminjam, jabatan, kod aset…" />
           <select id="tapis-status" class="search-input" style="width:auto;">
             <option value="">Semua status</option>
+            <option value="TEMPAHAN">Tempahan</option>
+            <option value="DILULUSKAN">Diluluskan</option>
             <option value="DIPINJAM">Dipinjam</option>
             <option value="DIPULANGKAN">Dipulangkan</option>
             <option value="DIBATALKAN">Dibatalkan</option>
+            <option value="DITOLAK">Ditolak</option>
           </select>
           <div class="meta">Jumlah: <span id="jumlah">—</span></div>
         </div>
@@ -87,7 +90,7 @@
               <th>Pinjam</th>
               <th>Jangka pulang</th>
               <th style="width:120px;">Status</th>
-              <th style="width:200px;text-align:right;">Tindakan</th>
+              <th style="width:260px;text-align:right;">Tindakan</th>
             </tr>
           </thead>
           <tbody id="body-pinjam">
@@ -107,7 +110,7 @@
   <div class="modal" style="max-width:560px;">
     <div class="modal-head">
       <div>
-        <h3 id="modal-title">Pinjam Baharu</h3>
+        <h3 id="modal-title">Tempahan Baharu</h3>
         <p id="modal-sub">Pilih aset aktif dan isi maklumat peminjam.</p>
       </div>
       <button class="modal-close" data-close>&times;</button>
@@ -120,7 +123,7 @@
           <select name="aset_id" id="sel-aset" required>
             <option value="">— Pilih aset aktif —</option>
           </select>
-          <div class="hint">Hanya aset status AKTIF dipaparkan. Urus aset di <a href="/inventori">Inventori</a>.</div>
+          <div class="hint">Hanya aset AKTIF tanpa tempahan/pinjaman terbuka. Urus di <a href="/inventori">Inventori</a>.</div>
         </div>
         <div class="field" id="field-aset-label" hidden>
           <label>Aset</label>
@@ -150,17 +153,27 @@
           <label>Catatan</label>
           <textarea name="catatan" rows="2" maxlength="500"></textarea>
         </div>
+        <div class="field" id="field-segera">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:500;">
+            <input type="checkbox" name="segera" id="chk-segera" />
+            Pinjam segera (bypass tempahan — terus DIPINJAM)
+          </label>
+        </div>
       </form>
+      <div id="tindakan-box" hidden style="margin-top:14px;">
+        <h4 style="margin:0 0 8px;font-size:13px;">Jejak tindakan</h4>
+        <ul id="tindakan-list" style="list-style:none;padding:0;margin:0;font-size:13px;color:var(--text-2);"></ul>
+      </div>
     </div>
     <div class="modal-foot">
-      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-secondary" data-close>Tutup</button>
       <button class="btn btn-primary" id="btn-simpan">Simpan</button>
     </div>
   </div>
 </div>
 
 <div id="toast-area"></div>
-<footer class="foot">© 2025 {{APP_NAME}}</footer>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
 
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>

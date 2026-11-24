@@ -35,6 +35,7 @@
       $('inv-aktif').textContent = d.inventori?.aktif ?? '—';
       $('inv-pinjam').textContent = d.inventori?.dipinjam ?? '—';
       $('pj-aktif').textContent = d.peminjaman?.aktif ?? '—';
+      if ($('pj-tempah')) $('pj-tempah').textContent = d.peminjaman?.tempahan ?? '—';
       $('pj-lewat').textContent = d.peminjaman?.lewat ?? '—';
       $('pj-pulang').textContent = d.peminjaman?.dipulangkan ?? '—';
       if ($('ad-baru')) $('ad-baru').textContent = d.aduan?.baru ?? '—';

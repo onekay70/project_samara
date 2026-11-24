@@ -68,6 +68,10 @@ async fn ringkas(
         "SELECT COUNT(*) FROM peminjaman WHERE status = 'DIPINJAM'",
     )
     .fetch_one(&s.db).await?;
+    let pinjam_tempah: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM peminjaman WHERE status IN ('TEMPAHAN','DILULUSKAN')",
+    )
+    .fetch_one(&s.db).await.unwrap_or((0,));
     let pinjam_lewat: (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM peminjaman
            WHERE status = 'DIPINJAM'
@@ -99,6 +103,7 @@ async fn ringkas(
         },
         "peminjaman": {
             "aktif": pinjam_aktif.0,
+            "tempahan": pinjam_tempah.0,
             "lewat": pinjam_lewat.0,
             "dipulangkan": pinjam_pulang.0,
         },
