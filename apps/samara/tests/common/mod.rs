@@ -68,7 +68,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/peminjaman"),
             menu_icon: Some("🔄"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: samara::laporan::KOD,
@@ -153,6 +153,7 @@ impl TestApp {
         let extra = samara::cari::router()
             .merge(samara::inventori::router())
             .merge(samara::peminjaman::router())
+            .merge(samara::portal::router())
             .merge(samara::laporan::router())
             .merge(samara::aduan::router())
             .merge(samara::dokumen::router())

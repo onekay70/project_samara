@@ -8,7 +8,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use samara::{
     aduan, cari, dashboard, dokumen, integrasi, inventori, laporan, notis, peminjaman,
-    penyelenggaraan,
+    portal, penyelenggaraan,
 };
 use samara_core::{
     app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
@@ -64,12 +64,16 @@ async fn main() -> anyhow::Result<()> {
     // Kumpulan sidebar bertingkat (induk → anak)
     modules::sync_menu_groups(&db, &[
         modules::MenuGroupSpec {
+            key: "portal", title: "Portal Saya", icon: "🏠", sort_order: 50,
+            roles: &["PENGGUNA_LUARAN"],
+        },
+        modules::MenuGroupSpec {
             key: "utama", title: "Utama", icon: "🏠", sort_order: 100,
             roles: &["SUPER_ADMIN", "PEGAWAI"],
         },
         modules::MenuGroupSpec {
             key: "aset", title: "Aset", icon: "📦", sort_order: 200,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
         modules::MenuGroupSpec {
             key: "operasi", title: "Operasi", icon: "🗂️", sort_order: 300,
@@ -86,6 +90,17 @@ async fn main() -> anyhow::Result<()> {
     ]).await?;
 
     let module_flags = modules::register(&db, &[
+        ModuleSpec {
+            kod: portal::KOD,
+            nama: "Portal Awam",
+            keterangan: "Laman utama pengguna luaran",
+            sort_order: 55,
+            menu_title: Some("Dashboard"),
+            menu_url: Some("/portal/dashboard"),
+            menu_icon: Some("📊"),
+            menu_group: Some("portal"),
+            roles: &["PENGGUNA_LUARAN"],
+        },
         ModuleSpec {
             kod: dashboard::KOD,
             nama: "Dashboard",
@@ -111,13 +126,13 @@ async fn main() -> anyhow::Result<()> {
         ModuleSpec {
             kod: peminjaman::KOD,
             nama: "Peminjaman",
-            keterangan: "Rekod pinjaman aset inventori (CRUD + carian)",
+            keterangan: "Tempahan & pinjaman aset — awam hantar, pegawai urus",
             sort_order: 220,
             menu_title: Some("Peminjaman"),
             menu_url: Some("/peminjaman"),
             menu_icon: Some("🔄"),
             menu_group: Some("aset"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: penyelenggaraan::KOD,
@@ -248,6 +263,7 @@ async fn main() -> anyhow::Result<()> {
     let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
     let extra = cari::router()
         .merge(dashboard::router())
+        .merge(portal::router())
         .merge(inventori::router())
         .merge(peminjaman::router())
         .merge(laporan::router())

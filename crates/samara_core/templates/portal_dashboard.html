@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="ms" data-theme="light">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Portal Saya · {{APP_NAME}}</title>
 <link rel="stylesheet" href="/static/css/theme.css" />
 <link rel="stylesheet" href="/static/css/style.css" />
@@ -18,7 +19,6 @@
       </div>
     </div>
 
-    <!-- Satu butang sahaja — untuk toggle sidebar -->
     <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
            stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -56,39 +56,54 @@
   <main class="container" style="max-width:100%;">
     <div class="page-head">
       <h1>Selamat datang, <span id="user-nama">—</span></h1>
-      <p>Status akaun dan ringkasan aktiviti anda.</p>
+      <p>Dashboard portal — tempah aset, hantar aduan, dan ikut status anda.</p>
     </div>
 
     <div class="stat-grid">
       <div class="stat">
-        <div class="label">Status Akaun</div>
-        <div class="value" style="color:#16a34a;font-size:16px;">● Aktif</div>
-        <div class="foot">Semua fungsi tersedia</div>
+        <div class="label">Aduan aktif</div>
+        <div class="value" id="st-aduan-aktif">—</div>
+        <div class="foot">Jumlah: <span id="st-aduan-jumlah">0</span></div>
       </div>
       <div class="stat">
-        <div class="label">Peranan</div>
+        <div class="label">Tempahan / pinjaman aktif</div>
+        <div class="value" id="st-pinjam-aktif">—</div>
+        <div class="foot">Menunggu: <span id="st-pinjam-menunggu">0</span></div>
+      </div>
+      <div class="stat">
+        <div class="label">Dokumen awam</div>
+        <div class="value" id="st-dokumen">—</div>
+        <div class="foot">Tersedia untuk dibaca</div>
+      </div>
+      <div class="stat">
+        <div class="label">Akaun</div>
         <div class="value" style="font-size:16px;" id="user-role">—</div>
-        <div class="foot">Pengguna Luaran</div>
-      </div>
-      <div class="stat">
-        <div class="label">Keselamatan</div>
-        <div class="value" style="font-size:16px;color:#16a34a;" id="pw-status">—</div>
-        <div class="foot">Status kata laluan</div>
+        <div class="foot" id="pw-status">Kata laluan</div>
       </div>
     </div>
 
-    <div class="card" style="padding:24px;">
-      <h2 style="font-size:16px;margin-bottom:8px;">Aktiviti Anda</h2>
-      <p style="color:var(--text-2);font-size:14px;">
-        Halaman permohonan & status akan dipaparkan di sini pada fasa akan datang.
-      </p>
+    <div class="stat-grid" style="margin-top:8px;">
+      <a href="/peminjaman" class="card" style="padding:20px;text-decoration:none;color:inherit;display:block;">
+        <h2 style="font-size:16px;margin:0 0 6px;">Tempahan Aset</h2>
+        <p style="color:var(--text-2);font-size:13px;margin:0;">Pilih aset tersedia, hantar tempahan, dan jejak kelulusan.</p>
+        <span class="btn btn-primary btn-sm" style="margin-top:14px;display:inline-block;">Buka</span>
+      </a>
+      <a href="/aduan" class="card" style="padding:20px;text-decoration:none;color:inherit;display:block;">
+        <h2 style="font-size:16px;margin:0 0 6px;">Aduan / Permintaan</h2>
+        <p style="color:var(--text-2);font-size:13px;margin:0;">Hantar aduan baharu dan pantau balasan pegawai.</p>
+        <span class="btn btn-primary btn-sm" style="margin-top:14px;display:inline-block;">Buka</span>
+      </a>
+      <a href="/dokumen" class="card" style="padding:20px;text-decoration:none;color:inherit;display:block;">
+        <h2 style="font-size:16px;margin:0 0 6px;">Dokumen Awam</h2>
+        <p style="color:var(--text-2);font-size:13px;margin:0;">Baca dokumen dan panduan yang diterbitkan untuk awam.</p>
+        <span class="btn btn-secondary btn-sm" style="margin-top:14px;display:inline-block;">Buka</span>
+      </a>
     </div>
   </main>
 </div>
 
-<footer class="foot">© 2025 {{APP_NAME}}</footer>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
 
-<!-- Skrip utama (mount UI) -->
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>
 <script src="/static/js/notifications.js"></script>
@@ -97,19 +112,27 @@
 <script src="/static/js/sidebar.js"></script>
 <script>
 (async () => {
-  const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
-  if (!r.ok) return location.href = '/login';
-  const u = await r.json();
+  const me = await fetch('/api/auth/me', { credentials: 'same-origin' });
+  if (!me.ok) return location.href = '/login';
+  const u = await me.json();
   document.getElementById('user-nama').textContent = u.nama_penuh;
-  document.getElementById('user-role').textContent = u.role;
+  document.getElementById('user-role').textContent = u.role || 'PENGGUNA_LUARAN';
   document.getElementById('pw-status').textContent =
-    u.require_password_change ? '⚠️ Perlu tukar' : '✓ Selamat';
+    u.require_password_change ? '⚠️ Perlu tukar kata laluan' : '✓ Kata laluan selamat';
+
+  try {
+    const r = await fetch('/api/portal/ringkasan', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    document.getElementById('st-aduan-aktif').textContent = String(d.aduan?.aktif ?? 0);
+    document.getElementById('st-aduan-jumlah').textContent = String(d.aduan?.jumlah ?? 0);
+    document.getElementById('st-pinjam-aktif').textContent = String(d.peminjaman?.aktif ?? 0);
+    document.getElementById('st-pinjam-menunggu').textContent = String(d.peminjaman?.menunggu ?? 0);
+    document.getElementById('st-dokumen').textContent = String(d.dokumen_awam ?? 0);
+  } catch (_) { /* API produk belum tersedia */ }
 })();
-document.getElementById('logout').addEventListener('click', async (e) => {
-  e.preventDefault();
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-  location.href = '/';
-});
+document.getElementById('sidebar-toggle')?.addEventListener('click', () =>
+  document.getElementById('sidebar')?.classList.toggle('open'));
 </script>
 
 </body>

@@ -10,3 +10,4 @@ pub mod laporan;
 pub mod notis;
 pub mod peminjaman;
 pub mod penyelenggaraan;
+pub mod portal;

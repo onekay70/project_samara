@@ -316,13 +316,78 @@ async fn awam_aduan_own_and_dokumen_awam_only(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn awam_peminjaman_own_tempahan(db: PgPool) {
+    let app = boot(db.clone()).await;
+    let mut peg = app.logged_in("peg-pinjam@ujian.test", "PEGAWAI").await;
+    let mut luar = app.logged_in("luar-pinjam@ujian.test", "PENGGUNA_LUARAN").await;
+
+    let aset = peg.post("/api/inventori/aset", json!({
+        "kod": "AW-PJ-01", "nama": "Projektor Awam", "status": "AKTIF",
+    })).await;
+    assert_eq!(aset.status, StatusCode::CREATED, "{}", aset.json);
+    let aset_id = aset.json["id"].as_str().unwrap().to_string();
+
+    // Awam boleh senarai (kosong) + aset tersedia
+    let list0 = luar.get("/api/peminjaman").await;
+    assert_eq!(list0.status, StatusCode::OK, "{}", list0.json);
+    assert_eq!(list0.json["boleh_urus"], false);
+    assert_eq!(list0.json["boleh_hantar"], true);
+
+    let tersedia = luar.get("/api/peminjaman/aset-tersedia").await;
+    assert_eq!(tersedia.status, StatusCode::OK, "{}", tersedia.json);
+
+    // Tempahan sendiri
+    let tempah = luar.post("/api/peminjaman", json!({
+        "aset_id": aset_id,
+        "peminjam": "Diabaikan",
+        "tarikh_jangka_pulang": "2030-01-15",
+        "segera": true, // diabaikan untuk awam
+    })).await;
+    assert_eq!(tempah.status, StatusCode::CREATED, "{}", tempah.json);
+    assert_eq!(tempah.json["status"], "TEMPAHAN");
+    let pid = tempah.json["id"].as_str().unwrap().to_string();
+    assert_ne!(tempah.json["peminjam"], "Diabaikan");
+
+    // Pegawai buat tempahan lain — awam tak nampak
+    let aset2 = peg.post("/api/inventori/aset", json!({
+        "kod": "AW-PJ-02", "nama": "Laptop Dalaman", "status": "AKTIF",
+    })).await;
+    let aset2_id = aset2.json["id"].as_str().unwrap().to_string();
+    let peg_t = peg.post("/api/peminjaman", json!({
+        "aset_id": aset2_id, "peminjam": "Pegawai A",
+    })).await;
+    assert_eq!(peg_t.status, StatusCode::CREATED, "{}", peg_t.json);
+    let peg_pid = peg_t.json["id"].as_str().unwrap().to_string();
+
+    let list_a = luar.get("/api/peminjaman").await;
+    assert_eq!(list_a.json["total"], 1);
+    assert_eq!(luar.get(&format!("/api/peminjaman/{peg_pid}")).await.status, StatusCode::FORBIDDEN);
+
+    // Awam tidak boleh lulus
+    assert_eq!(
+        luar.patch(&format!("/api/peminjaman/{pid}"), json!({ "status": "DILULUSKAN" })).await.status,
+        StatusCode::FORBIDDEN
+    );
+
+    // Boleh batal sendiri
+    let batal = luar.patch(&format!("/api/peminjaman/{pid}"), json!({ "status": "DIBATALKAN" })).await;
+    assert_eq!(batal.status, StatusCode::OK, "{}", batal.json);
+    assert_eq!(batal.json["status"], "DIBATALKAN");
+
+    // Ringkasan portal
+    let ring = luar.get("/api/portal/ringkasan").await;
+    assert_eq!(ring.status, StatusCode::OK, "{}", ring.json);
+    assert!(ring.json["peminjaman"]["jumlah"].as_i64().unwrap() >= 1);
+}
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
 async fn domain_perms_forbid_luaran_and_allow_lihat_only(db: PgPool) {
     let app = boot(db.clone()).await;
 
-    // Tanpa kebenaran domain inventori/peminjaman → 403
+    // Inventori kekal 403; peminjaman dibenarkan (lihat+hantar) selepas portal awam
     let mut luar = app.logged_in("luar@ujian.test", "PENGGUNA_LUARAN").await;
     assert_eq!(luar.get("/api/inventori/aset").await.status, StatusCode::FORBIDDEN);
-    assert_eq!(luar.get("/api/peminjaman").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(luar.get("/api/peminjaman").await.status, StatusCode::OK);
 
     // Role lihat-sahaja: boleh baca, tidak boleh tulis
     sqlx::query(

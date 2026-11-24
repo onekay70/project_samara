@@ -1,5 +1,6 @@
 //! Modul domain: Peminjaman aset — tempahan, kelulusan, pinjam/pulang.
-//! Gate modul + `peminjaman.lihat` / `peminjaman.urus`; audit + SSE + jejak tindakan.
+//! Gate modul + `peminjaman.lihat` / `peminjaman.hantar` / `peminjaman.urus`;
+//! awam (hantar) = rekod sendiri sahaja; pegawai (urus) = penuh.
 
 use std::time::Duration;
 
@@ -29,8 +30,9 @@ use samara_core::{
 pub const KOD: &str = "peminjaman";
 
 pub mod perms {
-    pub const LIHAT: &str = "peminjaman.lihat";
-    pub const URUS:  &str = "peminjaman.urus";
+    pub const LIHAT:  &str = "peminjaman.lihat";
+    pub const HANTAR: &str = "peminjaman.hantar";
+    pub const URUS:   &str = "peminjaman.urus";
 }
 
 const STATUSES: &[&str] = &[
@@ -213,14 +215,28 @@ async fn gate(s: &AppState) -> Result<(), AppError> {
     modules::ensure_enabled(s, KOD)
 }
 
+fn is_pengurus(u: &AuthUser) -> bool {
+    u.can(perms::URUS) || u.is_super()
+}
+
+fn boleh_baca(u: &AuthUser) -> bool {
+    u.can(perms::LIHAT) || u.can(perms::HANTAR) || is_pengurus(u)
+}
+
+fn boleh_hantar(u: &AuthUser) -> bool {
+    u.can(perms::HANTAR) || is_pengurus(u)
+}
+
 fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
-    if u.can(perms::LIHAT) || u.can(perms::URUS) || u.is_super() { Ok(()) }
-    else { Err(AppError::Forbidden) }
+    if boleh_baca(u) { Ok(()) } else { Err(AppError::Forbidden) }
 }
 
 fn require_urus(u: &AuthUser) -> Result<(), AppError> {
-    if u.can(perms::URUS) || u.is_super() { Ok(()) }
-    else { Err(AppError::Forbidden) }
+    if is_pengurus(u) { Ok(()) } else { Err(AppError::Forbidden) }
+}
+
+fn require_hantar(u: &AuthUser) -> Result<(), AppError> {
+    if boleh_hantar(u) { Ok(()) } else { Err(AppError::Forbidden) }
 }
 
 fn notify(s: &AppState, title: String, body: String) {
@@ -278,6 +294,8 @@ async fn list(
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(st) = status { validate_status(st)?; }
+    let own_only = !is_pengurus(&u);
+    let owner = if own_only { Some(u.id) } else { None };
 
     let (total,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM peminjaman p
@@ -287,9 +305,10 @@ async fn list(
                   OR COALESCE(p.jabatan,'') ILIKE '%' || $1 || '%'
                   OR a.kod ILIKE '%' || $1 || '%'
                   OR a.nama ILIKE '%' || $1 || '%')
-             AND ($2::text IS NULL OR p.status = $2)"#,
+             AND ($2::text IS NULL OR p.status = $2)
+             AND ($3::uuid IS NULL OR p.created_by = $3)"#,
     )
-    .bind(needle).bind(status)
+    .bind(needle).bind(status).bind(owner)
     .fetch_one(&s.db).await?;
 
     let sql = format!(
@@ -300,11 +319,12 @@ async fn list(
                 OR a.kod ILIKE '%' || $1 || '%'
                 OR a.nama ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR p.status = $2)
+           AND ($3::uuid IS NULL OR p.created_by = $3)
          ORDER BY p.tarikh_pinjam DESC, p.created_at DESC
-         LIMIT $3 OFFSET $4"
+         LIMIT $4 OFFSET $5"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
-    .bind(needle).bind(status).bind(pp).bind(offset)
+    .bind(needle).bind(status).bind(owner).bind(pp).bind(offset)
     .fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
@@ -314,7 +334,9 @@ async fn list(
         "per_page": pp,
         "total": total,
         "total_pages": pages.max(1),
-        "boleh_urus": u.can(perms::URUS) || u.is_super(),
+        "boleh_urus": is_pengurus(&u),
+        "boleh_hantar": boleh_hantar(&u),
+        "saya_id": u.id,
     })))
 }
 
@@ -323,7 +345,7 @@ async fn list_lewat(
     u: AuthUser,
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
-    require_lihat(&u)?;
+    require_urus(&u)?;
     let data = fetch_lewat(&s.db).await?;
     Ok(Json(json!({ "data": data, "total": data.len() })))
 }
@@ -338,7 +360,11 @@ async fn get_one(
     let sql = format!("{SELECT} WHERE p.id = $1");
     let row: Option<Peminjaman> = sqlx::query_as(&sql)
         .bind(id).fetch_optional(&s.db).await?;
-    Ok(Json(row.ok_or(AppError::NotFound)?))
+    let row = row.ok_or(AppError::NotFound)?;
+    if !is_pengurus(&u) && row.created_by != Some(u.id) {
+        return Err(AppError::Forbidden);
+    }
+    Ok(Json(row))
 }
 
 async fn list_tindakan(
@@ -348,9 +374,14 @@ async fn list_tindakan(
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
-    let exists: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM peminjaman WHERE id = $1")
-        .bind(id).fetch_optional(&s.db).await?;
-    if exists.is_none() { return Err(AppError::NotFound); }
+    let owner: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "SELECT created_by FROM peminjaman WHERE id = $1",
+    )
+    .bind(id).fetch_optional(&s.db).await?;
+    let Some((created_by,)) = owner else { return Err(AppError::NotFound); };
+    if !is_pengurus(&u) && created_by != Some(u.id) {
+        return Err(AppError::Forbidden);
+    }
     let rows: Vec<Tindakan> = sqlx::query_as(
         r#"SELECT id, dari_status, ke_status, catatan, created_at
            FROM peminjaman_tindakan WHERE peminjaman_id = $1
@@ -370,6 +401,8 @@ async fn export_csv(
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(st) = status { validate_status(st)?; }
+    let own_only = !is_pengurus(&u);
+    let owner = if own_only { Some(u.id) } else { None };
 
     let sql = format!(
         "{SELECT}
@@ -379,11 +412,12 @@ async fn export_csv(
                 OR a.kod ILIKE '%' || $1 || '%'
                 OR a.nama ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR p.status = $2)
+           AND ($3::uuid IS NULL OR p.created_by = $3)
          ORDER BY p.tarikh_pinjam DESC
          LIMIT 5000"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
-        .bind(needle).bind(status)
+        .bind(needle).bind(status).bind(owner)
         .fetch_all(&s.db).await?;
 
     let mut out = String::from(
@@ -439,13 +473,20 @@ async fn create(
     Json(p): Json<CreatePinjam>,
 ) -> Result<(StatusCode, Json<Peminjaman>), AppError> {
     gate(&s).await?;
-    require_urus(&me)?;
-    let peminjam = clean(&p.peminjam);
+    require_hantar(&me)?;
+    let pengurus = is_pengurus(&me);
+    // Awam: nama dari profil; tidak boleh pinjam segera.
+    let peminjam = if pengurus {
+        clean(&p.peminjam)
+    } else {
+        clean(&me.nama_penuh)
+    };
     if peminjam.len() < 2 {
         return Err(AppError::BadRequest("Nama peminjam terlalu pendek.".into()));
     }
     let tarikh = p.tarikh_pinjam.unwrap_or_else(|| Utc::now().date_naive());
-    let status_awal = if p.segera { "DIPINJAM" } else { "TEMPAHAN" };
+    let segera = pengurus && p.segera;
+    let status_awal = if segera { "DIPINJAM" } else { "TEMPAHAN" };
 
     let mut tx = s.db.begin().await?;
 
@@ -498,7 +539,7 @@ async fn create(
 
     tx.commit().await?;
 
-    let catatan_awal = if p.segera {
+    let catatan_awal = if segera {
         Some("Pinjaman segera (tanpa tempahan)")
     } else {
         Some("Tempahan dihantar")
@@ -514,14 +555,14 @@ async fn create(
         &format!("peminjaman/{}", row.id),
         &format!(
             "{} {}: {} → {}",
-            if p.segera { "Pinjam" } else { "Tempah" },
+            if segera { "Pinjam" } else { "Tempah" },
             row.aset_kod, row.aset_nama, row.peminjam
         ),
     ).await;
 
     notify(
         &s,
-        if p.segera {
+        if segera {
             format!("Pinjaman segera: {}", row.aset_kod)
         } else {
             format!("Tempahan baharu: {}", row.aset_kod)
@@ -533,7 +574,7 @@ async fn create(
         crate::integrasi::events::PEMINJAMAN_CREATED,
         json!({
             "id": row.id, "aset_kod": row.aset_kod, "peminjam": row.peminjam,
-            "status": row.status, "segera": p.segera,
+            "status": row.status, "segera": segera,
         }),
     );
 
@@ -548,17 +589,36 @@ async fn update(
     Json(p): Json<UpdatePinjam>,
 ) -> Result<Json<Peminjaman>, AppError> {
     gate(&s).await?;
-    require_urus(&me)?;
+    if !boleh_hantar(&me) {
+        return Err(AppError::Forbidden);
+    }
+    let pengurus = is_pengurus(&me);
 
     let mut tx = s.db.begin().await?;
 
-    let cur: Option<(String, Uuid)> = sqlx::query_as(
-        "SELECT status, aset_id FROM peminjaman WHERE id = $1 FOR UPDATE",
+    let cur: Option<(String, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT status, aset_id, created_by FROM peminjaman WHERE id = $1 FOR UPDATE",
     )
     .bind(id).fetch_optional(&mut *tx).await?;
-    let Some((cur_status, aset_id)) = cur else {
+    let Some((cur_status, aset_id, created_by)) = cur else {
         return Err(AppError::NotFound);
     };
+
+    if !pengurus {
+        if created_by != Some(me.id) {
+            return Err(AppError::Forbidden);
+        }
+        if cur_status != "TEMPAHAN" {
+            return Err(AppError::Forbidden);
+        }
+        // Awam: hanya batal atau kemaskini medan semasa TEMPAHAN.
+        if let Some(ref st) = p.status {
+            let st = st.trim();
+            if st != "DIBATALKAN" {
+                return Err(AppError::Forbidden);
+            }
+        }
+    }
 
     let new_status = if let Some(ref st) = p.status {
         let st = st.trim();

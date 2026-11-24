@@ -1,5 +1,6 @@
 /* =====================================================================
    SAMARA :: Peminjaman — tempahan / kelulusan / serah / pulang
+   Awam: hantar + batal TEMPAHAN sendiri; Pegawai: aliran penuh
    ===================================================================== */
 (() => {
   'use strict';
@@ -13,6 +14,9 @@
   let perPage = 10;
   let editId = null;
   let bolehUrus = false;
+  let bolehHantar = false;
+  let sayaId = null;
+  let sayaNama = '';
   const cache = new Map();
 
   function esc(s) {
@@ -33,6 +37,24 @@
   function fmtDate(d) {
     if (!d) return '—';
     return String(d).slice(0, 10);
+  }
+
+  function syncAwamUi() {
+    const peg = $('page-desc-pegawai');
+    const awam = $('page-desc-awam');
+    if (peg) peg.hidden = !bolehUrus;
+    if (awam) awam.hidden = !!bolehUrus;
+    if ($('btn-export')) $('btn-export').hidden = !bolehUrus;
+    if ($('btn-tambah')) $('btn-tambah').hidden = !bolehHantar;
+  }
+
+  async function loadMe() {
+    try {
+      const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      if (!r.ok) return;
+      const u = await r.json();
+      sayaNama = u.nama_penuh || '';
+    } catch (_) { /* ignore */ }
   }
 
   async function loadTindakan(id) {
@@ -68,33 +90,40 @@
   }
 
   function actionButtons(row) {
-    if (!bolehUrus) {
-      return `<button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Lihat</button>`;
-    }
     const id = esc(row.id);
     const st = row.status;
-    const bits = [`<button type="button" class="btn btn-sm btn-secondary" data-edit="${id}">Edit</button>`];
-    if (st === 'TEMPAHAN') {
-      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DILULUSKAN">Lulus</button>`);
-      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DITOLAK">Tolak</button>`);
-    } else if (st === 'DILULUSKAN') {
-      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPINJAM">Serah</button>`);
+    if (bolehUrus) {
+      const bits = [`<button type="button" class="btn btn-sm btn-secondary" data-edit="${id}">Edit</button>`];
+      if (st === 'TEMPAHAN') {
+        bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DILULUSKAN">Lulus</button>`);
+        bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DITOLAK">Tolak</button>`);
+      } else if (st === 'DILULUSKAN') {
+        bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPINJAM">Serah</button>`);
+        bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
+      } else if (st === 'DIPINJAM') {
+        bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPULANGKAN">Pulang</button>`);
+        bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
+      } else {
+        bits.push(`<button type="button" class="btn btn-sm btn-danger" data-del="${id}">Padam</button>`);
+      }
+      return bits.join(' ');
+    }
+    const bits = [`<button type="button" class="btn btn-sm btn-secondary" data-edit="${id}">Lihat</button>`];
+    if (st === 'TEMPAHAN' && row.created_by === sayaId && bolehHantar) {
       bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
-    } else if (st === 'DIPINJAM') {
-      bits.push(`<button type="button" class="btn btn-sm btn-primary" data-act="${id}" data-status="DIPULANGKAN">Pulang</button>`);
-      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-act="${id}" data-status="DIBATALKAN">Batal</button>`);
-    } else {
-      bits.push(`<button type="button" class="btn btn-sm btn-danger" data-del="${id}">Padam</button>`);
     }
     return bits.join(' ');
   }
 
   async function openModal(row) {
+    if (!row && !bolehHantar) { toast('Tiada kebenaran menghantar tempahan.', false); return; }
     editId = row?.id || null;
-    $('modal-title').textContent = editId ? 'Kemaskini / Jejak' : 'Tempahan Baharu';
+    $('modal-title').textContent = editId
+      ? (bolehUrus ? 'Kemaskini / Jejak' : 'Status Tempahan')
+      : 'Tempahan Baharu';
     $('modal-sub').textContent = editId
-      ? 'Kemaskini maklumat atau lihat jejak tindakan.'
-      : 'Buat tempahan (atau tandakan pinjam segera).';
+      ? (bolehUrus ? 'Kemaskini maklumat atau lihat jejak tindakan.' : 'Status tempahan anda.')
+      : (bolehUrus ? 'Buat tempahan (atau tandakan pinjam segera).' : 'Pilih aset dan hantar tempahan.');
     alertEl.className = 'alert';
     alertEl.textContent = '';
     form.reset();
@@ -102,10 +131,15 @@
     const createOnly = !editId;
     $('field-aset').hidden = !createOnly;
     $('field-aset-label').hidden = createOnly;
-    $('field-segera').hidden = !createOnly;
+    $('field-segera').hidden = !createOnly || !bolehUrus;
     form.aset_id.required = createOnly;
     form.tarikh_pinjam.disabled = !!editId;
-    $('btn-simpan').hidden = editId ? !bolehUrus || !['TEMPAHAN', 'DILULUSKAN', 'DIPINJAM'].includes(row.status) : false;
+
+    const awamEdit = !bolehUrus && editId && row.status === 'TEMPAHAN' && row.created_by === sayaId;
+    const canSave = createOnly
+      ? bolehHantar
+      : (bolehUrus && ['TEMPAHAN', 'DILULUSKAN', 'DIPINJAM'].includes(row.status)) || awamEdit;
+    $('btn-simpan').hidden = !canSave;
 
     if (editId) {
       $('aset-label').value = `${row.aset_kod} — ${row.aset_nama}`;
@@ -116,13 +150,15 @@
         ? fmtDate(row.tarikh_jangka_pulang) : '';
       form.catatan.value = row.catatan || '';
       const locked = !['TEMPAHAN', 'DILULUSKAN', 'DIPINJAM'].includes(row.status);
-      form.peminjam.disabled = locked || !bolehUrus;
-      form.jabatan.disabled = locked || !bolehUrus;
-      form.tarikh_jangka_pulang.disabled = locked || !bolehUrus;
-      form.catatan.disabled = locked || !bolehUrus;
+      const editable = bolehUrus ? !locked : awamEdit;
+      form.peminjam.disabled = !editable || !bolehUrus;
+      form.jabatan.disabled = !editable;
+      form.tarikh_jangka_pulang.disabled = !editable;
+      form.catatan.disabled = !editable;
       await loadTindakan(row.id);
     } else {
-      form.peminjam.disabled = false;
+      form.peminjam.value = bolehUrus ? '' : sayaNama;
+      form.peminjam.disabled = !bolehUrus;
       form.jabatan.disabled = false;
       form.tarikh_jangka_pulang.disabled = false;
       form.catatan.disabled = false;
@@ -150,6 +186,9 @@
     }
     const d = await r.json();
     bolehUrus = !!d.boleh_urus;
+    bolehHantar = !!d.boleh_hantar;
+    sayaId = d.saya_id || null;
+    syncAwamUi();
     $('jumlah').textContent = String(d.total ?? 0);
     if (window.samaraPager) {
       window.samaraPager.render({
@@ -204,12 +243,12 @@
     if (!form.reportValidity()) return;
     const payloadCreate = {
       aset_id: form.aset_id.value,
-      peminjam: form.peminjam.value.trim(),
+      peminjam: form.peminjam.value.trim() || sayaNama,
       jabatan: form.jabatan.value.trim() || null,
       tarikh_pinjam: form.tarikh_pinjam.value || null,
       tarikh_jangka_pulang: form.tarikh_jangka_pulang.value || null,
       catatan: form.catatan.value.trim() || null,
-      segera: !!$('chk-segera')?.checked,
+      segera: bolehUrus && !!$('chk-segera')?.checked,
     };
     const payloadUpdate = {
       peminjam: form.peminjam.value.trim(),
@@ -291,5 +330,5 @@
   $('tapis-status')?.addEventListener('change', () => load(1));
   window.addEventListener('samara:notif', () => load(page));
 
-  load(1);
+  loadMe().then(() => load(1));
 })();
