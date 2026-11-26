@@ -1,5 +1,6 @@
 pub mod announcement;
 pub mod audit;
+pub mod cms_page;
 pub mod health;
 pub mod auth;
 pub mod lookup;
@@ -7,7 +8,9 @@ pub mod menu;
 pub mod modules;
 pub mod portal;
 pub mod portal_card;
+pub mod portal_settings;
 pub mod public;
 pub mod realtime;
 pub mod admin;
+pub mod seo;
 pub mod sys_menu;

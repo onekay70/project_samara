@@ -203,6 +203,17 @@ async fn main() -> anyhow::Result<()> {
             roles: &["PEGAWAI"],
         },
         ModuleSpec {
+            kod: integrasi::KOD_ADMIN,
+            nama: "Integrasi",
+            keterangan: "Klien API key & webhook — pentadbiran",
+            sort_order: 505,
+            menu_title: Some("Integrasi"),
+            menu_url: Some("/admin/integrasi"),
+            menu_icon: Some("🔌"),
+            menu_group: Some("sistem"),
+            roles: &["SUPER_ADMIN"],
+        },
+        ModuleSpec {
             kod: integrasi::KOD,
             nama: "API Docs",
             keterangan: "OpenAPI / Swagger — alat pentadbiran",

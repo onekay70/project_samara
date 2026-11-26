@@ -2,6 +2,13 @@
 
 Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik: `MAJOR.MINOR.PATCH`.
 
+## [Unreleased]
+
+### Ditambah
+- Portal CMS: `portal_settings`, `portal_social_links`, `cms_pages`; admin pages + public `/halaman/:slug`.
+- `GET /sitemap.xml`, `GET /robots.txt`, `GET /api/portal/settings`.
+- `validate_slug` untuk slug CMS (tolak reserved paths).
+
 ## [0.2.0] — 2026-11-23
 
 ### Ditambah

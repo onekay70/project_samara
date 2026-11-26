@@ -33,10 +33,20 @@ OpenAPI UI: `/api/docs`.
 | Peminjaman | urus penuh | lihat + hantar (sendiri) | `*` |
 | Aduan | urus + kelulusan | hantar & lihat sendiri | `*` |
 | Dokumen | CRUD semua skop | baca AWAM+AKTIF | `*` |
-| `/admin/*` (pengguna, audit, modul, lookup, …) | tiada | tiada | ya |
-| API Docs / integrasi | tiada (menu) | tiada | ya |
+| `/admin/*` (pengguna, audit, modul, lookup, portal CMS, …) | tiada | tiada | ya |
+| API Docs / Integrasi (`/admin/integrasi`) | tiada (menu) | tiada | ya |
 
 Menu domain **tidak** diikat pada `SUPER_ADMIN` — pentadbir nampak semua melalui kebenaran `*`.
+
+### Portal CMS (SUPER_ADMIN)
+
+| Laluan | Fungsi |
+|---|---|
+| `/admin/portal-settings` | Hero, meta SEO, footer, robots tambahan, pautan sosial |
+| `/admin/halaman` | Halaman statik; publish → `/halaman/<slug>` + footer + sitemap |
+| `/admin/portal-cards` | Kad laman utama (sedia ada) |
+| `/admin/pengumuman` | Banner portal (sedia ada) |
+| `/sitemap.xml`, `/robots.txt` | Awam; dijana dari halaman published + tetapan |
 
 ## Nota keselamatan
 

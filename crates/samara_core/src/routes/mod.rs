@@ -2,13 +2,16 @@ pub mod admin;
 pub mod announcement;
 pub mod audit;
 pub mod auth;
+pub mod cms_page;
 pub mod lookup;
 pub mod menu;
 pub mod modules;
 pub mod portal;
 pub mod portal_card;
+pub mod portal_settings;
 pub mod public;
 pub mod realtime;
+pub mod seo;
 pub mod sys_menu;
 
 use axum::Router;
@@ -26,6 +29,9 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(audit::router())
         .merge(portal::router())
         .merge(portal_card::router())
+        .merge(portal_settings::router())
+        .merge(cms_page::router())
+        .merge(seo::router())
         .merge(lookup::router())
         .merge(menu::router())
         .merge(modules::router())

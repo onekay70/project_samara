@@ -23,13 +23,14 @@ use uuid::Uuid;
 use samara_core::{
     app::html_page,
     error::AppError,
-    middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
+    middleware::{audit_admin, AuthUser, ClientCtx, PageUser, SuperAdminPage},
     models::perms,
     services::modules,
     state::AppState,
 };
 
 pub const KOD: &str = "docs_api";
+pub const KOD_ADMIN: &str = "integrasi_admin";
 
 pub mod scopes {
     pub const INVENTORI_BACA: &str = "inventori.baca";
@@ -47,6 +48,7 @@ pub mod events {
 
 const OPENAPI: &str = include_str!("../static/openapi.json");
 const PAGE: &str = include_str!("../templates/docs_api.html");
+const ADMIN_PAGE: &str = include_str!("../templates/integrasi_admin.html");
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct ClientRow {
@@ -160,6 +162,7 @@ fn hint(raw: &str) -> String {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/docs-api", get(docs_page))
+        .route("/admin/integrasi", get(admin_integrasi_page))
         .route("/api/openapi.json", get(openapi_json))
         .route("/api/docs", get(docs_redirect))
         // Admin (sesi)
@@ -200,6 +203,14 @@ async fn docs_page(
 ) -> Result<Html<String>, AppError> {
     modules::ensure_enabled(&s, KOD)?;
     Ok(html_page(PAGE, &s.app_name))
+}
+
+async fn admin_integrasi_page(
+    State(s): State<AppState>,
+    SuperAdminPage(_): SuperAdminPage,
+) -> Result<Html<String>, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN)?;
+    Ok(html_page(ADMIN_PAGE, &s.app_name))
 }
 
 /// Alias lama → shell dalam app.

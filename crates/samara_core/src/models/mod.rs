@@ -1,9 +1,10 @@
 pub mod announcement;
 pub mod audit;
-pub mod lookup;      // ← baharu
-pub mod menu;        // ← baharu
+pub mod lookup;
+pub mod menu;
 pub mod notification;
-pub mod portal_card; // ← baharu
+pub mod portal_card;
+pub mod portal_cms;
 pub mod user;
 pub mod visitor;
 
@@ -13,5 +14,6 @@ pub use lookup::*;
 pub use menu::*;
 pub use notification::*;
 pub use portal_card::*;
+pub use portal_cms::*;
 pub use user::*;
 pub use visitor::*;

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Integrasi · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><div class="brand-mark">PS</div><div><div class="brand-name">{{APP_NAME}}</div><div class="brand-sub">Integrasi</div></div></div>
+    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn"><span class="lang-btn-label">BM</span></button>
+      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notif-count" class="notif-badge" hidden>0</span></a>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+  <div id="notif-panel" class="notif-panel"><div class="notif-panel-head"><span>Notifikasi</span></div><div id="notif-list" class="notif-list"></div></div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:100%;">
+    <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1>Klien Integrasi</h1>
+        <p>API key &amp; webhook untuk aplikasi luar. Lihat juga <a href="/docs-api">API Docs</a>.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-tambah">+ Klien</button>
+    </div>
+    <div id="key-banner" class="alert" hidden style="margin-bottom:16px;"></div>
+    <div class="card">
+      <div class="card-head"><h2>Senarai klien</h2></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Kod</th><th>Nama</th><th>Hint kunci</th><th>Skop</th><th>Status</th><th style="text-align:right;">Tindakan</th></tr></thead>
+          <tbody id="body-clients"><tr><td colspan="6"><div class="empty">Memuatkan...</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;" id="webhook-panel" hidden>
+      <div class="card-head">
+        <h2>Webhook — <span id="wh-client">—</span></h2>
+        <button class="btn btn-primary btn-sm" id="btn-tambah-wh">+ Webhook</button>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>URL</th><th>Events</th><th>Status</th><th style="text-align:right;">Tindakan</th></tr></thead>
+          <tbody id="body-webhooks"><tr><td colspan="4"><div class="empty">Pilih klien.</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-client">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head"><div><h3>Klien Baharu</h3><p>API key dipaparkan sekali sahaja selepas cipta.</p></div><button class="modal-close" data-close>&times;</button></div>
+    <div class="modal-body">
+      <div id="mc-alert" class="alert"></div>
+      <form id="form-client">
+        <div class="field"><label>Kod *</label><input name="kod" required minlength="2" placeholder="APP_LUAR" style="text-transform:uppercase;" /></div>
+        <div class="field"><label>Nama *</label><input name="nama" required minlength="2" /></div>
+        <div class="field"><label>Skop (pisah koma)</label>
+          <input name="skop" placeholder="inventori.baca, aduan.baca, aduan.tulis" />
+          <div class="meta">Kosong = inventori.baca + aduan.baca</div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan-client">Cipta</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-wh">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head"><div><h3>Webhook Baharu</h3></div><button class="modal-close" data-close-wh>&times;</button></div>
+    <div class="modal-body">
+      <div id="mw-alert" class="alert"></div>
+      <form id="form-wh">
+        <div class="field"><label>URL *</label><input name="url" required placeholder="https://…" /></div>
+        <div class="field"><label>Events (pisah koma)</label>
+          <input name="events" placeholder="aduan.created, peminjaman.status_changed" />
+        </div>
+        <div class="field"><label>Secret (opsyen)</label><input name="secret" /></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close-wh>Batal</button>
+      <button class="btn btn-primary" id="btn-simpan-wh">Cipta</button>
+    </div>
+  </div>
+</div>
+<div id="toast-area"></div>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/notifications.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script src="/app-static/js/integrasi_admin.js"></script>
+<script>document.getElementById('sidebar-toggle')?.addEventListener('click',()=>document.getElementById('sidebar')?.classList.toggle('open'));</script>
+</body>
+</html>

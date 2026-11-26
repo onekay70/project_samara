@@ -58,6 +58,32 @@ pub fn validate_url(url: &str) -> Result<String, AppError> {
     }
 }
 
+const RESERVED_SLUGS: &[&str] = &[
+    "login", "daftar", "admin", "api", "static", "app-static", "docs-api",
+    "portal", "dashboard", "health", "halaman", "sitemap.xml", "robots.txt",
+    "kemaskini-kata-laluan", "lupa-kata-laluan",
+];
+
+/// Slug CMS: `a-z0-9-` sahaja, 2–80 aksara, bukan reserved.
+pub fn validate_slug(raw: &str) -> Result<String, AppError> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.len() < 2 || s.len() > 80 {
+        return Err(AppError::BadRequest("Slug mesti 2–80 aksara.".into()));
+    }
+    if !s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        return Err(AppError::BadRequest(
+            "Slug hanya huruf kecil, digit dan tanda sempang.".into(),
+        ));
+    }
+    if s.starts_with('-') || s.ends_with('-') || s.contains("--") {
+        return Err(AppError::BadRequest("Format slug tidak sah.".into()));
+    }
+    if RESERVED_SLUGS.contains(&s.as_str()) {
+        return Err(AppError::BadRequest(format!("Slug `{s}` dilindungi sistem.")));
+    }
+    Ok(s)
+}
+
 /// Escape aksara khas HTML (untuk input pengguna yang dimasukkan ke templat emel).
 pub fn escape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -118,5 +144,15 @@ mod tests {
             escape_html(r#"<b onclick="x">&'"#),
             "&lt;b onclick=&quot;x&quot;&gt;&amp;&#39;"
         );
+    }
+
+    #[test]
+    fn slug_rules() {
+        assert_eq!(validate_slug("Tentang-Kami").unwrap(), "tentang-kami");
+        assert!(validate_slug("a").is_err());
+        assert!(validate_slug("-bad").is_err());
+        assert!(validate_slug("bad--x").is_err());
+        assert!(validate_slug("login").is_err());
+        assert!(validate_slug("Hello World").is_err());
     }
 }
