@@ -1,0 +1,42 @@
+# Changelog
+
+Semua perubahan penting pada **Project SAMARA** (produk + workspace) dicatat di sini.
+
+Format: [Keep a Changelog](https://keepachangelog.com/).  
+Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHANGELOG.md).
+
+## [Unreleased]
+
+### Ditambah
+- `README.md` dan `CHANGELOG.md` di root untuk paparan GitHub.
+
+## [0.2.0] — 2026-11-24
+
+### Ditambah
+- **Portal awam** — dashboard `/portal/dashboard` dengan kaunter aduan/tempahan/dokumen; CTA ke modul.
+- **Peminjaman untuk pengguna luaran** — `peminjaman.lihat` + `peminjaman.hantar`; skop rekod sendiri; batal semasa `TEMPAHAN`.
+- **Menu sidebar bertingkat** — kumpulan Utama / Aset / Operasi / Laporan / Sistem (+ Portal Saya untuk awam).
+- **OpenAPI / Swagger** — `/api/openapi.json`, UI `/docs-api` (aset lokal, patuh CSP).
+- **Integrasi app-ke-app** — klien API key, skop, webhook keluar (`aduan.*`, `peminjaman.*`); [docs/INTEGRATION.md](docs/INTEGRATION.md).
+- **Aliran peminjaman mendalam** — TEMPAHAN → DILULUSKAN → DIPINJAM → DIPULANGKAN (+ tolak/batal); pinjam segera; jejak `peminjaman_tindakan`; amaran lewat (SSE).
+- **Aduan mendalam** — lampiran URL, jejak tindakan, SSE; awam edit/batal hanya semasa `BARU`.
+- Modul domain: inventori, peminjaman, aduan, dokumen, notis, penyelenggaraan, laporan, carian global, dashboard staf.
+- `samara_cli` — `new` (scaffold app) dan `module add`.
+- Kit `_templates/modul_domain` + migrasi domain (`_samara_app_migrations`) dengan bridge dari enjin.
+- Dokumentasi deploy/release/smoke: [docs/DEPLOY.md](docs/DEPLOY.md), [docs/RELEASE.md](docs/RELEASE.md).
+- CI GitHub Actions (check & test).
+
+### Diubah
+- Harden aliran awam (Aduan/Dokumen) dan semakan kebenaran domain.
+- Shell admin/portal diseragamkan (topbar, sidebar, notifikasi).
+
+### Keselamatan
+- CAPTCHA, rate limit, kunci akaun, `session_version`, Origin/CSRF, CSP, Argon2id.
+- Pengguna baharu (admin/daftar) wajib tukar kata laluan sebelum API domain.
+
+## [0.1.0] — 2026-03
+
+### Ditambah
+- Workspace enjin `samara_core` + app demo.
+- Auth, sesi Postgres, RBAC multi-peranan (`user_roles`), menu sistem, portal, audit, mailer, lookup.
+- Pendaftaran awam dengan peranan lalai (`is_default`).

@@ -1,0 +1,121 @@
+# Project SAMARA
+
+Enjin web **Rust / Axum / PostgreSQL** untuk aplikasi kerajaan & agensi: autentikasi, RBAC multi-peranan, portal awam, dan modul domain yang boleh diguna semula.
+
+Produk semasa (`apps/samara`) merangkumi inventori aset, peminjaman, aduan, dokumen, laporan, carian, dan integrasi API.
+
+[![CI](https://github.com/onekay70/project_samara/actions/workflows/ci.yml/badge.svg)](https://github.com/onekay70/project_samara/actions/workflows/ci.yml)
+
+## Ciri utama
+
+| Lapisan | Apa yang ada |
+|---|---|
+| **Enjin** (`samara_core`) | Login/daftar, CAPTCHA, sesi DB, kunci akaun, RBAC, menu bertingkat, audit, mailer, lookup alamat, modul enable/disable, SSE notifikasi |
+| **Produk** (`apps/samara`) | Dashboard, inventori, peminjaman (tempahan→kelulusan), aduan, dokumen, notis, penyelenggaraan, laporan, carian global |
+| **Portal awam** | `/daftar` + `/login` → `/portal/dashboard`; tempahan aset & aduan (rekod sendiri) |
+| **Integrasi** | OpenAPI/Swagger, API key, webhook keluar — lihat [docs/INTEGRATION.md](docs/INTEGRATION.md) |
+| **CLI** (`samara_cli`) | Scaffold app baharu & modul domain |
+
+**Multi-peranan:** 1 pengguna boleh ada banyak role (`user_roles`). Kebenaran digabung; `role` paparan = tahap tertinggi.
+
+## Struktur workspace
+
+```text
+project_samara/
+├── crates/
+│   ├── samara_core/     # enjin asas
+│   └── samara_cli/      # `samara new` / `module add`
+├── apps/
+│   ├── samara/          # produk (lalai)
+│   └── demo/            # contoh nipis
+├── _templates/          # kit modul domain
+└── docs/                # deploy, release, integrasi
+```
+
+Prinsip: **1 app = 1 pangkalan data.** Jangan kongsi `DATABASE_URL` antara produk, demo, atau app CLI dalam produksi.
+
+## Keperluan
+
+- Rust (edition 2021) + Cargo
+- PostgreSQL 14+
+- (Opsional) SMTP untuk emel kata laluan / notis
+
+## Quick start
+
+```bash
+# 1. Klon & sediakan env
+cp .env.example .env
+# Edit DATABASE_URL, ADMIN_EMEL, ADMIN_PASSWORD, CAPTCHA_SECRET (≥16)
+
+# 2. Pastikan Postgres hidup, cipta DB (cth. samara_db)
+
+# 3. Jalankan produk
+cargo run -p samara
+# → http://127.0.0.1:3500
+```
+
+| URL | Keterangan |
+|---|---|
+| `/` | Portal rasmi (awam) |
+| `/daftar` | Pendaftaran pengguna luaran |
+| `/login` | Log masuk (semua peranan) |
+| `/portal/dashboard` | Dashboard pengguna awam |
+| `/admin/dashboard` | Dashboard admin (perlu `admin.akses`) |
+| `/docs-api` | OpenAPI / Swagger (staf) |
+| `/health` · `/health/ready` | Liveness / readiness |
+
+Seed Super Admin daripada `.env` (`ADMIN_EMEL` / `ADMIN_PASSWORD`) pada boot pertama.
+
+### Demo nipis
+
+```bash
+cargo run -p samara_demo
+# → http://127.0.0.1:3501  (DEMO_BIND_ADDR; guna DB berasingan)
+```
+
+### Ujian
+
+```bash
+cargo test -p samara_core
+cargo test -p samara --test domain_modules
+```
+
+CI: `.github/workflows/ci.yml`.
+
+## Peranan & modul (produk)
+
+| Peranan | Fokus |
+|---|---|
+| `SUPER_ADMIN` | Penuh (`*`) + pentadbiran sistem |
+| `PEGAWAI` | Operasi domain (inventori, peminjaman urus, aduan urus, …) |
+| `PENGGUNA_LUARAN` | Portal: tempahan aset (sendiri), aduan (sendiri), dokumen AWAM |
+
+Butiran kebenaran & deploy: [docs/DEPLOY.md](docs/DEPLOY.md).  
+Checklist promote: [docs/RELEASE.md](docs/RELEASE.md).
+
+## App / modul baharu
+
+```bash
+# Sistem baharu
+cargo run -p samara_cli -- new nama_sistem --module pesakit --port 3520
+
+# Modul dalam app sedia ada
+cargo run -p samara_cli -- module add nama_modul --app samara
+```
+
+Panduan enjin & corak merge: [crates/samara_core/README.md](crates/samara_core/README.md).
+
+## Dokumentasi
+
+| Fail | Isi |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | Sejarah perubahan produk & enjin |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Bootstrap, env, keselamatan |
+| [docs/RELEASE.md](docs/RELEASE.md) | Checklist release + smoke |
+| [docs/INTEGRATION.md](docs/INTEGRATION.md) | API key, webhook, OpenAPI |
+| [crates/samara_core/CHANGELOG.md](crates/samara_core/CHANGELOG.md) | Changelog enjin semver |
+
+## Lesen & status
+
+Kod workspace dalam pembangunan aktif (`samara` / `samara_core` **0.2.x**).  
+Jangan commit `.env` atau rahsia.
