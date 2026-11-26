@@ -641,7 +641,7 @@ fn wire_register_and_router(
             menu_url: Some("/{kod}"),
             menu_icon: Some("{icon}"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         }},"#
         );
         // Sisip sebelum penutup array register: cari `modules::register` kemudian `]).await`

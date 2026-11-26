@@ -56,7 +56,7 @@ ModuleSpec {
     menu_url: Some("/sekolah"),
     menu_icon: Some("🏫"),
     menu_group: Some("aset"), // atau None; kumpulan di `sync_menu_groups`
-    roles: &["SUPER_ADMIN", "PEGAWAI"],
+    roles: &["PEGAWAI"], // domain = pegawai/awam; jangan ikat SUPER_ADMIN
 },
 ```
 

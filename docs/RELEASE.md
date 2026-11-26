@@ -45,7 +45,8 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] Laporan: CRUD + eksport CSV
 - [x] Audit ringkas 24j + eksport CSV
 - [x] Mail logs API + eksport CSV
-- [x] Pengguna luaran **tidak** boleh Inventori/Peminjaman/Laporan API (selepas clear `require_password_change`)
+- [x] Pengguna luaran **tidak** boleh Inventori/Laporan API; **boleh** peminjaman sendiri + aduan/dokumen awam (selepas clear `require_password_change`)
+- [x] Pegawai login → `/dashboard` (bukan `/admin`); Super Admin → `/admin/dashboard`
 
 Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.
 

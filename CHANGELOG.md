@@ -10,6 +10,13 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ### Ditambah
 - `README.md` dan `CHANGELOG.md` di root untuk paparan GitHub.
 
+### Diubah
+- **Pemisahan peranan admin vs operasi:** menu domain (aset, operasi, laporan, dashboard pegawai) diikat pada `PEGAWAI` / `PENGGUNA_LUARAN` sahaja; `/admin/*` + API Docs untuk `SUPER_ADMIN`.
+- `PEGAWAI` tiada lagi `admin.akses` / kebenaran enjin admin; login lencong ke `/dashboard`.
+- SUPER_ADMIN kekal nampak semua menu melalui kebenaran `*`.
+- Buang sisa kebenaran/modul demo (`dewan`, `hello`) dari produk.
+- CLI / demo: modul baharu lalai `PEGAWAI` (bukan SUPER_ADMIN).
+
 ## [0.2.0] — 2026-11-24
 
 ### Ditambah

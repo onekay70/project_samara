@@ -203,8 +203,10 @@ where S: Send + Sync
             Ok(u) => {
                 if u.is_admin() {
                     Ok(AdminPage(u))
+                } else if u.has_role(crate::models::roles::PEGAWAI) {
+                    // Pegawai dalaman — dashboard domain, bukan portal awam
+                    Err(AppError::Redirect("/dashboard".into()))
                 } else {
-                    // Bukan admin — redirect ke portal pengguna
                     Err(AppError::Redirect("/portal/dashboard".into()))
                 }
             }

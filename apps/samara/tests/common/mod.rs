@@ -46,7 +46,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/cari"),
             menu_icon: Some("🔍"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: samara::inventori::KOD,
@@ -57,7 +57,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/inventori"),
             menu_icon: Some("📦"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: samara::peminjaman::KOD,
@@ -68,7 +68,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/peminjaman"),
             menu_icon: Some("🔄"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: samara::laporan::KOD,
@@ -79,7 +79,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/laporan"),
             menu_icon: Some("📑"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: samara::aduan::KOD,
@@ -90,7 +90,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/aduan"),
             menu_icon: Some("📩"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: samara::dokumen::KOD,
@@ -101,7 +101,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/dokumen"),
             menu_icon: Some("📁"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: samara::integrasi::KOD,
@@ -112,7 +112,7 @@ pub async fn register_domain(db: &PgPool) -> ModuleFlags {
             menu_url: Some("/docs-api"),
             menu_icon: Some("📘"),
             menu_group: None,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN"],
         },
     ]).await.expect("register modul")
 }

@@ -23,14 +23,11 @@ async fn core_roles_are_seeded_with_permissions(db: PgPool) {
     assert_eq!(rows[0], ("SUPER_ADMIN".into(), true, vec!["*".into()]));
     assert_eq!(rows[1].0, "PEGAWAI");
     assert!(rows[1].1);
-    let mut pegawai_perms = rows[1].2.clone();
-    pegawai_perms.sort();
-    // Seed asas + migrasi engine_perms (susunan array DB tidak dijamin)
-    assert_eq!(
-        pegawai_perms,
-        ["admin.akses", "audit.lihat", "modul.urus", "pengguna.urus"]
-            .map(String::from)
-            .to_vec()
+    // Selepas 00019: PEGAWAI tiada kebenaran enjin admin (domain diberi migrasi app).
+    assert!(
+        rows[1].2.is_empty(),
+        "PEGAWAI enjin patut kosong, dapat {:?}",
+        rows[1].2
     );
     assert_eq!(rows[2], ("PENGGUNA_LUARAN".into(), true, vec![]));
 }
@@ -87,17 +84,8 @@ async fn me_reports_primary_role_by_level_and_permissions(db: PgPool) {
     assert_eq!(me.json["roles"], json!(["KETUA", "PEGAWAI"]));
     let mut perms: Vec<String> = serde_json::from_value(me.json["permissions"].clone()).unwrap();
     perms.sort();
-    // Gabungan PEGAWAI (admin+audit+modul.urus+pengguna.urus) + KETUA (modul.lulus)
-    assert_eq!(
-        perms,
-        vec![
-            "admin.akses",
-            "audit.lihat",
-            "modul.lulus",
-            "modul.urus",
-            "pengguna.urus",
-        ]
-    );
+    // PEGAWAI (kosong di enjin) + KETUA (modul.lulus)
+    assert_eq!(perms, vec!["modul.lulus"]);
 }
 
 #[sqlx::test]

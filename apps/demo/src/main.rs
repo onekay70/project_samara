@@ -70,7 +70,8 @@ async fn main() -> anyhow::Result<()> {
         menu_url: Some("/demo/hello"),
         menu_icon: Some("👋"),
         menu_group: None,
-        roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+        // Modul contoh = operasi pegawai (+ awam jika mahu demo portal), bukan admin.
+        roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
     }]).await?;
     tracing::info!("✅ Modul didaftarkan.");
 

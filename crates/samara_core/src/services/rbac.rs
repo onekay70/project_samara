@@ -72,16 +72,40 @@ pub async fn build_menu_tree(
         None => user_roles.to_vec(),
     };
 
-    let rows: Vec<MenuRowRaw> = sqlx::query_as(
-        r#"SELECT id, title, url, icon, parent_id
-           FROM sys_menus
-           WHERE is_active = TRUE
-             AND role_permissions && $1::text[]
-           ORDER BY sort_order ASC, title ASC"#,
+    // Peranan dengan kebenaran `*` (cth. SUPER_ADMIN) nampak semua menu aktif —
+    // supaya modul domain boleh dikeluarkan dari role_permissions admin tanpa
+    // hilang akses sokongan.
+    let has_star: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS(
+             SELECT 1 FROM roles
+              WHERE kod = ANY($1::text[]) AND '*' = ANY(kebenaran)
+           )"#,
     )
     .bind(&role_strs)
-    .fetch_all(db)
+    .fetch_one(db)
     .await?;
+
+    let rows: Vec<MenuRowRaw> = if has_star {
+        sqlx::query_as(
+            r#"SELECT id, title, url, icon, parent_id
+               FROM sys_menus
+               WHERE is_active = TRUE
+               ORDER BY sort_order ASC, title ASC"#,
+        )
+        .fetch_all(db)
+        .await?
+    } else {
+        sqlx::query_as(
+            r#"SELECT id, title, url, icon, parent_id
+               FROM sys_menus
+               WHERE is_active = TRUE
+                 AND role_permissions && $1::text[]
+               ORDER BY sort_order ASC, title ASC"#,
+        )
+        .bind(&role_strs)
+        .fetch_all(db)
+        .await?
+    };
 
     // Kumpulkan anak mengikut parent (O(n)) — susunan `ORDER BY` dikekalkan
     let mut by_parent: HashMap<Option<Uuid>, Vec<&MenuRowRaw>> = HashMap::new();

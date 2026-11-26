@@ -21,7 +21,7 @@ use crate::{
         auth::{SESSION_USER_ID, SESSION_VERSION},
         AuthUser,
     },
-    models::{perms, NotificationEvent, UserAuthRow, UserLookupRow},
+    models::{perms, roles, NotificationEvent, UserAuthRow, UserLookupRow},
     services::{
         address::{self, AddressInput},
         captcha_svc, generate_password, log_audit, strength_score,
@@ -85,8 +85,21 @@ fn ua_of(headers: &HeaderMap) -> Option<String> {
 
 fn sess_err(e: impl std::fmt::Display) -> AppError { AppError::Internal(e.to_string()) }
 
-fn redirect_for(is_admin: bool) -> &'static str {
-    if is_admin { "/admin/dashboard" } else { "/portal/dashboard" }
+/// Lencongan selepas login / tukar kata laluan.
+/// - Super (`*`) → shell admin
+/// - Pegawai dalaman → dashboard domain
+/// - Peranan admin khas (`admin.akses`) → shell admin
+/// - Lain-lain (awam) → portal
+fn redirect_for_user(is_super: bool, is_pegawai: bool, is_admin: bool) -> &'static str {
+    if is_super {
+        "/admin/dashboard"
+    } else if is_pegawai {
+        "/dashboard"
+    } else if is_admin {
+        "/admin/dashboard"
+    } else {
+        "/portal/dashboard"
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -350,7 +363,9 @@ pub async fn login(
     // Roles diambil terus dari user_roles
     let roles = crate::services::get_user_roles(&state.db, row.id).await?;
     let primary = roles.first().cloned().unwrap_or_default();
+    let is_super = crate::services::roles_grant(&state.db, &roles, perms::SEMUA).await?;
     let is_admin = crate::services::roles_grant(&state.db, &roles, perms::ADMIN_AKSES).await?;
+    let is_pegawai = roles.iter().any(|r| r == roles::PEGAWAI);
 
     // Sesi baharu (cycle id → elak session fixation). Hanya identiti & versi
     // sesi disimpan; roles/status sentiasa dibaca terkini dari DB.
@@ -364,7 +379,7 @@ pub async fn login(
     let redirect = if row.require_password_change {
         "/kemaskini-kata-laluan"
     } else {
-        redirect_for(is_admin)
+        redirect_for_user(is_super, is_pegawai, is_admin)
     };
 
     Ok(Json(json!({
@@ -493,7 +508,11 @@ pub async fn change_password(
     Ok(Json(json!({
         "status":   "ok",
         "mesej":    "Kata laluan berjaya ditukar.",
-        "redirect": redirect_for(user.is_admin()),
+        "redirect": redirect_for_user(
+            user.is_super(),
+            user.has_role(roles::PEGAWAI),
+            user.is_admin(),
+        ),
     })))
 }
 

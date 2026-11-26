@@ -27,16 +27,21 @@ OpenAPI UI: `/api/docs`.
 
 ## Modul domain (produk)
 
-| Modul | Pegawai | Pengguna luaran |
-|---|---|---|
-| Inventori / Peminjaman / Laporan / Notis / Penyelenggaraan | lihat/urus | tiada |
-| Aduan | urus + kelulusan | hantar & lihat sendiri |
-| Dokumen | CRUD semua skop | baca AWAM+AKTIF |
-| Dashboard / Carian | ya | carian ikut kebenaran |
+| Modul | Pegawai (`PEGAWAI`) | Pengguna luaran | Super Admin |
+|---|---|---|---|
+| Inventori / Penyelenggaraan / Notis / Laporan / Carian / Dashboard domain | lihat/urus | tiada | `*` (sokongan) |
+| Peminjaman | urus penuh | lihat + hantar (sendiri) | `*` |
+| Aduan | urus + kelulusan | hantar & lihat sendiri | `*` |
+| Dokumen | CRUD semua skop | baca AWAM+AKTIF | `*` |
+| `/admin/*` (pengguna, audit, modul, lookup, …) | tiada | tiada | ya |
+| API Docs / integrasi | tiada (menu) | tiada | ya |
+
+Menu domain **tidak** diikat pada `SUPER_ADMIN` — pentadbir nampak semua melalui kebenaran `*`.
 
 ## Nota keselamatan
 
 - `TRUST_PROXY=true` hanya di belakang proxy yang dipercayai (supaya `X-Forwarded-For` sah).
 - Cookie sesi: nama berasingan per app (`SESSION_COOKIE` / `{app}.sid`).
 - Jangan commit `.env` atau rahsia.
-- Peranan `PENGGUNA_LUARAN` hanya boleh Aduan (sendiri) + Dokumen awam — sahkan selepas migrasi `…08_modul_baharu`.
+- `PEGAWAI` tiada `admin.akses` (migrasi enjin `…19_admin_role_separation`) — login lencong ke `/dashboard`.
+- `PENGGUNA_LUARAN`: aduan (sendiri), dokumen AWAM, tempahan aset (sendiri) — sahkan selepas migrasi portal awam.

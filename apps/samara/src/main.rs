@@ -62,6 +62,8 @@ async fn main() -> anyhow::Result<()> {
     seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
 
     // Kumpulan sidebar bertingkat (induk → anak)
+    // Menu domain → PEGAWAI / PENGGUNA_LUARAN (bukan SUPER_ADMIN).
+    // SUPER_ADMIN kekal nampak semua melalui kebenaran `*` dalam build_menu_tree.
     modules::sync_menu_groups(&db, &[
         modules::MenuGroupSpec {
             key: "portal", title: "Portal Saya", icon: "🏠", sort_order: 50,
@@ -69,23 +71,23 @@ async fn main() -> anyhow::Result<()> {
         },
         modules::MenuGroupSpec {
             key: "utama", title: "Utama", icon: "🏠", sort_order: 100,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         modules::MenuGroupSpec {
             key: "aset", title: "Aset", icon: "📦", sort_order: 200,
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         modules::MenuGroupSpec {
             key: "operasi", title: "Operasi", icon: "🗂️", sort_order: 300,
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         modules::MenuGroupSpec {
             key: "laporan", title: "Laporan & Carian", icon: "📑", sort_order: 400,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         modules::MenuGroupSpec {
             key: "sistem", title: "Sistem", icon: "⚙️", sort_order: 500,
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN"],
         },
     ]).await?;
 
@@ -110,7 +112,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/dashboard"),
             menu_icon: Some("📊"),
             menu_group: Some("utama"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: inventori::KOD,
@@ -121,7 +123,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/inventori"),
             menu_icon: Some("📦"),
             menu_group: Some("aset"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: peminjaman::KOD,
@@ -132,7 +134,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/peminjaman"),
             menu_icon: Some("🔄"),
             menu_group: Some("aset"),
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: penyelenggaraan::KOD,
@@ -143,7 +145,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/penyelenggaraan"),
             menu_icon: Some("🔧"),
             menu_group: Some("aset"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: aduan::KOD,
@@ -154,7 +156,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/aduan"),
             menu_icon: Some("📩"),
             menu_group: Some("operasi"),
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: notis::KOD,
@@ -165,7 +167,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/notis"),
             menu_icon: Some("📢"),
             menu_group: Some("operasi"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: dokumen::KOD,
@@ -176,7 +178,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/dokumen"),
             menu_icon: Some("📁"),
             menu_group: Some("operasi"),
-            roles: &["SUPER_ADMIN", "PEGAWAI", "PENGGUNA_LUARAN"],
+            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
         },
         ModuleSpec {
             kod: laporan::KOD,
@@ -187,7 +189,7 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/laporan"),
             menu_icon: Some("📑"),
             menu_group: Some("laporan"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: cari::KOD,
@@ -198,18 +200,18 @@ async fn main() -> anyhow::Result<()> {
             menu_url: Some("/cari"),
             menu_icon: Some("🔍"),
             menu_group: Some("laporan"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["PEGAWAI"],
         },
         ModuleSpec {
             kod: integrasi::KOD,
             nama: "API Docs",
-            keterangan: "OpenAPI / Swagger dalam shell admin",
+            keterangan: "OpenAPI / Swagger — alat pentadbiran",
             sort_order: 510,
             menu_title: Some("API Docs"),
             menu_url: Some("/docs-api"),
             menu_icon: Some("📘"),
             menu_group: Some("sistem"),
-            roles: &["SUPER_ADMIN", "PEGAWAI"],
+            roles: &["SUPER_ADMIN"],
         },
     ]).await?;
     tracing::info!("✅ Modul domain didaftarkan.");

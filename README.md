@@ -86,8 +86,8 @@ CI: `.github/workflows/ci.yml`.
 
 | Peranan | Fokus |
 |---|---|
-| `SUPER_ADMIN` | Penuh (`*`) + pentadbiran sistem |
-| `PEGAWAI` | Operasi domain (inventori, peminjaman urus, aduan urus, …) |
+| `SUPER_ADMIN` | Pentadbiran sistem (`/admin/*`, API Docs) + sokongan penuh (`*`) |
+| `PEGAWAI` | Operasi domain sahaja (inventori, peminjaman, aduan urus, …) — tiada `admin.akses` |
 | `PENGGUNA_LUARAN` | Portal: tempahan aset (sendiri), aduan (sendiri), dokumen AWAM |
 
 Butiran kebenaran & deploy: [docs/DEPLOY.md](docs/DEPLOY.md).  
