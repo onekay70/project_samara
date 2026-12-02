@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::Mutex};
 use hmac::{Hmac, Mac};
 use rand::Rng;
 use sha2::Sha256;
+use sqlx::PgPool;
 use subtle::ConstantTimeEq;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -60,6 +61,50 @@ pub fn generate(secret: &[u8]) -> (String, String) {
 /// supaya jawapan tidak boleh diteka berulang kali dengan token yang sama.
 pub fn verify(secret: &[u8], store: &CaptchaStore, token: &str, jawapan: u32) -> bool {
     verify_at(secret, store, token, jawapan, chrono::Utc::now().timestamp())
+}
+
+pub async fn verify_db(
+    db: &PgPool,
+    secret: &[u8],
+    token: &str,
+    jawapan: u32,
+) -> Result<bool, sqlx::Error> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 3 {
+        return Ok(false);
+    }
+
+    let nonce = parts[0];
+    let expiry: i64 = match parts[1].parse() {
+        Ok(v) => v,
+        Err(_) => return Ok(false),
+    };
+    let sig = parts[2];
+    let now = chrono::Utc::now().timestamp();
+    if nonce.len() != 32
+        || !nonce.bytes().all(|c| c.is_ascii_hexdigit())
+        || now > expiry
+        || expiry > now + TTL_SECS + 5
+    {
+        return Ok(false);
+    }
+
+    let inserted = sqlx::query(
+        r#"INSERT INTO captcha_used_nonces (nonce, expires_at)
+           VALUES ($1, to_timestamp($2))
+           ON CONFLICT (nonce) DO NOTHING"#,
+    )
+    .bind(nonce)
+    .bind(expiry)
+    .execute(db)
+    .await?
+    .rows_affected();
+    if inserted == 0 {
+        return Ok(false);
+    }
+
+    let want = sign(secret, nonce, expiry, jawapan);
+    Ok(want.as_bytes().ct_eq(sig.as_bytes()).into())
 }
 
 fn verify_at(secret: &[u8], store: &CaptchaStore, token: &str, jawapan: u32, now: i64) -> bool {

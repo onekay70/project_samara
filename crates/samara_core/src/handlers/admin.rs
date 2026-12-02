@@ -255,7 +255,8 @@ pub async fn list_roles(
     AdminUser(u): AdminUser,      // ← nama `u`
 ) -> Result<Json<Vec<Value>>, AppError> {
     tracing::debug!("Senarai peranan diminta oleh {}", u.nama_penuh);
-    let rows: Vec<(String, String, Option<String>, i32, bool, bool, Vec<String>)> = sqlx::query_as(
+    type RoleRow = (String, String, Option<String>, i32, bool, bool, Vec<String>);
+    let rows: Vec<RoleRow> = sqlx::query_as(
         "SELECT kod::text, label, keterangan, tahap, is_system, is_default, kebenaran::text[]
            FROM roles ORDER BY tahap DESC, kod"
     ).fetch_all(&state.db).await?;

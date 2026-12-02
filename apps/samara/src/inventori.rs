@@ -18,7 +18,7 @@ use samara_core::{
     app::html_page,
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
-    services::modules,
+    services::{csv::safe_cell as csv_cell, modules},
     state::AppState,
 };
 
@@ -89,14 +89,6 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-fn csv_cell(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_owned()
-    }
-}
-
 fn clean(s: &str) -> String { s.trim().to_owned() }
 
 fn validate_status(s: &str) -> Result<(), AppError> {
@@ -105,7 +97,7 @@ fn validate_status(s: &str) -> Result<(), AppError> {
 }
 
 async fn gate(s: &AppState) -> Result<(), AppError> {
-    modules::ensure_enabled(s, KOD)
+    modules::ensure_enabled(s, KOD).await
 }
 
 fn require_lihat(u: &AuthUser) -> Result<(), AppError> {

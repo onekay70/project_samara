@@ -1,6 +1,7 @@
 pub mod address;
 pub mod audit;
 pub mod captcha;
+pub mod csv;
 pub mod mailer;
 pub mod modules;
 pub mod password_gen;

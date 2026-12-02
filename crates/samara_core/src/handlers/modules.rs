@@ -78,7 +78,7 @@ pub async fn set_enabled(
 
     let Some(row) = row else { return Err(AppError::NotFound); };
 
-    state.modules.set(&kod, p.is_enabled).await;
+    state.modules.set(&kod, p.is_enabled);
 
     if let Some(url) = row.menu_url.as_deref() {
         sqlx::query("UPDATE sys_menus SET is_active = $2 WHERE url = $1")

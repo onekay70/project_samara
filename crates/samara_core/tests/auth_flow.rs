@@ -110,9 +110,15 @@ async fn account_locks_after_five_failures(db: PgPool) {
     let id = app.make_user("kunci@ujian.test", STRONG_PW, "PENGGUNA_LUARAN", false).await;
     let mut c = app.client();
 
-    for _ in 0..5 {
-        let r = c.login("kunci@ujian.test", "Salah#12345").await;
-        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let results = tokio::join!(
+        app.login_as("kunci@ujian.test", "Salah#12345"),
+        app.login_as("kunci@ujian.test", "Salah#12345"),
+        app.login_as("kunci@ujian.test", "Salah#12345"),
+        app.login_as("kunci@ujian.test", "Salah#12345"),
+        app.login_as("kunci@ujian.test", "Salah#12345"),
+    );
+    for (_, response) in [results.0, results.1, results.2, results.3, results.4] {
+        assert_eq!(response.status, StatusCode::BAD_REQUEST);
     }
 
     let (attempts, locked): (i32, bool) = sqlx::query_as(

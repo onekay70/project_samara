@@ -17,8 +17,6 @@ use samara_core::{
     state::AppState,
 };
 
-use crate::{aduan, inventori, peminjaman, penyelenggaraan};
-
 pub const KOD: &str = "dashboard";
 
 pub fn router() -> Router<AppState> {
@@ -31,7 +29,7 @@ async fn page(
     State(s): State<AppState>,
     PageUser(_): PageUser,
 ) -> Result<Html<String>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
 
@@ -39,17 +37,8 @@ async fn ringkas(
     State(s): State<AppState>,
     u: AuthUser,
 ) -> Result<Json<Value>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
-    let boleh = u.can(inventori::perms::LIHAT)
-        || u.can(inventori::perms::URUS)
-        || u.can(peminjaman::perms::LIHAT)
-        || u.can(peminjaman::perms::URUS)
-        || u.can(aduan::perms::LIHAT)
-        || u.can(aduan::perms::URUS)
-        || u.can(aduan::perms::HANTAR)
-        || u.can(penyelenggaraan::perms::LIHAT)
-        || u.is_super();
-    if !boleh {
+    modules::ensure_enabled(&s, KOD).await?;
+    if !(u.has_role("PEGAWAI") || u.is_admin()) {
         return Err(AppError::Forbidden);
     }
 
@@ -71,7 +60,7 @@ async fn ringkas(
     let pinjam_tempah: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM peminjaman WHERE status IN ('TEMPAHAN','DILULUSKAN')",
     )
-    .fetch_one(&s.db).await.unwrap_or((0,));
+    .fetch_one(&s.db).await?;
     let pinjam_lewat: (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM peminjaman
            WHERE status = 'DIPINJAM'
@@ -85,15 +74,15 @@ async fn ringkas(
     .fetch_one(&s.db).await?;
 
     let aduan_baru: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM aduan WHERE status = 'BARU'")
-        .fetch_one(&s.db).await.unwrap_or((0,));
+        .fetch_one(&s.db).await?;
     let aduan_proses: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM aduan WHERE status = 'SEDANG_DIPROSES'",
     )
-    .fetch_one(&s.db).await.unwrap_or((0,));
+    .fetch_one(&s.db).await?;
     let selenggara_buka: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM penyelenggaraan WHERE status IN ('DIRANCANG','BERJALAN')",
     )
-    .fetch_one(&s.db).await.unwrap_or((0,));
+    .fetch_one(&s.db).await?;
 
     Ok(Json(json!({
         "inventori": {

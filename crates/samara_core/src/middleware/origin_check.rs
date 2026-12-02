@@ -40,7 +40,7 @@ impl OriginPolicy {
     pub fn allows(&self, origin: &str, host: Option<&str>) -> bool {
         let origin = normalize(origin);
         if origin == "null" || origin.is_empty() { return false; }
-        if self.allowed.iter().any(|a| *a == origin) { return true; }
+        if self.allowed.contains(&origin) { return true; }
         // Asal yang sama dengan hos yang diminta (http/https sama-sama diterima
         // kerana skema sebenar mungkin ditamatkan oleh reverse proxy).
         match (authority(&origin), host) {

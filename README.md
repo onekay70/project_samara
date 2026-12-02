@@ -45,7 +45,10 @@ Prinsip: **1 app = 1 pangkalan data.** Jangan kongsi `DATABASE_URL` antara produ
 ```bash
 # 1. Klon & sediakan env
 cp .env.example .env
-# Edit DATABASE_URL, ADMIN_EMEL, ADMIN_PASSWORD, CAPTCHA_SECRET (≥16)
+# Edit DATABASE_URL dan ADMIN_EMEL
+# (Opsional) tetapkan ADMIN_PASSWORD; jika kosong, kata laluan rawak dijana
+# dan dipaparkan sekali pada log semasa boot pertama.
+# Untuk HTTPS/produksi, tetapkan CAPTCHA_SECRET rawak sekurang-kurangnya 16 aksara.
 
 # 2. Pastikan Postgres hidup, cipta DB (cth. samara_db)
 
@@ -64,7 +67,9 @@ cargo run -p samara
 | `/docs-api` | OpenAPI / Swagger (staf) |
 | `/health` · `/health/ready` | Liveness / readiness |
 
-Seed Super Admin daripada `.env` (`ADMIN_EMEL` / `ADMIN_PASSWORD`) pada boot pertama.
+Seed Super Admin daripada `.env` (`ADMIN_EMEL` dan `ADMIN_PASSWORD`, jika ditetapkan)
+pada boot pertama. Webhook hanya menghantar ke alamat IP awam melalui HTTPS;
+HTTP loopback dibenarkan untuk ujian setempat sahaja apabila HTTPS tidak diaktifkan.
 
 ### Demo nipis
 

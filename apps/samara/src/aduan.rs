@@ -123,7 +123,7 @@ fn boleh_tukar_status(dari: &str, ke: &str) -> bool {
     )
 }
 
-async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD) }
+async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD).await }
 fn boleh_baca(u: &AuthUser) -> bool {
     u.can(perms::LIHAT) || u.can(perms::URUS) || u.can(perms::HANTAR) || u.is_super()
 }
@@ -149,7 +149,7 @@ fn notify(s: &AppState, title: String, body: String) {
 }
 
 async fn log_tindakan(
-    db: &sqlx::PgPool,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     aduan_id: Uuid,
     oleh: Uuid,
     dari: Option<&str>,
@@ -161,7 +161,7 @@ async fn log_tindakan(
            VALUES ($1,$2,$3,$4,$5)"#,
     )
     .bind(aduan_id).bind(oleh).bind(dari).bind(ke).bind(catatan)
-    .execute(db).await?;
+    .execute(&mut **tx).await?;
     Ok(())
 }
 
@@ -245,6 +245,7 @@ async fn create(
     let lampiran_nama = p.lampiran_nama.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let lampiran_url = p.lampiran_url.as_deref().map(str::trim).filter(|s| !s.is_empty());
 
+    let mut tx = s.db.begin().await?;
     let row: Rekod = sqlx::query_as(
         r#"INSERT INTO aduan (tajuk, perihal, kategori, status, lampiran_nama, lampiran_url, created_by)
            VALUES ($1,$2,$3,'BARU',$4,$5,$6)
@@ -253,9 +254,10 @@ async fn create(
     )
     .bind(&tajuk).bind(&perihal).bind(kategori)
     .bind(lampiran_nama).bind(lampiran_url).bind(me.id)
-    .fetch_one(&s.db).await?;
+    .fetch_one(&mut *tx).await?;
 
-    let _ = log_tindakan(&s.db, row.id, me.id, None, "BARU", Some("Aduan dihantar")).await;
+    log_tindakan(&mut tx, row.id, me.id, None, "BARU", Some("Aduan dihantar")).await?;
+    tx.commit().await?;
     audit_admin(&s, &me, &ctx, "CREATE", AUDIT_MOD, &format!("aduan/{}", row.id), &format!("Aduan baharu: {}", row.tajuk)).await;
     notify(
         &s,
@@ -277,8 +279,9 @@ async fn update(
     State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Path(id): Path<Uuid>, Json(p): Json<UpdateBody>,
 ) -> Result<Json<Rekod>, AppError> {
     gate(&s).await?;
-    let cur: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE id = $1"))
-        .bind(id).fetch_optional(&s.db).await?;
+    let mut tx = s.db.begin().await?;
+    let cur: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE id = $1 FOR UPDATE"))
+        .bind(id).fetch_optional(&mut *tx).await?;
     let cur = cur.ok_or(AppError::NotFound)?;
 
     if is_pengurus(&me) {
@@ -320,13 +323,16 @@ async fn update(
         .bind(p.lampiran_nama.as_deref().map(str::trim))
         .bind(p.lampiran_url.as_deref().map(str::trim))
         .bind(me.id)
-        .fetch_one(&s.db).await?;
+        .fetch_one(&mut *tx).await?;
 
         if status_changed {
-            let _ = log_tindakan(
-                &s.db, row.id, me.id, Some(&cur.status), &row.status,
+            log_tindakan(
+                &mut tx, row.id, me.id, Some(&cur.status), &row.status,
                 p.balasan.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-            ).await;
+            ).await?;
+        }
+        tx.commit().await?;
+        if status_changed {
             notify(
                 &s,
                 format!("Aduan → {}", row.status),
@@ -374,7 +380,8 @@ async fn update(
     .bind(p.kategori.as_deref().map(str::trim))
     .bind(p.lampiran_nama.as_deref().map(str::trim))
     .bind(p.lampiran_url.as_deref().map(str::trim))
-    .fetch_one(&s.db).await?;
+    .fetch_one(&mut *tx).await?;
+    tx.commit().await?;
     audit_admin(&s, &me, &ctx, "UPDATE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Kemaskini aduan sendiri: {}", row.tajuk)).await;
     Ok(Json(row))
 }

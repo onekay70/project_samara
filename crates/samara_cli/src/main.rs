@@ -187,13 +187,15 @@ tracing-subscriber = {{ version = "0.3", features = ["env-filter"] }}
     let mut main_src = fs::read_to_string(demo_src.join("main.rs"))?;
     main_src = transform_main(
         &main_src,
-        &bin,
-        &name,
-        &module,
-        &title,
-        &env_prefix,
-        port,
-        &cookie,
+        &MainTemplateVars {
+            bin: &bin,
+            name: &name,
+            module: &module,
+            title: &title,
+            env_prefix: &env_prefix,
+            port,
+            cookie: &cookie,
+        },
     );
     fs::write(app_dir.join("src/main.rs"), main_src)?;
 
@@ -275,39 +277,49 @@ fn transform_hello_module(src: &str, module: &str, title: &str) -> String {
     s
 }
 
-fn transform_main(
-    src: &str,
-    bin: &str,
-    name: &str,
-    module: &str,
-    title: &str,
-    env_prefix: &str,
+struct MainTemplateVars<'a> {
+    bin: &'a str,
+    name: &'a str,
+    module: &'a str,
+    title: &'a str,
+    env_prefix: &'a str,
     port: u16,
-    cookie: &str,
-) -> String {
+    cookie: &'a str,
+}
+
+fn transform_main(src: &str, vars: &MainTemplateVars<'_>) -> String {
     let mut s = src.to_owned();
-    s = s.replace("samara_demo", bin);
+    s = s.replace("samara_demo", vars.bin);
     s = s.replace(
         "SAMARA Demo — bukti enjin: produk nipis + satu modul domain.",
-        &format!("Aplikasi `{name}` dijana oleh samara-cli (modul `{module}`)."),
+        &format!(
+            "Aplikasi `{}` dijana oleh samara-cli (modul `{}`).",
+            vars.name, vars.module
+        ),
     );
     s = s.replace(
         "//! Lalai: http://127.0.0.1:3501  (port berbeza daripada apps/samara)",
-        &format!("//! Lalai: http://127.0.0.1:{port}"),
+        &format!("//! Lalai: http://127.0.0.1:{}", vars.port),
     );
-    s = s.replace("mod hello;", &format!("mod {module};"));
-    s = s.replace("hello::KOD", &format!("{module}::KOD"));
-    s = s.replace("hello::router()", &format!("{module}::router()"));
-    s = s.replace("nama: \"Hello\"", &format!("nama: \"{title}\""));
+    s = s.replace("mod hello;", &format!("mod {};", vars.module));
+    s = s.replace("hello::KOD", &format!("{}::KOD", vars.module));
+    s = s.replace("hello::router()", &format!("{}::router()", vars.module));
+    s = s.replace("nama: \"Hello\"", &format!("nama: \"{}\"", vars.title));
     s = s.replace(
         "keterangan: \"Modul domain contoh (API + halaman)\"",
-        &format!("keterangan: \"Modul domain {title}\""),
+        &format!("keterangan: \"Modul domain {}\"", vars.title),
     );
-    s = s.replace("menu_title: Some(\"Hello (Demo)\")", &format!("menu_title: Some(\"{title}\")"));
-    s = s.replace("menu_url: Some(\"/demo/hello\")", &format!("menu_url: Some(\"/{module}\")"));
+    s = s.replace(
+        "menu_title: Some(\"Hello (Demo)\")",
+        &format!("menu_title: Some(\"{}\")", vars.title),
+    );
+    s = s.replace(
+        "menu_url: Some(\"/demo/hello\")",
+        &format!("menu_url: Some(\"/{}\")", vars.module),
+    );
     s = s.replace(
         ".unwrap_or_else(|_| format!(\"{} Demo\", DEFAULT_APP_NAME))",
-        &format!(".unwrap_or_else(|_| \"{title}\".into())"),
+        &format!(".unwrap_or_else(|_| \"{}\".into())", vars.title),
     );
     s = s.replace(
         "app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME}",
@@ -315,7 +327,7 @@ fn transform_main(
     );
     s = s.replace(
         ".unwrap_or_else(|_| \"demo.sid\".into())",
-        &format!(".unwrap_or_else(|_| \"{cookie}\".into())"),
+        &format!(".unwrap_or_else(|_| \"{}\".into())", vars.cookie),
     );
     // Port & origin khusus app (jangan langgar BIND_ADDR produk)
     s = s.replace(
@@ -328,17 +340,18 @@ fn transform_main(
         .unwrap_or_else(|_| format!("http://{addr}"));"#,
         &format!(
             r#"    // Jangan guna BIND_ADDR produk — .env dikongsi; app baharu port sendiri.
-    let addr: SocketAddr = std::env::var("{env_prefix}_BIND_ADDR")
-        .unwrap_or_else(|_| "127.0.0.1:{port}".into())
+    let addr: SocketAddr = std::env::var("{}_BIND_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:{}".into())
         .parse()
-        .context("{env_prefix}_BIND_ADDR tidak sah")?;
-    let allowed_origin = std::env::var("{env_prefix}_ALLOWED_ORIGIN")
-        .unwrap_or_else(|_| format!("http://{{addr}}"));"#
+        .context("{}_BIND_ADDR tidak sah")?;
+    let allowed_origin = std::env::var("{}_ALLOWED_ORIGIN")
+        .unwrap_or_else(|_| format!("http://{{addr}}"));"#,
+            vars.env_prefix, vars.port, vars.env_prefix, vars.env_prefix,
         ),
     );
     s = s.replace(
         "buka /login kemudian /demo/hello",
-        &format!("buka /login kemudian /{module}"),
+        &format!("buka /login kemudian /{}", vars.module),
     );
     s
 }
@@ -575,7 +588,7 @@ fn write_replaced(from: &Path, to: &Path, kod: &str, title: &str, audit: &str) -
 }
 
 fn next_migration_filename(dir: &Path, kod: &str) -> anyhow::Result<String> {
-    let mut max: u64 = 2025_01_01_000_000;
+    let mut max: u64 = 20_250_101_000_000;
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();

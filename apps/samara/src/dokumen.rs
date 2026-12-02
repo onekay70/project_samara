@@ -91,7 +91,7 @@ fn validate_skop(s: &str) -> Result<(), AppError> {
 fn validate_status(s: &str) -> Result<(), AppError> {
     if STATUSES.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Status tidak sah.".into())) }
 }
-async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD) }
+async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD).await }
 fn is_pengurus(u: &AuthUser) -> bool { u.can(perms::URUS) || u.is_super() }
 fn boleh_baca(u: &AuthUser) -> bool {
     u.can(perms::LIHAT) || u.can(perms::URUS) || u.is_super()

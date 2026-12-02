@@ -18,10 +18,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::FromRow;
+use std::net::{IpAddr, SocketAddr};
+use tokio::net::lookup_host;
 use uuid::Uuid;
 
 use samara_core::{
-    app::html_page,
+    app::{env_flag, html_page},
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser, SuperAdminPage},
     models::perms,
@@ -99,6 +101,7 @@ impl FromRequestParts<AppState> for IntegrationAuth {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        modules::ensure_enabled(state, KOD).await?;
         let raw = extract_api_key(&parts.headers).ok_or(AppError::Unauthorized)?;
         if raw.len() < 16 {
             return Err(AppError::Unauthorized);
@@ -188,12 +191,13 @@ pub fn router() -> Router<AppState> {
         .route("/api/integration/v1/aduan", get(integ_aduan_list).post(integ_aduan_create))
 }
 
-async fn openapi_json() -> Response {
-    (
+async fn openapi_json(State(s): State<AppState>) -> Result<Response, AppError> {
+    modules::ensure_enabled(&s, KOD).await?;
+    Ok((
         [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
         OPENAPI,
     )
-        .into_response()
+        .into_response())
 }
 
 /// Halaman dalam shell admin (topbar + sidebar). Login wajib; menu hadkan peranan.
@@ -201,7 +205,7 @@ async fn docs_page(
     State(s): State<AppState>,
     PageUser(_): PageUser,
 ) -> Result<Html<String>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
 
@@ -209,7 +213,7 @@ async fn admin_integrasi_page(
     State(s): State<AppState>,
     SuperAdminPage(_): SuperAdminPage,
 ) -> Result<Html<String>, AppError> {
-    modules::ensure_enabled(&s, KOD_ADMIN)?;
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     Ok(html_page(ADMIN_PAGE, &s.app_name))
 }
 
@@ -267,6 +271,7 @@ async fn admin_list_clients(
     State(s): State<AppState>,
     u: AuthUser,
 ) -> Result<Json<Value>, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&u)?;
     let rows: Vec<ClientRow> = sqlx::query_as(
         r#"SELECT id, kod, nama, api_key_hint, skop, is_enabled, created_at, updated_at, last_used_at
@@ -281,6 +286,7 @@ async fn admin_get_client(
     u: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ClientRow>, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&u)?;
     let row: Option<ClientRow> = sqlx::query_as(
         r#"SELECT id, kod, nama, api_key_hint, skop, is_enabled, created_at, updated_at, last_used_at
@@ -296,6 +302,7 @@ async fn admin_create_client(
     ctx: ClientCtx,
     Json(p): Json<CreateClientBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
     let kod = p.kod.trim().to_uppercase();
     let nama = p.nama.trim();
@@ -341,6 +348,7 @@ async fn admin_delete_client(
     ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
     let prev: Option<(String,)> = sqlx::query_as(
         "SELECT kod FROM integration_clients WHERE id = $1",
@@ -362,6 +370,7 @@ async fn admin_list_webhooks(
     u: AuthUser,
     Path(client_id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&u)?;
     let rows: Vec<WebhookRow> = sqlx::query_as(
         r#"SELECT id, client_id, url, events, is_enabled, created_at, updated_at
@@ -378,13 +387,13 @@ async fn admin_create_webhook(
     Path(client_id): Path<Uuid>,
     Json(p): Json<CreateWebhookBody>,
 ) -> Result<(StatusCode, Json<WebhookRow>), AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
-    let url = p.url.trim();
-    if !(url.starts_with("https://") || url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1")) {
-        return Err(AppError::BadRequest(
-            "URL webhook mesti https:// (atau http localhost untuk ujian).".into(),
-        ));
-    }
+    let (url, _) = webhook_destination(&p.url).await.map_err(|_| {
+        AppError::BadRequest(
+            "URL webhook mesti HTTPS dan menuju alamat awam (HTTP localhost hanya untuk ujian setempat).".into(),
+        )
+    })?;
     let events = if p.events.is_empty() {
         vec![
             events::ADUAN_CREATED.into(),
@@ -406,7 +415,7 @@ async fn admin_create_webhook(
            VALUES ($1,$2,$3,$4)
            RETURNING id, client_id, url, events, is_enabled, created_at, updated_at"#,
     )
-    .bind(client_id).bind(url).bind(&events)
+    .bind(client_id).bind(url.as_str()).bind(&events)
     .bind(p.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .fetch_one(&s.db).await?;
 
@@ -424,6 +433,7 @@ async fn admin_delete_webhook(
     ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
+    modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
     let n = sqlx::query("DELETE FROM integration_webhooks WHERE id = $1")
         .bind(id).execute(&s.db).await?.rows_affected();
@@ -622,30 +632,34 @@ async fn deliver_webhooks(
         return Ok(());
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .build()
-        .map_err(|e| e.to_string())?;
-
     for h in hooks {
-        let mut req = client.post(&h.url).json(&envelope);
-        if let Some(ref sec) = h.secret {
-            req = req.header("X-Samara-Webhook-Secret", sec);
-        }
-        req = req.header("X-Samara-Event", event);
+        let (ok, code, err) = match webhook_destination(&h.url).await {
+            Ok((url, addresses)) => {
+                let host = url.host_str().ok_or("Webhook URL tiada host")?;
+                let client = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(8))
+                    .redirect(reqwest::redirect::Policy::none())
+                    .no_proxy()
+                    .resolve_to_addrs(host, &addresses)
+                    .build()
+                    .map_err(|e| e.to_string())?;
+                let mut req = client.post(url).json(&envelope);
+                if let Some(ref sec) = h.secret {
+                    req = req.header("X-Samara-Webhook-Secret", sec);
+                }
+                req = req.header("X-Samara-Event", event);
 
-        let (ok, code, err) = match req.send().await {
-            Ok(resp) => {
-                let code = resp.status().as_u16() as i32;
-                let ok = resp.status().is_success();
-                let err = if ok {
-                    None
-                } else {
-                    Some(format!("HTTP {code}"))
-                };
-                (ok, Some(code), err)
+                match req.send().await {
+                    Ok(resp) => {
+                        let code = resp.status().as_u16() as i32;
+                        let ok = resp.status().is_success();
+                        let err = if ok { None } else { Some(format!("HTTP {code}")) };
+                        (ok, Some(code), err)
+                    }
+                    Err(e) => (false, None, Some(e.to_string())),
+                }
             }
-            Err(e) => (false, None, Some(e.to_string())),
+            Err(e) => (false, None, Some(e)),
         };
 
         let _ = sqlx::query(
@@ -664,4 +678,114 @@ async fn deliver_webhooks(
         .await;
     }
     Ok(())
+}
+
+async fn webhook_destination(raw: &str) -> Result<(reqwest::Url, Vec<SocketAddr>), String> {
+    let url = reqwest::Url::parse(raw.trim()).map_err(|e| e.to_string())?;
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return Err("Webhook URL mengandungi komponen yang tidak dibenarkan".into());
+    }
+
+    let host = url.host_str().ok_or("Webhook URL tiada host")?;
+    let port = url.port_or_known_default().ok_or("Webhook URL tiada port")?;
+    let allow_local_http = !env_flag("SESSION_SECURE")
+        && url.scheme() == "http"
+        && (host.eq_ignore_ascii_case("localhost")
+            || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()));
+
+    if url.scheme() != "https" && !allow_local_http {
+        return Err("Webhook mesti menggunakan HTTPS".into());
+    }
+
+    let addresses: Vec<SocketAddr> = lookup_host((host, port))
+        .await
+        .map_err(|e| e.to_string())?
+        .collect();
+    if addresses.is_empty() {
+        return Err("Webhook host tidak mempunyai alamat DNS".into());
+    }
+
+    if allow_local_http {
+        if addresses.iter().any(|addr| !addr.ip().is_loopback()) {
+            return Err("Webhook localhost tidak menyelesaikan ke loopback".into());
+        }
+    } else if addresses.iter().any(|addr| !is_public_ip(addr.ip())) {
+        return Err("Webhook mesti menuju alamat IP awam".into());
+    }
+
+    Ok((url, addresses))
+}
+
+fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(a == 0
+                || a == 10
+                || a == 127
+                || a >= 224
+                || (a == 100)
+                || (a == 169 && b == 254)
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 192 && (b == 0 || b == 168 || (b == 88 && c == 99)))
+                || (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
+                || (a == 203 && b == 0 && c == 113))
+        }
+        IpAddr::V6(ip) => {
+            let segments = ip.segments();
+            segments[0] & 0xe000 == 0x2000
+                && !(segments[0] == 0x2001
+                    && (segments[1] <= 0x01ff
+                        || segments[1] == 0x0002
+                        || (segments[1] & 0xfff0) == 0x0020
+                        || segments[1] == 0x0db8))
+                && segments[0] != 0x2002
+                && !(segments[0] == 0x3fff && segments[1] & 0xf000 == 0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod webhook_url_tests {
+    use super::{is_public_ip, webhook_destination};
+    use std::net::IpAddr;
+
+    #[test]
+    fn rejects_non_public_webhook_addresses() {
+        for address in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "100.64.0.1",
+            "169.254.169.254",
+            "192.0.2.1",
+            "198.18.0.1",
+            "2001:db8::1",
+            "2001:2::1",
+            "2001:20::1",
+            "3fff::1",
+            "fc00::1",
+            "fe80::1",
+        ] {
+            assert!(!is_public_ip(address.parse::<IpAddr>().unwrap()), "{address}");
+        }
+    }
+
+    #[test]
+    fn allows_public_webhook_addresses() {
+        for address in ["8.8.8.8", "2606:4700:4700::1111"] {
+            assert!(is_public_ip(address.parse::<IpAddr>().unwrap()), "{address}");
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_unsafe_webhook_urls() {
+        for url in [
+            "http://example.com",
+            "https://user:password@example.com",
+            "https://127.0.0.1",
+            "file:///etc/passwd",
+        ] {
+            assert!(webhook_destination(url).await.is_err(), "{url}");
+        }
+    }
 }

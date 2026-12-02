@@ -29,10 +29,10 @@ async fn audit_list_ringkas_and_csv(db: PgPool) {
             .unwrap_or("").contains("text/csv")
     );
 
-    // Pegawai (ada admin.akses + audit.lihat) boleh baca
+    // PEGAWAI tidak lagi mempunyai admin.akses selepas pemisahan peranan.
     let mut pegawai = app.logged_in("audit-peg@ujian.test", "PEGAWAI").await;
-    assert_eq!(pegawai.get("/api/admin/audit").await.status, StatusCode::OK);
-    assert_eq!(pegawai.get("/api/admin/mail-logs").await.status, StatusCode::OK);
+    assert_eq!(pegawai.get("/api/admin/audit").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(pegawai.get("/api/admin/mail-logs").await.status, StatusCode::FORBIDDEN);
 
     // Luaran tidak boleh
     let mut luar = app.logged_in("audit-luar@ujian.test", "PENGGUNA_LUARAN").await;

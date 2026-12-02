@@ -73,7 +73,7 @@ Modul domain sebenar dalam produk: lihat `apps/samara` → Inventori (`/inventor
 | Route API | `/api/inventori/...` |
 | HTML | kekalkan shell enjin (`theme.css`, topbar, sidebar); ubah kandungan `main` sahaja |
 | Link kembali | `/portal/dashboard` (bukan `/portal`) |
-| Gate | `modules::ensure_enabled(&s, KOD)?` di setiap handler |
+| Gate | `modules::ensure_enabled(&s, KOD).await?` di setiap handler |
 
 3. **Daftar dalam `main.rs`:**
 
@@ -187,7 +187,7 @@ let modules = modules::register(&db, &[ModuleSpec {
 
 ```rust
 async fn handler(State(s): State<AppState>, ...) -> Result<..., AppError> {
-    modules::ensure_enabled(&s, "hello")?;
+    modules::ensure_enabled(&s, "hello").await?;
     // ...
 }
 ```

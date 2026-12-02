@@ -15,7 +15,7 @@ use samara_core::{
     app::{build_app, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
     handlers::auth::hash_password_async,
     middleware::rate_limit::RateLimiter,
-    services::{captcha::CaptchaStore, modules::ModuleFlags, MailJob, Mailer},
+    services::{modules::ModuleFlags, MailJob, Mailer},
     state::AppState,
 };
 use serde_json::{json, Value};
@@ -85,7 +85,6 @@ impl TestApp {
             mailer: Mailer::from_sender(mail_tx),
             notif_tx,
             captcha_secret: secret.clone(),
-            captcha_store:  Arc::new(CaptchaStore::new()),
             trust_proxy: false,
             app_name: DEFAULT_APP_NAME.into(),
             modules,

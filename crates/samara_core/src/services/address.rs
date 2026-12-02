@@ -34,7 +34,7 @@ fn normalize(a: &AddressInput) -> Result<AddressInput, AppError> {
         poskod:     clean(&a.poskod),
         poskod_kod: None,
     };
-    if out.alamat.as_deref().map_or(false, |s| s.chars().count() > MAX_ALAMAT) {
+    if out.alamat.as_deref().is_some_and(|s| s.chars().count() > MAX_ALAMAT) {
         return Err(AppError::BadRequest(format!("Alamat terlalu panjang (maks {MAX_ALAMAT} aksara).")));
     }
     if let Some(p) = out.poskod.as_deref() {
@@ -43,7 +43,7 @@ fn normalize(a: &AddressInput) -> Result<AddressInput, AppError> {
         }
     }
     for k in [&out.negeri_kod, &out.bandar_kod] {
-        if k.as_deref().map_or(false, |s| s.len() > MAX_KOD) {
+        if k.as_deref().is_some_and(|s| s.len() > MAX_KOD) {
             return Err(AppError::BadRequest("Kod rujukan tidak sah.".into()));
         }
     }

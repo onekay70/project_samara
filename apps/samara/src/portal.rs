@@ -46,8 +46,7 @@ async fn count_aduan(db: &PgPool, uid: uuid::Uuid) -> Result<Value, AppError> {
     )
     .bind(uid)
     .fetch_one(db)
-    .await
-    .unwrap_or((0, 0, 0));
+    .await?;
     Ok(json!({ "jumlah": row.0, "aktif": row.1, "selesai": row.2 }))
 }
 
@@ -61,8 +60,7 @@ async fn count_peminjaman(db: &PgPool, uid: uuid::Uuid) -> Result<Value, AppErro
     )
     .bind(uid)
     .fetch_one(db)
-    .await
-    .unwrap_or((0, 0, 0));
+    .await?;
     Ok(json!({ "jumlah": row.0, "aktif": row.1, "menunggu": row.2 }))
 }
 
@@ -71,7 +69,6 @@ async fn count_dokumen_awam(db: &PgPool) -> Result<i64, AppError> {
         "SELECT COUNT(*) FROM dokumen WHERE skop = 'AWAM' AND status = 'AKTIF'",
     )
     .fetch_one(db)
-    .await
-    .unwrap_or((0,));
+    .await?;
     Ok(n)
 }

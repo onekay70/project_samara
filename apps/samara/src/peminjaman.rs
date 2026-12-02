@@ -23,7 +23,7 @@ use samara_core::{
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     models::NotificationEvent,
-    services::modules,
+    services::{csv::safe_cell as csv_cell, modules},
     state::AppState,
 };
 
@@ -175,14 +175,6 @@ async fn fetch_lewat(db: &PgPool) -> Result<Vec<Peminjaman>, sqlx::Error> {
     .await
 }
 
-fn csv_cell(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_owned()
-    }
-}
-
 fn clean(s: &str) -> String { s.trim().to_owned() }
 
 fn validate_status(s: &str) -> Result<(), AppError> {
@@ -212,7 +204,7 @@ fn is_workflow_aktif(status: &str) -> bool {
 }
 
 async fn gate(s: &AppState) -> Result<(), AppError> {
-    modules::ensure_enabled(s, KOD)
+    modules::ensure_enabled(s, KOD).await
 }
 
 fn is_pengurus(u: &AuthUser) -> bool {
@@ -248,7 +240,7 @@ fn notify(s: &AppState, title: String, body: String) {
 }
 
 async fn log_tindakan(
-    db: &PgPool,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     peminjaman_id: Uuid,
     oleh: Uuid,
     dari: Option<&str>,
@@ -260,7 +252,7 @@ async fn log_tindakan(
            VALUES ($1,$2,$3,$4,$5)"#,
     )
     .bind(peminjaman_id).bind(oleh).bind(dari).bind(ke).bind(catatan)
-    .execute(db).await?;
+    .execute(&mut **tx).await?;
     Ok(())
 }
 
@@ -537,14 +529,13 @@ async fn create(
         .bind(p.aset_id).execute(&mut *tx).await?;
     }
 
-    tx.commit().await?;
-
     let catatan_awal = if segera {
         Some("Pinjaman segera (tanpa tempahan)")
     } else {
         Some("Tempahan dihantar")
     };
-    let _ = log_tindakan(&s.db, id, me.id, None, status_awal, catatan_awal).await;
+    log_tindakan(&mut tx, id, me.id, None, status_awal, catatan_awal).await?;
+    tx.commit().await?;
 
     let sql = format!("{SELECT} WHERE p.id = $1");
     let row: Peminjaman = sqlx::query_as(&sql)
@@ -724,16 +715,13 @@ async fn update(
         .bind(aset_id).execute(&mut *tx).await?;
     }
 
-    tx.commit().await?;
-
     if let Some(ref ke) = new_status {
         if ke.as_str() != cur_status {
             let note = p.catatan_tindakan.as_deref().map(str::trim).filter(|s| !s.is_empty());
-            let _ = log_tindakan(
-                &s.db, id, me.id, Some(&cur_status), ke, note,
-            ).await;
+            log_tindakan(&mut tx, id, me.id, Some(&cur_status), ke, note).await?;
         }
     }
+    tx.commit().await?;
 
     let sql = format!("{SELECT} WHERE p.id = $1");
     let row: Peminjaman = sqlx::query_as(&sql)

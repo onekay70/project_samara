@@ -50,7 +50,7 @@ pub async fn roles_grant(db: &PgPool, roles: &[String], perm: &str) -> Result<bo
 /// Bina pohon menu berdasarkan:
 /// - `user_roles` — role user
 /// - `active_role` — jika Some, filter KETAT kepada role itu sahaja
-///                   jika None, guna UNION semua role
+///   jika None, guna UNION semua role
 pub async fn build_menu_tree(
     db: &PgPool,
     user_roles: &[String],

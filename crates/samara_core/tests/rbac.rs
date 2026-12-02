@@ -22,7 +22,7 @@ async fn api_access_matrix(db: PgPool) {
 
     // (laluan, anon, luaran, pegawai, super)
     let matrix = [
-        ("/api/admin/pengguna",         401, 403, 200, 200),
+        ("/api/admin/pengguna",         401, 403, 403, 200),
         ("/api/admin/lookup/negeri",    401, 403, 403, 200),
         ("/api/admin/lookup/bandar",    401, 403, 403, 200),
         ("/api/lookup/negeri",          200, 200, 200, 200),   // awam
@@ -116,15 +116,18 @@ async fn role_changes_apply_without_relogin(db: PgPool) {
     let id = app.make_user("naik@ujian.test", STRONG_PW, "PENGGUNA_LUARAN", false).await;
     assert_eq!(c.login("naik@ujian.test", STRONG_PW).await.status, StatusCode::OK);
     assert_eq!(c.get("/api/admin/pengguna").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(c.get("/api/auth/me").await.json["role"], "PENGGUNA_LUARAN");
 
-    // Naik taraf
+    // Perubahan peranan terus kelihatan, tetapi PEGAWAI tiada akses pentadbiran.
     sqlx::query("INSERT INTO user_roles (user_id, role_kod) VALUES ($1, 'PEGAWAI')")
         .bind(id).execute(&app.db).await.unwrap();
-    assert_eq!(c.get("/api/admin/pengguna").await.status, StatusCode::OK);
+    assert_eq!(c.get("/api/auth/me").await.json["role"], "PEGAWAI");
+    assert_eq!(c.get("/api/admin/pengguna").await.status, StatusCode::FORBIDDEN);
 
     // Turun taraf serta-merta
     sqlx::query("DELETE FROM user_roles WHERE user_id = $1 AND role_kod = 'PEGAWAI'")
         .bind(id).execute(&app.db).await.unwrap();
+    assert_eq!(c.get("/api/auth/me").await.json["role"], "PENGGUNA_LUARAN");
     assert_eq!(c.get("/api/admin/pengguna").await.status, StatusCode::FORBIDDEN);
 }
 
@@ -151,7 +154,18 @@ async fn pii_is_masked_for_non_super_admin(db: PgPool) {
     sqlx::query("UPDATE users SET no_kp = '900101145566' WHERE id = $1")
         .bind(target).execute(&app.db).await.unwrap();
 
-    let mut pegawai = app.logged_in("pegawai@ujian.test", "PEGAWAI").await;
+    sqlx::query(
+        r#"INSERT INTO roles (kod, label, keterangan, tahap, is_system, is_default, kebenaran)
+           VALUES ('AUDITOR', 'Auditor', 'Pentadbir tanpa akses penuh', 40, FALSE, FALSE,
+                   ARRAY['admin.akses', 'pengguna.urus'])"#,
+    )
+    .execute(&app.db).await.unwrap();
+    app.make_user("auditor@ujian.test", STRONG_PW, "AUDITOR", false).await;
+    let mut auditor = app.client();
+    assert_eq!(
+        auditor.login("auditor@ujian.test", STRONG_PW).await.status,
+        StatusCode::OK
+    );
     let mut super_a = app.logged_in("super@ujian.test", "SUPER_ADMIN").await;
 
     let find = |v: &serde_json::Value| -> String {
@@ -159,7 +173,7 @@ async fn pii_is_masked_for_non_super_admin(db: PgPool) {
             .find(|u| u["emel"] == "sasaran@ujian.test").unwrap()["no_kp"]
             .as_str().unwrap().to_string()
     };
-    let p = pegawai.get("/api/admin/pengguna?q=sasaran").await;
+    let p = auditor.get("/api/admin/pengguna?q=sasaran").await;
     let s = super_a.get("/api/admin/pengguna?q=sasaran").await;
     assert_eq!(find(&p.json), "******-**-5566");
     assert_eq!(find(&s.json), "900101145566");

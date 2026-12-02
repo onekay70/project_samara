@@ -85,7 +85,7 @@ fn validate_prioriti(s: &str) -> Result<(), AppError> {
 fn validate_status(s: &str) -> Result<(), AppError> {
     if STATUSES.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Status tidak sah.".into())) }
 }
-async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD) }
+async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD).await }
 fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
     if u.can(perms::LIHAT) || u.can(perms::URUS) { Ok(()) } else { Err(AppError::Forbidden) }
 }

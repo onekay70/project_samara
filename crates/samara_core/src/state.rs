@@ -5,7 +5,7 @@ use tokio::sync::broadcast;
 use crate::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    services::{captcha::CaptchaStore, modules::ModuleFlags, Mailer},
+    services::{modules::ModuleFlags, Mailer},
 };
 
 #[derive(Clone)]
@@ -19,7 +19,6 @@ pub struct AppState {
     pub mailer:              Mailer,
     pub notif_tx:            broadcast::Sender<NotificationEvent>,
     pub captcha_secret:      Arc<Vec<u8>>,
-    pub captcha_store:       Arc<CaptchaStore>,
     /// Percayai `X-Forwarded-For` (hanya bila di belakang reverse proxy).
     pub trust_proxy:         bool,
     /// Nama produk untuk UI / emel (dari `APP_NAME`).

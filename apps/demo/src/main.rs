@@ -21,7 +21,6 @@ use samara_core::{
     models::NotificationEvent,
     run_migrations,
     services::{
-        captcha::CaptchaStore,
         modules::{self, ModuleSpec},
         session_store, Mailer,
     },
@@ -77,12 +76,15 @@ async fn main() -> anyhow::Result<()> {
 
     let _ = dummy_hash();
     session_store::spawn_cleanup(db.clone(), Duration::from_secs(600));
+    RateLimiter::spawn_cleanup(db.clone(), Duration::from_secs(600));
 
     let mailer = Mailer::spawn(db.clone());
     let (notif_tx, _) = broadcast::channel::<NotificationEvent>(64);
 
     let captcha_secret: Vec<u8> = match std::env::var("CAPTCHA_SECRET") {
         Ok(s) if s.len() >= 16 => s.into_bytes(),
+        Ok(_) if secure => anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS."),
+        Err(_) if secure => anyhow::bail!("CAPTCHA_SECRET wajib ditetapkan (≥16 aksara) dalam mod HTTPS."),
         _ => uuid::Uuid::new_v4().to_string().into_bytes(),
     };
 
@@ -96,7 +98,6 @@ async fn main() -> anyhow::Result<()> {
         mailer,
         notif_tx,
         captcha_secret: Arc::new(captcha_secret),
-        captcha_store:  Arc::new(CaptchaStore::new()),
         trust_proxy,
         app_name: app_name.clone(),
         modules: module_flags,

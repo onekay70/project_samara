@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 /// Rekod aktiviti ke `audit_trails`. Semua parameter optional kecuali action/module.
 /// Kegagalan log TIDAK menghalang operasi utama — hanya direkod ke tracing.
+#[expect(clippy::too_many_arguments, reason = "audit event fields match the audit table columns")]
 pub async fn log_audit(
     db:         &PgPool,
     user_id:    Option<Uuid>,

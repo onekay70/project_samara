@@ -1,9 +1,8 @@
 //! Daftar modul aplikasi: sync ke DB, bendera runtime, gate route, sync menu.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::{Arc, RwLock}};
 
 use sqlx::PgPool;
-use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::{error::AppError, state::AppState};
@@ -61,14 +60,18 @@ impl ModuleFlags {
     /// Modul yang tidak didaftarkan dianggap aktif (tiada gate).
     pub fn is_enabled(&self, kod: &str) -> bool {
         self.inner
-            .try_read()
-            .ok()
-            .and_then(|g| g.get(kod).copied())
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(kod)
+            .copied()
             .unwrap_or(true)
     }
 
-    pub async fn set(&self, kod: &str, enabled: bool) {
-        self.inner.write().await.insert(kod.to_owned(), enabled);
+    pub fn set(&self, kod: &str, enabled: bool) {
+        self.inner
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(kod.to_owned(), enabled);
     }
 }
 
@@ -179,8 +182,14 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
 }
 
 /// Semak status modul; `NotFound` jika dinyahaktifkan.
-pub fn ensure_enabled(state: &AppState, kod: &str) -> Result<(), AppError> {
-    if state.modules.is_enabled(kod) { Ok(()) } else { Err(AppError::NotFound) }
+pub async fn ensure_enabled(state: &AppState, kod: &str) -> Result<(), AppError> {
+    let enabled: Option<bool> = sqlx::query_scalar(
+        "SELECT is_enabled FROM app_modules WHERE kod = $1",
+    )
+    .bind(kod)
+    .fetch_optional(&state.db)
+    .await?;
+    if enabled.unwrap_or(true) { Ok(()) } else { Err(AppError::NotFound) }
 }
 
 /// True jika URL ialah kumpulan menu sintetik.

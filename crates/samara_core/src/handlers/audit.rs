@@ -14,6 +14,7 @@ use crate::{
     error::AppError,
     middleware::{audit_admin, AdminPage, AdminUser, ClientCtx, SuperAdmin},
     models::{perms, AuditTrailView, MailLogView, PagedAudit, PagedMail},
+    services::csv::safe_cell as csv_cell,
     state::AppState,
 };
 
@@ -27,14 +28,6 @@ pub async fn audit_page(
 
 fn d_page() -> i64 { 1 }
 fn d_pp()   -> i64 { 10 }
-
-fn csv_cell(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_owned()
-    }
-}
 
 fn csv_response(filename: &str, body: String) -> Response {
     let mut headers = HeaderMap::new();

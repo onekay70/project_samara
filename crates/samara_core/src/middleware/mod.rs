@@ -28,7 +28,7 @@ pub async fn login_rate_limit(
     next: Next,
 ) -> Result<Response, AppError> {
     let ip = client_ip(req.headers(), &addr, state.trust_proxy);
-    if !state.login_limiter.check(&ip.to_string()) {
+    if !state.login_limiter.check_shared(&state.db, "login", &ip.to_string()).await? {
         tracing::warn!("Login rate-limit exceeded untuk IP {ip}");
         return Err(AppError::TooManyRequests);
     }
@@ -43,7 +43,7 @@ pub async fn daftar_rate_limit(
     next: Next,
 ) -> Result<Response, AppError> {
     let ip = client_ip(req.headers(), &addr, state.trust_proxy);
-    if !state.daftar_limiter.check(&ip.to_string()) {
+    if !state.daftar_limiter.check_shared(&state.db, "register", &ip.to_string()).await? {
         tracing::warn!("Daftar rate-limit exceeded untuk IP {ip}");
         return Err(AppError::TooManyRequests);
     }
@@ -58,7 +58,7 @@ pub async fn forgot_rate_limit(
     next: Next,
 ) -> Result<Response, AppError> {
     let ip = client_ip(req.headers(), &addr, state.trust_proxy);
-    if !state.forgot_limiter.check(&ip.to_string()) {
+    if !state.forgot_limiter.check_shared(&state.db, "forgot-ip", &ip.to_string()).await? {
         tracing::warn!("Forgot-password rate-limit exceeded untuk IP {ip}");
         return Err(AppError::TooManyRequests);
     }
@@ -73,7 +73,7 @@ pub async fn change_pw_rate_limit(
     next: Next,
 ) -> Result<Response, AppError> {
     let ip = client_ip(req.headers(), &addr, state.trust_proxy);
-    if !state.change_pw_limiter.check(&ip.to_string()) {
+    if !state.change_pw_limiter.check_shared(&state.db, "change-password", &ip.to_string()).await? {
         tracing::warn!("Change-password rate-limit exceeded untuk IP {ip}");
         return Err(AppError::TooManyRequests);
     }

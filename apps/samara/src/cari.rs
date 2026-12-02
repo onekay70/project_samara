@@ -44,7 +44,7 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<String>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
 
@@ -57,7 +57,8 @@ async fn cari(
     u: AuthUser,
     Query(q): Query<CariQuery>,
 ) -> Result<Json<Value>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
+    let enabled_modules = modules::ModuleFlags::from_db(&s.db).await?;
     let needle = q.q.as_deref().map(str::trim).unwrap_or("");
     if needle.chars().count() < MIN_Q {
         return Ok(Json(json!({
@@ -69,7 +70,7 @@ async fn cari(
     let mut results: Vec<Value> = Vec::new();
     let mut counts = json!({});
 
-    if s.modules.is_enabled(inventori::KOD) && boleh(&u, inventori::perms::LIHAT, inventori::perms::URUS) {
+    if enabled_modules.is_enabled(inventori::KOD) && boleh(&u, inventori::perms::LIHAT, inventori::perms::URUS) {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, nama AS tajuk, (kod || ' · ' || status) AS sub FROM inventori_aset
                WHERE nama ILIKE '%'||$1||'%' OR kod ILIKE '%'||$1||'%'
@@ -81,7 +82,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(peminjaman::KOD) && boleh(&u, peminjaman::perms::LIHAT, peminjaman::perms::URUS) {
+    if enabled_modules.is_enabled(peminjaman::KOD) && boleh(&u, peminjaman::perms::LIHAT, peminjaman::perms::URUS) {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT p.id, (a.nama || ' — ' || p.peminjam) AS tajuk, (a.kod || ' · ' || p.status) AS sub
                FROM peminjaman p JOIN inventori_aset a ON a.id = p.aset_id
@@ -94,7 +95,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(laporan::KOD) && boleh(&u, laporan::perms::LIHAT, laporan::perms::URUS) {
+    if enabled_modules.is_enabled(laporan::KOD) && boleh(&u, laporan::perms::LIHAT, laporan::perms::URUS) {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, nama AS tajuk, (kod || ' · ' || status) AS sub FROM laporan_rekod
                WHERE nama ILIKE '%'||$1||'%' OR kod ILIKE '%'||$1||'%'
@@ -106,7 +107,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(penyelenggaraan::KOD) && boleh(&u, penyelenggaraan::perms::LIHAT, penyelenggaraan::perms::URUS) {
+    if enabled_modules.is_enabled(penyelenggaraan::KOD) && boleh(&u, penyelenggaraan::perms::LIHAT, penyelenggaraan::perms::URUS) {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (jenis || ' · ' || status) AS sub FROM penyelenggaraan
                WHERE tajuk ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT $2"#,
@@ -117,7 +118,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(notis::KOD) && boleh(&u, notis::perms::LIHAT, notis::perms::URUS) {
+    if enabled_modules.is_enabled(notis::KOD) && boleh(&u, notis::perms::LIHAT, notis::perms::URUS) {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (prioriti || ' · ' || status) AS sub FROM notis_dalaman
                WHERE tajuk ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT $2"#,
@@ -128,7 +129,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(aduan::KOD)
+    if enabled_modules.is_enabled(aduan::KOD)
         && (u.can(aduan::perms::LIHAT) || u.can(aduan::perms::URUS) || u.can(aduan::perms::HANTAR) || u.is_super())
     {
         let own = !(u.can(aduan::perms::URUS) || u.is_super());
@@ -144,7 +145,7 @@ async fn cari(
         }
     }
 
-    if s.modules.is_enabled(dokumen::KOD) && boleh(&u, dokumen::perms::LIHAT, dokumen::perms::URUS) {
+    if enabled_modules.is_enabled(dokumen::KOD) && boleh(&u, dokumen::perms::LIHAT, dokumen::perms::URUS) {
         let awam = !(u.can(dokumen::perms::URUS) || u.is_super());
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (skop || ' · ' || status) AS sub FROM dokumen

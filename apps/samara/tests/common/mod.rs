@@ -15,7 +15,6 @@ use samara_core::{
     handlers::auth::hash_password_async,
     middleware::rate_limit::RateLimiter,
     services::{
-        captcha::CaptchaStore,
         modules::{self, ModuleFlags, ModuleSpec},
         MailJob, Mailer,
     },
@@ -139,7 +138,6 @@ impl TestApp {
             mailer: Mailer::from_sender(mail_tx),
             notif_tx,
             captcha_secret: secret,
-            captcha_store:  Arc::new(CaptchaStore::new()),
             trust_proxy: false,
             app_name: DEFAULT_APP_NAME.into(),
             modules,

@@ -33,6 +33,7 @@ pub fn mask_no_kp(no_kp: &str) -> String {
 /// URL selamat untuk dijadikan `href`:
 /// - laluan dalaman `/...` (BUKAN `//host` atau `/\host`), atau
 /// - `http://` / `https://` sahaja.
+///
 /// Menolak `javascript:`, `data:`, `vbscript:`, aksara kawalan dan ruang.
 pub fn is_safe_url(url: &str) -> bool {
     let u = url.trim();

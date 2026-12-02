@@ -17,7 +17,7 @@ const KOD: &str = "ujian_modul";
 
 fn modul_router() -> Router<AppState> {
     async fn ok(State(s): State<AppState>) -> Result<Json<serde_json::Value>, AppError> {
-        modules::ensure_enabled(&s, KOD)?;
+        modules::ensure_enabled(&s, KOD).await?;
         Ok(Json(json!({"ok": true})))
     }
     Router::new().route("/api/ujian-modul", get(ok))

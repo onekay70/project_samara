@@ -6,6 +6,8 @@ use std::{
 };
 
 use axum::http::HeaderMap;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 
 /// In-memory sliding-window rate limiter (kunci bebas: IP, emel, dsb).
 pub struct RateLimiter {
@@ -39,6 +41,81 @@ impl RateLimiter {
         let q = buckets.entry(key.to_owned()).or_default();
         if q.len() >= self.max_requests { false }
         else { q.push_back(now); true }
+    }
+
+    pub async fn check_shared(
+        &self,
+        db: &PgPool,
+        namespace: &str,
+        key: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let key_hash = hex::encode(Sha256::digest(key.as_bytes()));
+        let lock_key = format!("{namespace}:{key_hash}");
+        let window_secs = self.window.as_secs() as i64;
+        let mut tx = db.begin().await?;
+
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(lock_key)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            r#"DELETE FROM request_rate_limits
+               WHERE namespace = $1 AND key_hash = $2
+                 AND occurred_at <= NOW() - ($3::double precision * INTERVAL '1 second')"#,
+        )
+        .bind(namespace)
+        .bind(&key_hash)
+        .bind(window_secs)
+        .execute(&mut *tx)
+        .await?;
+
+        let (count,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM request_rate_limits WHERE namespace = $1 AND key_hash = $2",
+        )
+        .bind(namespace)
+        .bind(&key_hash)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if count >= self.max_requests as i64 {
+            tx.commit().await?;
+            return Ok(false);
+        }
+
+        sqlx::query(
+            "INSERT INTO request_rate_limits (namespace, key_hash) VALUES ($1, $2)",
+        )
+        .bind(namespace)
+        .bind(key_hash)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub fn spawn_cleanup(pool: PgPool, every: Duration) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(every);
+            loop {
+                tick.tick().await;
+                if let Err(e) = sqlx::query(
+                    "DELETE FROM request_rate_limits WHERE occurred_at <= NOW() - INTERVAL '1 hour'",
+                )
+                .execute(&pool)
+                .await
+                {
+                    tracing::warn!("Gagal bersihkan rekod rate-limit: {e}");
+                }
+                if let Err(e) = sqlx::query(
+                    "DELETE FROM captcha_used_nonces WHERE expires_at <= NOW()",
+                )
+                .execute(&pool)
+                .await
+                {
+                    tracing::warn!("Gagal bersihkan nonce CAPTCHA: {e}");
+                }
+            }
+        })
     }
 }
 

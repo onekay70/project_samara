@@ -52,7 +52,7 @@ pub fn hash_password(pw: &str) -> Result<String, AppError> {
 }
 
 pub fn verify_password(pw: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).ok().map_or(false, |p| {
+    PasswordHash::new(hash).ok().is_some_and(|p| {
         Argon2::default().verify_password(pw.as_bytes(), &p).is_ok()
     })
 }
@@ -147,10 +147,18 @@ pub async fn register(
 
     // CAPTCHA dahulu (murah; elak kerja DB/Argon2 untuk bot)
     let token = p.captcha_token.as_deref().unwrap_or("");
-    if token.is_empty()
-        || !captcha_svc::verify(&state.captcha_secret, &state.captcha_store,
-                                token, p.captcha_answer.unwrap_or(0))
-    {
+    let captcha_ok = if token.is_empty() {
+        false
+    } else {
+        captcha_svc::verify_db(
+            &state.db,
+            &state.captcha_secret,
+            token,
+            p.captcha_answer.unwrap_or(0),
+        )
+        .await?
+    };
+    if !captcha_ok {
         log_audit(&state.db, None, Some(p.emel.trim()), "REGISTER_FAILED", "AUTH",
                   None, Some("CAPTCHA salah / kosong / telah digunakan"),
                   Some(&ip), ua.as_deref()).await;
@@ -279,9 +287,12 @@ pub async fn login(
     // ---- 1. CAPTCHA wajib untuk SEMUA pengguna (sekali guna) ----
     let token  = p.captcha_token.as_deref().unwrap_or("");
     let answer = p.captcha_answer.unwrap_or(0);
-    if token.is_empty()
-        || !captcha_svc::verify(&state.captcha_secret, &state.captcha_store, token, answer)
-    {
+    let captcha_ok = if token.is_empty() {
+        false
+    } else {
+        captcha_svc::verify_db(&state.db, &state.captcha_secret, token, answer).await?
+    };
+    if !captcha_ok {
         log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
                   None, Some("CAPTCHA salah / kosong / telah digunakan"),
                   Some(&ip), ua.as_deref()).await;
@@ -307,7 +318,7 @@ pub async fn login(
 
     // ---- 3. Lockout ----
     let now = chrono::Utc::now();
-    let locked = row.locked_until.map_or(false, |t| t > now);
+    let locked = row.locked_until.is_some_and(|t| t > now);
 
     if locked {
         let _ = verify_password_async(p.kata_laluan.clone(), dummy_hash().to_owned()).await;
@@ -315,30 +326,31 @@ pub async fn login(
                   None, Some("Akaun dikunci sementara"), Some(&ip), ua.as_deref()).await;
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     }
-    if row.locked_until.is_some() {
-        // Kunci telah tamat — set semula kaunter
-        sqlx::query("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1")
-            .bind(row.id).execute(&state.db).await?;
-    }
-    let attempts_before = if row.locked_until.is_some() { 0 } else { row.failed_attempts };
-
     // ---- 4. Sahkan kata laluan ----
     let ok = verify_password_async(p.kata_laluan.clone(), row.kata_laluan_hash.clone()).await;
     if !ok {
-        let (locked_now,): (bool,) = sqlx::query_as(
+        let failed_state: Option<(bool,)> = sqlx::query_as(
             r#"UPDATE users SET
-                  failed_attempts = $2 + 1,
-                  locked_until = CASE WHEN $2 + 1 >= $3
-                                      THEN NOW() + make_interval(mins => $4)
+                  failed_attempts = CASE
+                      WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
+                      ELSE failed_attempts + 1
+                  END,
+                  locked_until = CASE WHEN
+                      CASE
+                          WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
+                          ELSE failed_attempts + 1
+                      END >= $2
+                                      THEN NOW() + make_interval(mins => $3)
                                       ELSE NULL END
-               WHERE id = $1
+               WHERE id = $1 AND (locked_until IS NULL OR locked_until <= NOW())
                RETURNING (locked_until IS NOT NULL)"#,
         )
-        .bind(row.id).bind(attempts_before)
-        .bind(MAX_FAILED_ATTEMPTS).bind(LOCK_MINUTES)
-        .fetch_one(&state.db).await?;
+        .bind(row.id)
+        .bind(MAX_FAILED_ATTEMPTS)
+        .bind(LOCK_MINUTES)
+        .fetch_optional(&state.db).await?;
 
-        let detail = if locked_now {
+        let detail = if failed_state.is_none_or(|(locked,)| locked) {
             format!("Kata laluan salah — akaun DIKUNCI {LOCK_MINUTES} minit")
         } else {
             "Kata laluan salah".to_string()
@@ -354,10 +366,19 @@ pub async fn login(
         return Err(AppError::BadRequest("Akaun tidak aktif.".into()));
     }
 
-    // ---- 5. Berjaya: reset kaunter ----
-    if attempts_before > 0 {
-        sqlx::query("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1")
-            .bind(row.id).execute(&state.db).await?;
+    // Reset secara bersyarat supaya cubaan serentak tidak memintas lockout.
+    let unlocked: Option<(Uuid,)> = sqlx::query_as(
+        r#"UPDATE users SET failed_attempts = 0, locked_until = NULL
+           WHERE id = $1 AND (locked_until IS NULL OR locked_until <= NOW())
+           RETURNING id"#,
+    )
+    .bind(row.id)
+    .fetch_optional(&state.db)
+    .await?;
+    if unlocked.is_none() {
+        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
+                  None, Some("Akaun dikunci sementara"), Some(&ip), ua.as_deref()).await;
+        return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     }
 
     // Roles diambil terus dari user_roles
@@ -536,8 +557,14 @@ pub async fn forgot_password(
     let emel = p.emel.trim().to_lowercase();
     let ip   = client_ip(&headers, &addr, state.trust_proxy).to_string();
 
-    if !captcha_svc::verify(&state.captcha_secret, &state.captcha_store,
-                            &p.captcha_token, p.captcha_answer) {
+    if !captcha_svc::verify_db(
+        &state.db,
+        &state.captcha_secret,
+        &p.captcha_token,
+        p.captcha_answer,
+    )
+    .await?
+    {
         return Err(AppError::BadRequest("Jawapan CAPTCHA salah atau tamat tempoh.".into()));
     }
 
@@ -548,7 +575,10 @@ pub async fn forgot_password(
     });
 
     // Had per-emel (elak emel bombing / mengunci mangsa) — senyap jika melebihi
-    if !state.forgot_email_limiter.check(&emel) {
+    if !state.forgot_email_limiter
+        .check_shared(&state.db, "forgot-email", &emel)
+        .await?
+    {
         log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
                   None, Some("Forgot-password: had per-emel dicapai"), Some(&ip), None).await;
         return Ok(Json(generic_ok));
@@ -567,7 +597,7 @@ pub async fn forgot_password(
     };
 
     let kp_ok = normalize_no_kp_opt(Some(&p.no_kp)).ok().flatten()
-        .map_or(false, |k| row.no_kp.as_deref() == Some(k.as_str()));
+        .is_some_and(|k| row.no_kp.as_deref() == Some(k.as_str()));
     if !kp_ok {
         log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
                   None, Some("Forgot-password: No.KP tidak padan"), Some(&ip), None).await;

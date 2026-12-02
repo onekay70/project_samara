@@ -111,7 +111,7 @@ async fn page(
     State(s): State<AppState>,
     PageUser(_): PageUser,
 ) -> Result<Html<String>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
 
@@ -119,7 +119,7 @@ async fn api_hello(
     State(s): State<AppState>,
     user: AuthUser,
 ) -> Result<Json<Value>, AppError> {
-    modules::ensure_enabled(&s, KOD)?;
+    modules::ensure_enabled(&s, KOD).await?;
     Ok(Json(json!({
         "mesej": "Assalamualaikum dari modul Hello",
         "pengguna": user.nama_penuh,
