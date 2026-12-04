@@ -115,6 +115,6 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 Dilaksana 2026-12-05 — ringkas: [`evidence/GATE_LOCAL.md`](evidence/GATE_LOCAL.md).  
 Smoke B + backup/restore-drill (`samara_drill`) + HTTPS lokal (`:3443`) **PASS**.  
 Tandatangan manusia: **Hazwan**, 05/12/2026.  
-**Masih terbuka untuk promote jabatan penuh:** ulang HTTPS pada URL staging jabatan (bukan hanya `127.0.0.1`).
+HTTPS jabatan: `https://samara.trugate.net` — `https-evidence.ps1` **PASS** (2026-12-05). Deploy build terbaru masih disyorkan untuk paparan feature terkini, tapi smoke header HTTPS sudah lulus.
 
 Tandatangan UAT: __Hazwan______ Tarikh: ___05/12/2026___

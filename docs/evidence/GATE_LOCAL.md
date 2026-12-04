@@ -12,7 +12,7 @@ Tarikh teknikal: **2026-12-05** · Commit kerja berkaitan: lihat `git log` (evid
 | Restore-drill → DB `samara_drill` | **PASS** | `backups/drill-log.csv` + `evidence-drill-*.md` (~1s OK) |
 | HTTPS lokal (self-signed + proxy `:3443`) | **PASS** | HSTS, CSP, cookie Secure, health/ready — `backups/evidence-https-*.md` |
 | Tandatangan manusia `UAT_GOV.md` | **PASS** | Hazwan · 05/12/2026 |
-| Staging jabatan HTTPS sebenar (bukan 127.0.0.1) | **Pending** | Ulang `https-evidence.ps1` pada URL jabatan |
+| Staging jabatan HTTPS sebenar (`https://samara.trugate.net`) | **PASS** | 2026-12-05 — HSTS/CSP/Secure/health; artefak `backups/evidence-https-20261205-011532.md` |
 
 ## Anggaran skor
 
