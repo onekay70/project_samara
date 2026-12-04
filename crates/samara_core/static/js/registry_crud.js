@@ -53,6 +53,39 @@
         el.appendChild(opt);
       });
       if (value != null) el.value = String(value);
+    } else if (f.type === 'lookup') {
+      el = document.createElement('select');
+      el.dataset.lookup = f.lookup || 'negeri';
+      const ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = '— pilih —';
+      el.appendChild(ph);
+      const key = el.dataset.lookup;
+      const fill = (rows) => {
+        rows.forEach((r) => {
+          const opt = document.createElement('option');
+          opt.value = r.kod;
+          opt.textContent = `${r.nama} (${r.kod})`;
+          el.appendChild(opt);
+        });
+        if (value != null) el.value = String(value);
+      };
+      if (cache.has(key)) fill(cache.get(key));
+      else {
+        fetch('/api/lookup/' + encodeURIComponent(key), { credentials: 'same-origin' })
+          .then((r) => r.json())
+          .then((rows) => { cache.set(key, rows || []); fill(cache.get(key)); })
+          .catch(() => {});
+      }
+    } else if (f.type === 'textarea') {
+      el = document.createElement('textarea');
+      el.rows = 4;
+      if (value != null) el.value = String(value);
+    } else if (f.type === 'url') {
+      el = document.createElement('input');
+      el.type = 'url';
+      el.placeholder = 'https://…';
+      if (value != null) el.value = String(value);
     } else if (f.type === 'date') {
       el = document.createElement('input');
       el.type = 'date';

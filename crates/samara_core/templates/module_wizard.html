@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/css/theme.css" />
 <link rel="stylesheet" href="/static/css/style.css" />
 <style>
-  .wz-field { display:grid; grid-template-columns: 1.2fr 1fr 0.6fr 0.6fr 1.4fr auto; gap:8px; align-items:end; margin-bottom:8px; }
+  .wz-field { display:grid; grid-template-columns: 1fr 0.9fr 0.9fr 0.5fr 0.5fr 1.2fr auto; gap:8px; align-items:end; margin-bottom:8px; }
   @media (max-width:900px){ .wz-field { grid-template-columns: 1fr 1fr; } }
   .wz-field label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
   #sql-out { max-height:280px; overflow:auto; font-size:12px; white-space:pre-wrap; word-break:break-word; }
@@ -71,7 +71,21 @@
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">3. Pratonton &amp; cipta</h2>
+      <h2 style="margin-top:0;">3. Workflow status (opsyen)</h2>
+      <label><input type="checkbox" id="wf-enable" /> Aktifkan workflow</label>
+      <div class="field"><label for="wf-field">Medan status</label><input id="wf-field" class="input" value="status" /></div>
+      <div class="field"><label for="wf-initial">Status awal</label><input id="wf-initial" class="input" value="BARU" /></div>
+      <div class="field">
+        <label for="wf-transitions">Transisi (satu baris: FROM: TO1|TO2)</label>
+        <textarea id="wf-transitions" class="input" rows="4">BARU: DALAM_PROSES|BATAL
+DALAM_PROSES: SELESAI|BATAL
+SELESAI:
+BATAL:</textarea>
+      </div>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
+      <h2 style="margin-top:0;">4. Pratonton &amp; cipta</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn-ghost" id="btn-preview">Pratonton SQL</button>
         <button type="button" class="btn btn-primary" id="btn-create">Cipta modul</button>
@@ -99,13 +113,17 @@
       <div><label>Nama</label><input class="input f-name" value="${f.name || ''}" placeholder="tajuk" /></div>
       <div><label>Jenis</label>
         <select class="input f-type">
-          ${['text','integer','decimal','boolean','date','select'].map(t =>
+          ${['text','textarea','url','lookup','integer','decimal','boolean','date','select'].map(t =>
             `<option value="${t}" ${f.type===t?'selected':''}>${t}</option>`).join('')}
         </select>
       </div>
+      <div><label>Lookup / options</label>
+        <input class="input f-extra" value="${f.type==='lookup' ? (f.lookup||'negeri') : (f.options||[]).join('|')}"
+               placeholder="negeri ATAU BARU|SELESAI" />
+      </div>
       <div><label>Wajib</label><input type="checkbox" class="f-req" ${f.required?'checked':''} /></div>
       <div><label>Cari</label><input type="checkbox" class="f-search" ${f.searchable?'checked':''} /></div>
-      <div><label>Options (select, | )</label><input class="input f-opts" value="${(f.options||[]).join('|')}" placeholder="BARU|SELESAI" /></div>
+      <div></div>
       <div><button type="button" class="btn btn-ghost btn-sm f-del">Buang</button></div>`;
     wrap.querySelector('.f-del').onclick = () => wrap.remove();
     return wrap;
@@ -114,12 +132,14 @@
   function addField(f) { fieldsEl.appendChild(fieldRow(f)); }
   document.getElementById('btn-add-field').onclick = () => addField({ type: 'text', required: true, searchable: true });
   addField({ name: 'tajuk', type: 'text', required: true, searchable: true });
-  addField({ name: 'status', type: 'select', required: true, searchable: true, options: ['BARU','SELESAI'] });
+  addField({ name: 'catatan', type: 'textarea', required: false, searchable: true });
+  addField({ name: 'status', type: 'select', required: true, searchable: true, options: ['BARU','DALAM_PROSES','SELESAI','BATAL'] });
 
   function buildSpec() {
     const roles = document.getElementById('roles').value.split(',').map(s => s.trim()).filter(Boolean);
     const fields = [...fieldsEl.querySelectorAll('.wz-field')].map(row => {
       const type = row.querySelector('.f-type').value;
+      const extra = row.querySelector('.f-extra').value.trim();
       const o = {
         name: row.querySelector('.f-name').value.trim(),
         type,
@@ -127,11 +147,14 @@
         searchable: row.querySelector('.f-search').checked,
       };
       if (type === 'select') {
-        o.options = row.querySelector('.f-opts').value.split('|').map(s => s.trim()).filter(Boolean);
+        o.options = extra.split('|').map(s => s.trim()).filter(Boolean);
+      }
+      if (type === 'lookup') {
+        o.lookup = extra || 'negeri';
       }
       return o;
     });
-    return {
+    const spec = {
       kod: document.getElementById('kod').value.trim(),
       nama: document.getElementById('nama').value.trim(),
       keterangan: document.getElementById('keterangan').value.trim(),
@@ -140,6 +163,20 @@
       sort_order: 900,
       fields,
     };
+    if (document.getElementById('wf-enable')?.checked) {
+      const fromTo = document.getElementById('wf-transitions').value.trim();
+      const transitions = fromTo.split('\n').map(line => {
+        const [from, rest] = line.split(':').map(s => s.trim());
+        if (!from) return null;
+        return { from, to: (rest || '').split('|').map(s => s.trim()).filter(Boolean) };
+      }).filter(Boolean);
+      spec.workflow = {
+        field: document.getElementById('wf-field').value.trim() || 'status',
+        initial: document.getElementById('wf-initial').value.trim() || 'BARU',
+        transitions,
+      };
+    }
+    return spec;
   }
 
   async function post(path, body) {

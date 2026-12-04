@@ -65,6 +65,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] PEGAWAI dengan `{kod}.lihat` sahaja: baca OK, tulis 403
 - [ ] Kod terpelihara (`admin`, `auth`, …) ditolak
 
+### Smoke Fasa E — medan + workflow
+
+- [ ] Wizard: medan textarea/url/lookup + workflow enable
+- [ ] Create tanpa status → `workflow.initial`
+- [ ] Patch status luar transisi → 400; dalam transisi → OK
+- [ ] URL `javascript:` ditolak pada medan url
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)

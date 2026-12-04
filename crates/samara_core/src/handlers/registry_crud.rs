@@ -18,8 +18,8 @@ use crate::{
     services::{
         log_audit,
         module_registry::{
-            authorize_lihat, authorize_urus, coerce_field_value, fetch_resolved, FieldSpec,
-            FieldType, ResolvedModule,
+            assert_workflow_transition, authorize_lihat, authorize_urus, coerce_field_value,
+            fetch_resolved, FieldSpec, FieldType, ResolvedModule,
         },
         modules,
     },
@@ -78,7 +78,11 @@ fn row_to_json(row: &sqlx::postgres::PgRow, fields: &[FieldSpec]) -> Result<Valu
     map.insert("id".into(), json!(id));
     for f in fields {
         let v = match f.field_type {
-            FieldType::Text | FieldType::Select => {
+            FieldType::Text
+            | FieldType::Textarea
+            | FieldType::Url
+            | FieldType::Lookup
+            | FieldType::Select => {
                 let s: Option<String> = row.try_get(f.name.as_str())?;
                 json!(s)
             }
@@ -144,6 +148,7 @@ pub async fn meta(
         "nama": m.nama,
         "table_name": m.table_name,
         "fields": m.fields,
+        "workflow": m.workflow,
     })))
 }
 
@@ -181,12 +186,13 @@ pub async fn list(
                     count_qb.push(" OR ");
                 }
                 match f.field_type {
-                    FieldType::Text | FieldType::Select => {
-                        count_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
-                        count_qb.push_bind(n.clone());
-                        count_qb.push(" || '%'");
-                    }
-                    FieldType::Integer | FieldType::Decimal => {
+                    FieldType::Text
+                    | FieldType::Textarea
+                    | FieldType::Url
+                    | FieldType::Lookup
+                    | FieldType::Select
+                    | FieldType::Integer
+                    | FieldType::Decimal => {
                         count_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
                         count_qb.push_bind(n.clone());
                         count_qb.push(" || '%'");
@@ -214,6 +220,9 @@ pub async fn list(
                 }
                 match f.field_type {
                     FieldType::Text
+                    | FieldType::Textarea
+                    | FieldType::Url
+                    | FieldType::Lookup
                     | FieldType::Select
                     | FieldType::Integer
                     | FieldType::Decimal => {
@@ -278,9 +287,22 @@ pub async fn create(
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_write(&u, &m)?;
-    let obj = body
+    let mut obj = body
         .as_object()
+        .cloned()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
+
+    // Workflow: set status awal jika tiada
+    if let Some(ref wf) = m.workflow {
+        let empty = match obj.get(&wf.field) {
+            None | Some(Value::Null) => true,
+            Some(Value::String(s)) if s.trim().is_empty() => true,
+            _ => false,
+        };
+        if empty {
+            obj.insert(wf.field.clone(), json!(wf.initial));
+        }
+    }
 
     let mut values: Vec<(String, FieldType, Value)> = Vec::new();
     for f in &m.fields {
@@ -341,6 +363,32 @@ pub async fn update(
     let obj = body
         .as_object()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
+
+    // Workflow: semak transisi jika medan status diubah
+    if let Some(ref wf) = m.workflow {
+        if let Some(new_raw) = obj.get(&wf.field) {
+            let new_val = coerce_field_value(
+                m.fields
+                    .iter()
+                    .find(|f| f.name == wf.field)
+                    .ok_or_else(|| AppError::Internal("medan workflow tiada".into()))?,
+                Some(new_raw),
+            )?;
+            let to = new_val
+                .as_str()
+                .ok_or_else(|| AppError::BadRequest("status tidak sah".into()))?;
+            let sql_cur = format!(
+                "SELECT {} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+                wf.field, m.table_name
+            );
+            let cur: Option<(Option<String>,)> = sqlx::query_as(&sql_cur)
+                .bind(id)
+                .fetch_optional(&s.db)
+                .await?;
+            let from = cur.ok_or(AppError::NotFound)?.0.unwrap_or_default();
+            assert_workflow_transition(wf, &from, to)?;
+        }
+    }
 
     let mut values: Vec<(String, FieldType, Value)> = Vec::new();
     for f in &m.fields {
@@ -439,7 +487,11 @@ fn push_bind_value(
         return Ok(());
     }
     match ty {
-        FieldType::Text | FieldType::Select => {
+        FieldType::Text
+        | FieldType::Textarea
+        | FieldType::Url
+        | FieldType::Lookup
+        | FieldType::Select => {
             let s = val
                 .as_str()
                 .ok_or_else(|| AppError::BadRequest("nilai teks tidak sah".into()))?;

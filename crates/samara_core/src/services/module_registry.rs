@@ -8,11 +8,14 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 
-/// Jenis medan v1.
+/// Jenis medan v1.1 (Fasa E: textarea / url / lookup).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldType {
     Text,
+    Textarea,
+    Url,
+    Lookup,
     Integer,
     Decimal,
     Boolean,
@@ -24,6 +27,9 @@ impl FieldType {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Text => "text",
+            Self::Textarea => "textarea",
+            Self::Url => "url",
+            Self::Lookup => "lookup",
             Self::Integer => "integer",
             Self::Decimal => "decimal",
             Self::Boolean => "boolean",
@@ -34,12 +40,19 @@ impl FieldType {
 
     pub fn pg_type(self) -> &'static str {
         match self {
-            Self::Text | Self::Select => "TEXT",
+            Self::Text | Self::Textarea | Self::Url | Self::Lookup | Self::Select => "TEXT",
             Self::Integer => "BIGINT",
             Self::Decimal => "NUMERIC(18,4)",
             Self::Boolean => "BOOLEAN",
             Self::Date => "DATE",
         }
+    }
+
+    pub fn is_text_like(self) -> bool {
+        matches!(
+            self,
+            Self::Text | Self::Textarea | Self::Url | Self::Lookup | Self::Select
+        )
     }
 }
 
@@ -55,6 +68,25 @@ pub struct FieldSpec {
     pub searchable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
+    /// Sumber lookup awam (`negeri` sahaja buat masa ini).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<String>,
+}
+
+/// Transisi status workflow ringkas.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowTransition {
+    pub from: String,
+    pub to: Vec<String>,
+}
+
+/// Workflow status (medan select + transisi dibenarkan).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowSpec {
+    pub field: String,
+    pub initial: String,
+    #[serde(default)]
+    pub transitions: Vec<WorkflowTransition>,
 }
 
 /// Spesifikasi modul untuk scaffolder / katalog.
@@ -75,6 +107,8 @@ pub struct ModuleJsonSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menu_group: Option<String>,
     pub fields: Vec<FieldSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<WorkflowSpec>,
 }
 
 fn default_roles() -> Vec<String> {
@@ -91,6 +125,7 @@ pub struct ModuleRegistryRow {
     pub kod: String,
     pub fields: Value,
     pub table_name: String,
+    pub config: Value,
     pub updated_at: DateTime<Utc>,
     pub is_enabled: bool,
     pub nama: String,
@@ -106,6 +141,7 @@ pub struct ResolvedModule {
     pub fields: Vec<FieldSpec>,
     pub role_permissions: Vec<String>,
     pub is_enabled: bool,
+    pub workflow: Option<WorkflowSpec>,
 }
 
 pub fn table_name_for(kod: &str) -> String {
@@ -173,6 +209,22 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                         return Err(format!("options kosong pada `{}`", f.name));
                     }
                 }
+                f.lookup = None;
+            }
+            FieldType::Lookup => {
+                let src = f
+                    .lookup
+                    .get_or_insert_with(|| "negeri".into())
+                    .trim()
+                    .to_ascii_lowercase();
+                if src != "negeri" {
+                    return Err(format!(
+                        "lookup `{}`: sumber `{}` belum disokong (guna `negeri`)",
+                        f.name, src
+                    ));
+                }
+                f.lookup = Some(src);
+                f.options = None;
             }
             _ => {
                 if f.options.as_ref().is_some_and(|o| !o.is_empty()) {
@@ -182,6 +234,40 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                     ));
                 }
                 f.options = None;
+                f.lookup = None;
+            }
+        }
+    }
+
+    if let Some(ref mut wf) = spec.workflow {
+        wf.field = wf.field.trim().to_ascii_lowercase();
+        wf.initial = wf.initial.trim().to_string();
+        let Some(status_field) = spec.fields.iter().find(|f| f.name == wf.field) else {
+            return Err(format!(
+                "workflow.field `{}` tiada dalam senarai medan",
+                wf.field
+            ));
+        };
+        if status_field.field_type != FieldType::Select {
+            return Err(format!("workflow.field `{}` mesti jenis select", wf.field));
+        }
+        let opts = status_field.options.as_deref().unwrap_or(&[]);
+        if !opts.iter().any(|o| o == &wf.initial) {
+            return Err(format!(
+                "workflow.initial `{}` bukan dalam options medan `{}`",
+                wf.initial, wf.field
+            ));
+        }
+        for t in &mut wf.transitions {
+            t.from = t.from.trim().to_string();
+            if !opts.iter().any(|o| o == &t.from) {
+                return Err(format!("workflow transition from `{}` tidak sah", t.from));
+            }
+            for to in &mut t.to {
+                *to = to.trim().to_string();
+                if !opts.iter().any(|o| o == to) {
+                    return Err(format!("workflow transition to `{to}` tidak sah"));
+                }
             }
         }
     }
@@ -224,6 +310,8 @@ pub fn generate_migration_sql(spec: &ModuleJsonSpec) -> Result<String, String> {
 
     let fields_json =
         serde_json::to_string(&spec.fields).map_err(|e| format!("serialize fields: {e}"))?;
+    let config_json = serde_json::to_string(&json!({ "workflow": spec.workflow }))
+        .map_err(|e| format!("serialize config: {e}"))?;
 
     let roles_sql = spec
         .roles
@@ -286,16 +374,18 @@ ON CONFLICT (kod) DO UPDATE SET
     role_permissions = EXCLUDED.role_permissions,
     updated_at       = NOW();
 
-INSERT INTO module_registry (kod, fields, table_name, updated_at)
+INSERT INTO module_registry (kod, fields, table_name, config, updated_at)
 VALUES (
     '{kod}',
     $samara_fields${fields_json}$samara_fields$::jsonb,
     '{table}',
+    $samara_cfg${config_json}$samara_cfg$::jsonb,
     NOW()
 )
 ON CONFLICT (kod) DO UPDATE SET
     fields     = EXCLUDED.fields,
     table_name = EXCLUDED.table_name,
+    config     = EXCLUDED.config,
     updated_at = NOW();
 
 INSERT INTO sys_menus (title, url, icon, parent_id, role_permissions, sort_order, is_active)
@@ -453,7 +543,7 @@ pub async fn fetch_resolved(db: &PgPool, kod: &str) -> Result<ResolvedModule, Ap
         return Err(AppError::BadRequest("kod modul tidak sah".into()));
     }
     let row: Option<ModuleRegistryRow> = sqlx::query_as(
-        r#"SELECT r.kod, r.fields, r.table_name, r.updated_at,
+        r#"SELECT r.kod, r.fields, r.table_name, r.config, r.updated_at,
                   m.is_enabled, m.nama, m.role_permissions
            FROM module_registry r
            JOIN app_modules m ON m.kod = r.kod
@@ -477,6 +567,7 @@ pub async fn fetch_resolved(db: &PgPool, kod: &str) -> Result<ResolvedModule, Ap
         )));
     }
     let fields = parse_fields_json(&row.fields)?;
+    let workflow = parse_workflow_config(&row.config)?;
     Ok(ResolvedModule {
         kod: row.kod,
         nama: row.nama,
@@ -484,7 +575,38 @@ pub async fn fetch_resolved(db: &PgPool, kod: &str) -> Result<ResolvedModule, Ap
         fields,
         role_permissions: row.role_permissions,
         is_enabled: row.is_enabled,
+        workflow,
     })
+}
+
+fn parse_workflow_config(config: &Value) -> Result<Option<WorkflowSpec>, AppError> {
+    match config.get("workflow") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => {
+            let wf: WorkflowSpec = serde_json::from_value(v.clone())
+                .map_err(|e| AppError::Internal(format!("config.workflow rosak: {e}")))?;
+            Ok(Some(wf))
+        }
+    }
+}
+
+/// Semak transisi status workflow dibenarkan.
+pub fn assert_workflow_transition(wf: &WorkflowSpec, from: &str, to: &str) -> Result<(), AppError> {
+    if from == to {
+        return Ok(());
+    }
+    let allowed = wf
+        .transitions
+        .iter()
+        .find(|t| t.from == from)
+        .map(|t| t.to.as_slice())
+        .unwrap_or(&[]);
+    if allowed.iter().any(|x| x == to) {
+        return Ok(());
+    }
+    Err(AppError::BadRequest(format!(
+        "Transisi status `{from}` → `{to}` tidak dibenarkan oleh workflow."
+    )))
 }
 
 /// Semak pengguna dibenarkan untuk modul registry (peranan atau super).
@@ -557,7 +679,7 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
             Ok(Value::Null)
         }
         Some(v) => match field.field_type {
-            FieldType::Text => {
+            FieldType::Text | FieldType::Textarea => {
                 let s = match v {
                     Value::String(s) => s.trim().to_string(),
                     other => other.to_string(),
@@ -565,6 +687,46 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
                 if field.required && s.is_empty() {
                     return Err(AppError::BadRequest(format!(
                         "medan `{}` wajib",
+                        field.name
+                    )));
+                }
+                Ok(Value::String(s))
+            }
+            FieldType::Url => {
+                let s = match v {
+                    Value::String(s) => s.trim().to_string(),
+                    other => other.to_string(),
+                };
+                if s.is_empty() {
+                    if field.required {
+                        return Err(AppError::BadRequest(format!(
+                            "medan `{}` wajib",
+                            field.name
+                        )));
+                    }
+                    return Ok(Value::Null);
+                }
+                let allow_local = !crate::app::env_flag("SESSION_SECURE");
+                let cleaned = crate::services::validation::validate_public_url(&s, allow_local)?;
+                Ok(Value::String(cleaned))
+            }
+            FieldType::Lookup => {
+                let s = match v {
+                    Value::String(s) => s.trim().to_string(),
+                    other => other.to_string(),
+                };
+                if field.required && s.is_empty() {
+                    return Err(AppError::BadRequest(format!(
+                        "medan `{}` wajib",
+                        field.name
+                    )));
+                }
+                if s.is_empty() {
+                    return Ok(Value::Null);
+                }
+                if s.len() > 32 || s.contains(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                    return Err(AppError::BadRequest(format!(
+                        "kod lookup `{}` tidak sah",
                         field.name
                     )));
                 }
@@ -710,7 +872,9 @@ mod tests {
                 required: false,
                 searchable: false,
                 options: None,
+                lookup: None,
             }],
+            workflow: None,
         };
         assert!(validate_spec(spec).is_err());
     }
