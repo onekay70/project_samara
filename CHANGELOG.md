@@ -8,6 +8,7 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Fasa K (Gov Gate)** — `governance` (SoD, klasifikasi, retensi, `{kod}.lulus`); surat papar klasifikasi/retensi; SOP UAT [`docs/UAT_GOV.md`](docs/UAT_GOV.md).
 - **Module Registry + JSON scaffolder** — jadual `module_registry.fields`; `samara-cli scaffold from-json`; shared CRUD `/api/registry/:kod`; UI `/registry/:kod`; pecahan OpenAPI digabung ke Swagger.
 - **Inbox notifikasi persisted** — jadual `notifications` + `notification_recipients`; API senarai/unread/mark-read; SSE sebagai wakeup; UI loceng sync semula dari API.
 

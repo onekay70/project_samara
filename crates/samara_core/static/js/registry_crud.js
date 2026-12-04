@@ -266,6 +266,17 @@
     const d = await r.json();
     fields = d.fields || [];
     $('reg-title').textContent = d.nama || kod;
+    const sub = $('reg-sub');
+    if (sub) {
+      const g = d.governance;
+      if (g && (g.sod || g.classification || g.retention_years)) {
+        const bits = [];
+        if (g.sod) bits.push('SoD aktif');
+        if (g.classification) bits.push(esc(g.classification));
+        if (g.retention_years) bits.push('simpan ' + g.retention_years + ' thn');
+        sub.textContent = 'Tadbir urus: ' + bits.join(' · ');
+      }
+    }
     head.innerHTML = fields.map((f) => `<th>${esc(fieldLabel(f))}</th>`).join('')
       + '<th style="text-align:right">Tindakan</th>';
     const cetak = $('btn-cetak');
@@ -339,6 +350,12 @@
     if (e.key === 'Enter') { e.preventDefault(); load(1); }
   });
   modal?.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal && !modal.hidden) {
+      e.preventDefault();
+      closeModal();
+    }
+  });
   body?.addEventListener('click', async (e) => {
     const edit = e.target.closest('[data-edit]');
     const del = e.target.closest('[data-del]');

@@ -50,6 +50,10 @@
     <div class="fail">No. Fail: <span id="fail-no">{{FAIL_NO}}</span></div>
     <div id="tarikh"></div>
   </div>
+  <div class="meta-row" id="gov-row">
+    <div id="klasifikasi">{{KLASIFIKASI}}</div>
+    <div id="retensi">{{RETENSI}}</div>
+  </div>
   <h1 id="title">{{MODUL_NAMA}}</h1>
   <dl id="fields"><dt>Status</dt><dd>Memuat…</dd></dl>
   <div class="sign">
@@ -73,6 +77,16 @@
   }
   if (!document.getElementById('alamat').textContent.trim()) {
     document.getElementById('alamat').style.display = 'none';
+  }
+  const klas = document.getElementById('klasifikasi');
+  const ret = document.getElementById('retensi');
+  if (klas && !klas.textContent.trim()) klas.style.display = 'none';
+  if (ret && !ret.textContent.trim()) ret.style.display = 'none';
+  if (klas && !klas.textContent.trim() && ret && !ret.textContent.trim()) {
+    document.getElementById('gov-row')?.style && (document.getElementById('gov-row').style.display = 'none');
+  }
+  if (klas && klas.textContent.trim()) {
+    klas.textContent = 'Klasifikasi: ' + klas.textContent.trim();
   }
   (async () => {
     const meta = await fetch('/api/registry/' + encodeURIComponent(kod) + '/meta', { credentials: 'same-origin' }).then(r => r.json());

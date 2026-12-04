@@ -112,6 +112,23 @@ pub struct WorkflowSpec {
     pub transitions: Vec<WorkflowTransition>,
 }
 
+/// Tadbir urus rekod (Fasa K — Gov Gate).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GovernanceSpec {
+    /// Separation of duties: pelulus ≠ pencipta rekod.
+    #[serde(default)]
+    pub sod: bool,
+    /// Tempoh simpan (tahun); paparan surat / meta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention_years: Option<u16>,
+    /// Klasifikasi: TERBUKA | TERHAD | SULIT | RAHSIA.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classification: Option<String>,
+    /// Status yang memerlukan `{kod}.lulus` (+ SoD jika aktif).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approve_statuses: Option<Vec<String>>,
+}
+
 /// Spesifikasi modul untuk scaffolder / katalog.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModuleJsonSpec {
@@ -132,6 +149,8 @@ pub struct ModuleJsonSpec {
     pub fields: Vec<FieldSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<WorkflowSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub governance: Option<GovernanceSpec>,
 }
 
 fn default_roles() -> Vec<String> {
@@ -165,6 +184,7 @@ pub struct ResolvedModule {
     pub role_permissions: Vec<String>,
     pub is_enabled: bool,
     pub workflow: Option<WorkflowSpec>,
+    pub governance: Option<GovernanceSpec>,
 }
 
 pub fn table_name_for(kod: &str) -> String {
@@ -349,6 +369,43 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
         }
     }
 
+    if let Some(ref mut gov) = spec.governance {
+        if let Some(y) = gov.retention_years {
+            if !(1..=99).contains(&y) {
+                return Err("governance.retention_years mesti 1–99".into());
+            }
+        }
+        if let Some(ref mut c) = gov.classification {
+            *c = c.trim().to_ascii_uppercase();
+            if c.is_empty() {
+                gov.classification = None;
+            } else if !matches!(
+                c.as_str(),
+                "TERBUKA" | "TERHAD" | "SULIT" | "RAHSIA"
+            ) {
+                return Err(
+                    "governance.classification: guna TERBUKA|TERHAD|SULIT|RAHSIA".into(),
+                );
+            }
+        }
+        if let Some(ref mut statuses) = gov.approve_statuses {
+            for s in statuses.iter_mut() {
+                *s = s.trim().to_string();
+            }
+            statuses.retain(|s| !s.is_empty());
+            if statuses.is_empty() {
+                gov.approve_statuses = None;
+            }
+        }
+        if !gov.sod
+            && gov.retention_years.is_none()
+            && gov.classification.is_none()
+            && gov.approve_statuses.is_none()
+        {
+            spec.governance = None;
+        }
+    }
+
     if spec.menu_title.as_ref().is_none_or(|t| t.trim().is_empty()) {
         spec.menu_title = Some(spec.nama.clone());
     }
@@ -387,8 +444,11 @@ pub fn generate_migration_sql(spec: &ModuleJsonSpec) -> Result<String, String> {
 
     let fields_json =
         serde_json::to_string(&spec.fields).map_err(|e| format!("serialize fields: {e}"))?;
-    let config_json = serde_json::to_string(&json!({ "workflow": spec.workflow }))
-        .map_err(|e| format!("serialize config: {e}"))?;
+    let config_json = serde_json::to_string(&json!({
+        "workflow": spec.workflow,
+        "governance": spec.governance,
+    }))
+    .map_err(|e| format!("serialize config: {e}"))?;
 
     let roles_sql = spec
         .roles
@@ -487,6 +547,10 @@ WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
 UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.urus')
 WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
   AND NOT ('{kod}.urus' = ANY(kebenaran));
+
+UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.lulus')
+WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
+  AND NOT ('{kod}.lulus' = ANY(kebenaran));
 "#,
         sort = spec.sort_order,
     ))
@@ -520,6 +584,27 @@ pub fn perm_lihat(kod: &str) -> String {
 
 pub fn perm_urus(kod: &str) -> String {
     format!("{kod}.urus")
+}
+
+pub fn perm_lulus(kod: &str) -> String {
+    format!("{kod}.lulus")
+}
+
+const DEFAULT_APPROVE_STATUSES: &[&str] = &[
+    "DILULUSKAN",
+    "DILULUS",
+    "LULUS",
+    "SELESAI",
+    "DITUTUP",
+];
+
+impl GovernanceSpec {
+    pub fn is_approve_status(&self, status: &str) -> bool {
+        if let Some(ref list) = self.approve_statuses {
+            return list.iter().any(|s| s == status);
+        }
+        DEFAULT_APPROVE_STATUSES.contains(&status)
+    }
 }
 
 /// Pecahan OpenAPI untuk CRUD registry generik (+ tag).
@@ -645,6 +730,7 @@ pub async fn fetch_resolved(db: &PgPool, kod: &str) -> Result<ResolvedModule, Ap
     }
     let fields = parse_fields_json(&row.fields)?;
     let workflow = parse_workflow_config(&row.config)?;
+    let governance = parse_governance_config(&row.config)?;
     Ok(ResolvedModule {
         kod: row.kod,
         nama: row.nama,
@@ -653,6 +739,7 @@ pub async fn fetch_resolved(db: &PgPool, kod: &str) -> Result<ResolvedModule, Ap
         role_permissions: row.role_permissions,
         is_enabled: row.is_enabled,
         workflow,
+        governance,
     })
 }
 
@@ -665,6 +752,56 @@ fn parse_workflow_config(config: &Value) -> Result<Option<WorkflowSpec>, AppErro
             Ok(Some(wf))
         }
     }
+}
+
+fn parse_governance_config(config: &Value) -> Result<Option<GovernanceSpec>, AppError> {
+    match config.get("governance") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => {
+            let g: GovernanceSpec = serde_json::from_value(v.clone())
+                .map_err(|e| AppError::Internal(format!("config.governance rosak: {e}")))?;
+            Ok(Some(g))
+        }
+    }
+}
+
+/// Kelulusan: `{kod}.lulus` atau `{kod}.urus` (super sentiasa OK).
+pub fn authorize_lulus(
+    permissions: &[String],
+    user_roles: &[String],
+    is_super: bool,
+    m: &ResolvedModule,
+) -> Result<(), AppError> {
+    if is_super || permissions.iter().any(|p| p == "*") {
+        return Ok(());
+    }
+    let lulus = perm_lulus(&m.kod);
+    let urus = perm_urus(&m.kod);
+    if permissions.iter().any(|p| p == &lulus || p == &urus) {
+        return Ok(());
+    }
+    let lihat = perm_lihat(&m.kod);
+    if permissions.iter().any(|p| p == &lihat || p == &urus || p == &lulus) {
+        return Err(AppError::Forbidden);
+    }
+    authorize_roles(user_roles, false, &m.role_permissions)
+}
+
+/// SoD: pelulus tidak boleh sama dengan pencipta rekod.
+pub fn assert_sod_actor(
+    gov: &GovernanceSpec,
+    created_by: Option<Uuid>,
+    actor_id: Uuid,
+) -> Result<(), AppError> {
+    if !gov.sod {
+        return Ok(());
+    }
+    if created_by == Some(actor_id) {
+        return Err(AppError::BadRequest(
+            "Pemisahan tugas (SoD): pencipta rekod tidak boleh meluluskan sendiri.".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Semak transisi status workflow dibenarkan.
@@ -858,6 +995,7 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
 
     let lihat = perm_lihat(kod);
     let urus = perm_urus(kod);
+    let lulus = perm_lulus(kod);
     let perm_ok: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM roles WHERE $1 = ANY(kebenaran) AND $2 = ANY(kebenaran))",
     )
@@ -870,6 +1008,18 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
         "id": "perms",
         "ok": perm_ok,
         "label": format!("kebenaran {lihat} + {urus}")
+    }));
+    let lulus_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM roles WHERE $1 = ANY(kebenaran))",
+    )
+    .bind(&lulus)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    items.push(json!({
+        "id": "perm_lulus",
+        "ok": lulus_ok,
+        "label": format!("kebenaran {lulus}")
     }));
 
     let print_url = format!("/registry/{kod}/cetak");
@@ -1125,6 +1275,7 @@ mod tests {
                 lookup_parent: None,
             }],
             workflow: None,
+            governance: None,
         };
         assert!(validate_spec(spec).is_err());
     }

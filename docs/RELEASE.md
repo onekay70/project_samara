@@ -98,6 +98,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] CI GitHub Actions hijau pada tag (jika digunakan)
 - [ ] Smoke HTTPS staging (`SESSION_SECURE`, HSTS, cookie Secure)
 
+### Smoke Fasa K — Gov Gate
+
+- [ ] Wizard: SoD + klasifikasi + retensi; kebenaran `{kod}.lulus`
+- [ ] Pegawai A cipta; Pegawai A lulus sendiri → 400 SoD
+- [ ] Pegawai B lulus → OK; surat papar TERHAD / tempoh simpan
+- [ ] Ikut checklist `docs/UAT_GOV.md`
+
 ### Smoke harden lampiran + a11y
 
 - [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)
@@ -142,5 +149,6 @@ Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga
 - [ ] Semak log ralat 15–30 min pertama
 - [ ] Catat tag/commit dalam changelog operasi dalaman
 - [ ] Tutup atau kemas kini isu yang disertakan dalam release
+
 
 

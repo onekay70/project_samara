@@ -80,6 +80,12 @@ pub fn all_presets() -> Vec<ModulePreset> {
                         { "from": "DILULUSKAN", "to": [] },
                         { "from": "DITOLAK", "to": [] }
                     ]
+                },
+                "governance": {
+                    "sod": true,
+                    "classification": "TERHAD",
+                    "retention_years": 7,
+                    "approve_statuses": ["DILULUSKAN"]
                 }
             }),
         },
@@ -155,3 +161,4 @@ mod tests {
         }
     }
 }
+

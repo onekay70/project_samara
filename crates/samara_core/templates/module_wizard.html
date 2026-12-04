@@ -92,6 +92,29 @@ BATAL:</textarea>
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:16px;">
+      <h2 style="margin-top:0;">3b. Tadbir urus (Gov Gate)</h2>
+      <label><input type="checkbox" id="gov-sod" /> Pemisahan tugas (SoD) — pelulus ≠ pencipta</label>
+      <div class="field">
+        <label for="gov-class">Klasifikasi rekod</label>
+        <select id="gov-class" class="input">
+          <option value="">— tiada —</option>
+          <option value="TERBUKA">TERBUKA</option>
+          <option value="TERHAD">TERHAD</option>
+          <option value="SULIT">SULIT</option>
+          <option value="RAHSIA">RAHSIA</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="gov-retensi">Tempoh simpan (tahun)</label>
+        <input id="gov-retensi" class="input" type="number" min="1" max="99" placeholder="cth. 7" />
+      </div>
+      <div class="field">
+        <label for="gov-approve">Status kelulusan (pisah koma; kosong = lalai)</label>
+        <input id="gov-approve" class="input" placeholder="DILULUSKAN,SELESAI" />
+      </div>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
       <h2 style="margin-top:0;">4. Pratonton &amp; cipta</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn-ghost" id="btn-preview">Pratonton SQL</button>
@@ -164,6 +187,15 @@ BATAL:</textarea>
     } else {
       en.checked = false;
     }
+    const g = spec.governance || {};
+    const sod = document.getElementById('gov-sod');
+    if (sod) sod.checked = !!g.sod;
+    const gc = document.getElementById('gov-class');
+    if (gc) gc.value = g.classification || '';
+    const gr = document.getElementById('gov-retensi');
+    if (gr) gr.value = g.retention_years || '';
+    const ga = document.getElementById('gov-approve');
+    if (ga) ga.value = (g.approve_statuses || []).join(',');
   }
 
   addField({ name: 'tajuk', type: 'text', required: true, searchable: true });
@@ -256,6 +288,19 @@ BATAL:</textarea>
         field: document.getElementById('wf-field').value.trim() || 'status',
         initial: document.getElementById('wf-initial').value.trim() || 'BARU',
         transitions,
+      };
+    }
+    const sod = !!document.getElementById('gov-sod')?.checked;
+    const klas = document.getElementById('gov-class')?.value || '';
+    const ret = Number(document.getElementById('gov-retensi')?.value || 0);
+    const approve = (document.getElementById('gov-approve')?.value || '')
+      .split(',').map(s => s.trim()).filter(Boolean);
+    if (sod || klas || ret || approve.length) {
+      spec.governance = {
+        sod,
+        classification: klas || null,
+        retention_years: ret >= 1 ? ret : null,
+        approve_statuses: approve.length ? approve : null,
       };
     }
     return spec;

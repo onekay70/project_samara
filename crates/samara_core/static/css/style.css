@@ -168,6 +168,10 @@ a:hover { color: var(--accent-h); }
 }
 .field input:focus, .field select:focus {
     outline: none;
+}
+.field input:focus-visible, .field select:focus-visible {
+    outline: 2px solid var(--accent, #2563eb);
+    outline-offset: 2px;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -196,6 +200,10 @@ a:hover { color: var(--accent-h); }
 .search-input:focus {
     outline: none; border-color: var(--accent);
     background-color: var(--surface);
+}
+.search-input:focus-visible {
+    outline: 2px solid var(--accent, #2563eb);
+    outline-offset: 2px;
 }
 
 /* =====================================================================

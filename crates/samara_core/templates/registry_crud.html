@@ -56,7 +56,7 @@
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1 id="reg-title">{{MODUL_NAMA}}</h1>
-        <p>Modul registry — CRUD bersama (carian, paginasi, soft-delete).</p>
+        <p id="reg-sub">Modul registry — CRUD bersama (carian, paginasi, soft-delete).</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;" role="group" aria-label="Tindakan modul">
         <a class="btn btn-ghost" id="btn-csv" href="#" aria-label="Muat turun CSV">CSV</a>
@@ -99,7 +99,7 @@
       <button type="button" class="btn btn-ghost btn-sm" data-close aria-label="Tutup dialog">✕</button>
     </div>
     <div class="modal-body">
-      <div id="modal-alert" class="alert"></div>
+      <div id="modal-alert" class="alert" role="alert" aria-live="assertive"></div>
       <form id="form-reg" class="form-grid"></form>
     </div>
     <div class="modal-foot">

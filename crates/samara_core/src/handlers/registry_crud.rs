@@ -22,8 +22,9 @@ use crate::{
         letterhead::{self, fail_number, to_public_json},
         log_audit,
         module_registry::{
-            FieldSpec, FieldType, ResolvedModule, assert_workflow_transition, authorize_lihat,
-            authorize_urus, coerce_field_value, fetch_resolved, validate_lookup_refs,
+            FieldSpec, FieldType, ResolvedModule, assert_sod_actor, assert_workflow_transition,
+            authorize_lihat, authorize_lulus, authorize_urus, coerce_field_value, fetch_resolved,
+            validate_lookup_refs,
         },
         modules, uploads,
         validation::escape_html,
@@ -197,6 +198,17 @@ pub async fn letter_page(
     let prefix = pub_lh["rujukan_prefix"].as_str().unwrap_or("SAMARA");
     let fail = fail_number(prefix, &m.kod, id);
     let autoprint = matches!(q.print.as_deref(), Some("1") | Some("true") | Some("yes"));
+    let (klas, retensi) = match &m.governance {
+        Some(g) => {
+            let k = g.classification.clone().unwrap_or_default();
+            let r = g
+                .retention_years
+                .map(|y| format!("Tempoh simpan: {y} tahun"))
+                .unwrap_or_default();
+            (k, r)
+        }
+        None => (String::new(), String::new()),
+    };
     let html = LETTER_PAGE
         .replace("{{APP_NAME}}", &escape_html(&s.app_name))
         .replace("{{MODUL_KOD}}", &escape_html(&m.kod))
@@ -207,6 +219,8 @@ pub async fn letter_page(
         .replace("{{ALAMAT}}", &escape_html(alamat))
         .replace("{{SIGN_LABEL}}", &escape_html(sign))
         .replace("{{FAIL_NO}}", &escape_html(&fail))
+        .replace("{{KLASIFIKASI}}", &escape_html(&klas))
+        .replace("{{RETENSI}}", &escape_html(&retensi))
         .replace("{{AUTOPRINT}}", if autoprint { "1" } else { "0" });
     Ok(Html(html))
 }
@@ -406,6 +420,7 @@ pub async fn meta(
         "table_name": m.table_name,
         "fields": m.fields,
         "workflow": m.workflow,
+        "governance": m.governance,
     })))
 }
 
@@ -625,7 +640,7 @@ pub async fn update(
         .cloned()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
 
-    // Workflow: semak transisi jika medan status diubah
+    // Workflow + tadbir urus (SoD / lulus) jika medan status diubah
     if let Some(ref wf) = m.workflow {
         if let Some(new_raw) = obj.get(&wf.field) {
             let new_val = coerce_field_value(
@@ -639,15 +654,24 @@ pub async fn update(
                 .as_str()
                 .ok_or_else(|| AppError::BadRequest("status tidak sah".into()))?;
             let sql_cur = format!(
-                "SELECT {} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+                "SELECT {}, created_by FROM {} WHERE id = $1 AND deleted_at IS NULL",
                 wf.field, m.table_name
             );
-            let cur: Option<(Option<String>,)> = sqlx::query_as(&sql_cur)
+            let cur: Option<(Option<String>, Option<Uuid>)> = sqlx::query_as(&sql_cur)
                 .bind(id)
                 .fetch_optional(&s.db)
                 .await?;
-            let from = cur.ok_or(AppError::NotFound)?.0.unwrap_or_default();
+            let (from_opt, created_by) = cur.ok_or(AppError::NotFound)?;
+            let from = from_opt.unwrap_or_default();
             assert_workflow_transition(wf, &from, to)?;
+            if from != to {
+                if let Some(ref gov) = m.governance {
+                    if gov.is_approve_status(to) {
+                        authorize_lulus(&u.permissions, &u.roles, u.is_super(), &m)?;
+                        assert_sod_actor(gov, created_by, u.id)?;
+                    }
+                }
+            }
         }
     }
 
