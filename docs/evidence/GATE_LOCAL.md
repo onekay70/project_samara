@@ -12,11 +12,11 @@ Tarikh teknikal: **2026-12-05** · Commit kerja berkaitan: lihat `git log` (evid
 | Restore-drill → DB `samara_drill` | **PASS** | `backups/drill-log.csv` + `evidence-drill-*.md` (~1s OK) |
 | HTTPS lokal (self-signed + proxy `:3443`) | **PASS** | HSTS, CSP, cookie Secure, health/ready — `backups/evidence-https-*.md` |
 | Tandatangan manusia `UAT_GOV.md` | **PASS** | Hazwan · 05/12/2026 |
-| Staging jabatan HTTPS sebenar (`https://samara.trugate.net`) | **PASS** | 2026-12-05 — HSTS/CSP/Secure/health; artefak `backups/evidence-https-20261205-011532.md` |
+| Staging jabatan HTTPS sebenar (`https://samara.trugate.net`) | **PASS** | 2026-12-05 — cookie Secure + HSTS `max-age=31536000`; artefak `backups/evidence-https-20261205-014821.md` |
 
 ## Anggaran skor
 
-Selepas DR + HTTPS lokal + UAT smoke B: **Gov readiness ~82–85%** (sasaran ≥80% dicapai untuk gate teknikal).  
+Selepas DR + HTTPS lokal/jabatan + UAT smoke B: **Gov readiness ~85%+** (sasaran ≥80% dicapai).  
 Kematangan kekal ~88–92% tanpa KMS.
 
 Artefak mentah dalam `backups/` (gitignore) — jangan commit dump/sijil.
