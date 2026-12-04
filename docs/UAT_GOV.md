@@ -39,8 +39,8 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 
 1. `/admin/audit` → Penahanan automatik: tetapkan hari ≥30, simpan, “Jalankan sekarang”.
 2. Manual purge: `confirm: PURGE`. Jika `DUAL_CONTROL=true` (lalai bila `SESSION_SECURE`) → respons `pending_dual` (belum padam).
-3. Super **lain** → `POST /api/admin/dual-control/:id/approve` → executed; pemohon sendiri → 400.
-4. Senarai: `GET /api/admin/dual-control`. Dev: `DUAL_CONTROL=false` untuk bypass.
+3. Super **lain** → UI `/admin/dual-control` (Lulus) atau `POST /api/admin/dual-control/:id/approve` → executed; pemohon sendiri → 400.
+4. Senarai: `GET /api/admin/dual-control` / halaman Dual-Control. Dev: `DUAL_CONTROL=false` untuk bypass.
 
 ## Senario 6 — Fasa N (skop jabatan)
 
@@ -56,6 +56,15 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 2. Rekod melebihi tempoh → lencana **Layak lupus**; penapis “Layak lupus sahaja” / `?lupus=1`.
 3. Super: **Retensi…** → dry-run → `confirm:LUPUS` (dual-control sama seperti purge jika aktif); Pegawai → 403 pada `/retention`.
 4. `allow_delete=false` kekal halang butang Padam; lupus retensi Super masih dibenarkan selepas tempoh (selepas approve dual jika aktif).
+
+## Senario 9 — Fasa Q (skop jabatan modul domain + staging)
+
+1. Pastikan master jabatan: `GET /api/jabatan` ada Unit A / Unit B (atau seed `scripts/seed-staging.sql`).
+2. Dua Pegawai: Unit A vs Unit B (`/admin/pengguna` dropdown).
+3. Setiap pegawai cipta aset inventori + aduan (sebagai pengurus).
+4. Pegawai A **tidak** nampak aset/aduan Unit B (list total); Super nampak semua.
+5. Dokumen AWAM+AKTIF masih nampak merentas unit; DALAMAN ikut skop.
+6. Ikut `docs/STAGING.md` smoke order sebelum promote.
 
 ## Senario 7 — Fasa O (OIDC SSO)
 
@@ -91,6 +100,7 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | BM/EN chrome rasmi (login/registry/audit) | Ya |
 | Kod sah surat + verify API | Ya |
 | Skop jabatan registry (unit / sendiri / super) | Ya |
+| Skop jabatan modul domain (Fasa Q) | Ya |
 | OIDC SSO opt-in (atau N/A jika dinyahaktif) | Ya / N/A |
 | Retensi layak-lupus + penapis jabatan | Ya |
 | Lampiran auth + magic-bytes | Ya |

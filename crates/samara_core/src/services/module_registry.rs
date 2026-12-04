@@ -76,6 +76,9 @@ pub struct FieldSpec {
     pub required: bool,
     #[serde(default)]
     pub searchable: bool,
+    /// Disulitkan at-rest (`enc:v1:`). Hanya text/textarea; tidak searchable.
+    #[serde(default)]
+    pub sensitive: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
     /// Sumber lookup awam (`negeri` | `bandar`).
@@ -310,6 +313,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
             }
             FieldType::File => {
                 f.searchable = false;
+                f.sensitive = false;
                 f.options = None;
                 f.lookup = None;
                 f.lookup_parent = None;
@@ -325,6 +329,15 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                 f.lookup = None;
                 f.lookup_parent = None;
             }
+        }
+        if f.sensitive {
+            if !matches!(f.field_type, FieldType::Text | FieldType::Textarea) {
+                return Err(format!(
+                    "medan sensitif `{}` hanya dibenarkan untuk text/textarea",
+                    f.name
+                ));
+            }
+            f.searchable = false;
         }
         if let Some(ref mut lab) = f.label {
             *lab = lab.trim().to_string();
@@ -1346,6 +1359,7 @@ mod tests {
                 label: None,
                 required: false,
                 searchable: false,
+                sensitive: false,
                 options: None,
                 lookup: None,
                 lookup_parent: None,

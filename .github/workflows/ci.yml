@@ -67,7 +67,11 @@ jobs:
       SESSION_SECURE: "false"
       DUAL_CONTROL: "false"
       ADMIN_EMEL: e2e-admin@samara.test
+      ADMIN_PASSWORD: "E2e#Kukuh2026!"
+      E2E_ADMIN_EMEL: e2e-admin@samara.test
+      E2E_ADMIN_PASSWORD: "E2e#Kukuh2026!"
       CAPTCHA_SECRET: e2e-captcha-secret-16
+      INTEGRATION_SECRET_KEY: e2e-integration-secret-key-32chars
       E2E_BASE_URL: http://127.0.0.1:3500
     steps:
       - uses: actions/checkout@v4

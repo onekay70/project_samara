@@ -131,28 +131,37 @@ async fn list(
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(st) = status { validate_status(st)?; }
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM inventori_aset
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM inventori_aset
            WHERE ($1::text IS NULL OR nama ILIKE '%' || $1 || '%' OR kod ILIKE '%' || $1 || '%'
                   OR COALESCE(kategori,'') ILIKE '%' || $1 || '%'
                   OR COALESCE(lokasi,'') ILIKE '%' || $1 || '%')
-             AND ($2::text IS NULL OR status = $2)"#,
-    )
+             AND ($2::text IS NULL OR status = $2)
+             {scope_sql}"
+    ))
     .bind(needle).bind(status)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_one(&s.db).await?;
 
-    let rows: Vec<Aset> = sqlx::query_as(
-        r#"SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
+    let rows: Vec<Aset> = sqlx::query_as(&format!(
+        "SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
                   created_by, created_at, updated_at
            FROM inventori_aset
            WHERE ($1::text IS NULL OR nama ILIKE '%' || $1 || '%' OR kod ILIKE '%' || $1 || '%'
                   OR COALESCE(kategori,'') ILIKE '%' || $1 || '%'
                   OR COALESCE(lokasi,'') ILIKE '%' || $1 || '%')
              AND ($2::text IS NULL OR status = $2)
+             {scope_sql}
            ORDER BY updated_at DESC
-           LIMIT $3 OFFSET $4"#,
-    )
-    .bind(needle).bind(status).bind(pp).bind(offset)
+           LIMIT $7 OFFSET $8"
+    ))
+    .bind(needle).bind(status)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(pp).bind(offset)
     .fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
@@ -176,18 +185,23 @@ async fn export_csv(
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(st) = status { validate_status(st)?; }
 
-    let rows: Vec<Aset> = sqlx::query_as(
-        r#"SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+    let rows: Vec<Aset> = sqlx::query_as(&format!(
+        "SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
                   created_by, created_at, updated_at
            FROM inventori_aset
            WHERE ($1::text IS NULL OR nama ILIKE '%' || $1 || '%' OR kod ILIKE '%' || $1 || '%'
                   OR COALESCE(kategori,'') ILIKE '%' || $1 || '%'
                   OR COALESCE(lokasi,'') ILIKE '%' || $1 || '%')
              AND ($2::text IS NULL OR status = $2)
+             {scope_sql}
            ORDER BY kod
-           LIMIT 5000"#,
-    )
+           LIMIT 5000"
+    ))
     .bind(needle).bind(status)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_all(&s.db).await?;
 
     let mut out = String::from("kod,nama,kategori,lokasi,status,kuantiti,catatan\n");
@@ -226,7 +240,11 @@ async fn get_one(
            FROM inventori_aset WHERE id = $1"#,
     )
     .bind(id).fetch_optional(&s.db).await?;
-    Ok(Json(row.ok_or(AppError::NotFound)?))
+    let row = row.ok_or(AppError::NotFound)?;
+    let cb = row.created_by.unwrap_or(uuid::Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(&u, cb, cj.as_deref(), true)?;
+    Ok(Json(row))
 }
 
 async fn create(
@@ -298,6 +316,18 @@ async fn update(
         }
     }
 
+    let prev_cb: Option<(Option<uuid::Uuid>,)> =
+        sqlx::query_as("SELECT created_by FROM inventori_aset WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((cb,)) = prev_cb else {
+        return Err(AppError::NotFound);
+    };
+    let cb = cb.unwrap_or(uuid::Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(&me, cb, cj.as_deref(), true)?;
+
     let row: Option<Aset> = sqlx::query_as(
         r#"UPDATE inventori_aset SET
              nama      = COALESCE($2, nama),
@@ -338,11 +368,14 @@ async fn delete(
     gate(&s).await?;
     require_urus(&me)?;
 
-    let prev: Option<(String, String)> = sqlx::query_as(
-        "SELECT kod, nama FROM inventori_aset WHERE id = $1",
+    let prev: Option<(String, String, Option<uuid::Uuid>)> = sqlx::query_as(
+        "SELECT kod, nama, created_by FROM inventori_aset WHERE id = $1",
     )
     .bind(id).fetch_optional(&s.db).await?;
-    let Some((kod, nama)) = prev else { return Err(AppError::NotFound); };
+    let Some((kod, nama, cb)) = prev else { return Err(AppError::NotFound); };
+    let cb = cb.unwrap_or(uuid::Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(&me, cb, cj.as_deref(), true)?;
 
     let n = sqlx::query("DELETE FROM inventori_aset WHERE id = $1")
         .bind(id).execute(&s.db).await?.rows_affected();

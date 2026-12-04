@@ -145,6 +145,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Super dry-run + purge `confirm:LUPUS`; Pegawai 403 `/retention`
 - [ ] Padam CRUD masih hormati `allow_delete=false`
 
+### Smoke Fasa Q — staging jabatan + skop domain
+
+- [ ] `docs/STAGING.md` + `.env.staging.example` digunakan
+- [ ] `GET /api/jabatan` + dropdown `/admin/pengguna`
+- [ ] Inventori/aduan/peminjaman: Unit A ≠ Unit B (UAT_GOV senario 9)
+- [ ] `scripts/seed-staging.sql` (pilihan) + drill backup staging
+
 ### Smoke harden lampiran + a11y
 
 - [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)

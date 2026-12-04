@@ -39,10 +39,12 @@ pub struct OidcRuntime {
 impl OidcSettings {
     /// Semua kosong → `None`. Empat wajib lengkap → `Some`. Campur → ralat.
     pub fn from_env() -> Result<Option<Self>, String> {
-        let issuer = std::env::var("OIDC_ISSUER").unwrap_or_default();
-        let client_id = std::env::var("OIDC_CLIENT_ID").unwrap_or_default();
-        let client_secret = std::env::var("OIDC_CLIENT_SECRET").unwrap_or_default();
-        let redirect_uri = std::env::var("OIDC_REDIRECT_URI").unwrap_or_default();
+        let issuer = crate::services::secrets::env_or_file("OIDC_ISSUER").unwrap_or_default();
+        let client_id = crate::services::secrets::env_or_file("OIDC_CLIENT_ID").unwrap_or_default();
+        let client_secret =
+            crate::services::secrets::env_or_file("OIDC_CLIENT_SECRET").unwrap_or_default();
+        let redirect_uri =
+            crate::services::secrets::env_or_file("OIDC_REDIRECT_URI").unwrap_or_default();
         let scopes_raw = std::env::var("OIDC_SCOPES").unwrap_or_default();
         let post_logout = std::env::var("OIDC_POST_LOGOUT_REDIRECT_URI").unwrap_or_default();
 

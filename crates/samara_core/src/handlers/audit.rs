@@ -474,6 +474,13 @@ pub async fn purge(
             me.id,
         )
         .await?;
+        crate::services::dual_control::notify_supers(
+            &state,
+            id,
+            crate::services::dual_control::ACTION_AUDIT_PURGE,
+            me.id,
+        )
+        .await;
         audit_admin(
             &state,
             &me,
@@ -530,12 +537,43 @@ pub async fn retention_update(
 }
 
 /// POST /api/admin/retention/run — jalankan penahanan sekarang (ikut polisi).
+/// Jika dual-control aktif → enqueue (gelung auto 6 jam kekal terus — polisi sudah diluluskan).
 pub async fn retention_run(
     State(state): State<AppState>,
     SuperAdmin(me): SuperAdmin,
     ctx: ClientCtx,
 ) -> Result<Json<Value>, AppError> {
     me.require(perms::AUDIT_LIHAT)?;
+    if state.dual_control {
+        let id = crate::services::dual_control::enqueue(
+            &state.db,
+            crate::services::dual_control::ACTION_RETENTION_RUN,
+            json!({}),
+            me.id,
+        )
+        .await?;
+        crate::services::dual_control::notify_supers(
+            &state,
+            id,
+            crate::services::dual_control::ACTION_RETENTION_RUN,
+            me.id,
+        )
+        .await;
+        audit_admin(
+            &state,
+            &me,
+            &ctx,
+            "CREATE",
+            "SYSTEM",
+            "dual-control",
+            &format!("system.retention_run dimohon dual_id={id}"),
+        )
+        .await;
+        return Ok(Json(crate::services::dual_control::pending_response(
+            id,
+            crate::services::dual_control::ACTION_RETENTION_RUN,
+        )));
+    }
     let r = crate::services::retention::run_once(&state.db).await?;
     audit_admin(
         &state,

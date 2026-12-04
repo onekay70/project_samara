@@ -108,17 +108,28 @@ chmod +x scripts/backup.sh scripts/restore.sh
 
 Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
 
+#### RPO / RTO (sasaran jabatan)
+
+| Metrik | Sasaran lalai | Cara capai |
+|--------|---------------|------------|
+| **RPO** | ≤ 24 jam | Cron `backup.sh` harian + `BACKUP_OFFSITE_REMOTE` (rclone/S3/scp) |
+| **RTO** | ≤ 4 jam | Staging siap; `restore-drill.sh` suku tahunan; binary + dump + uploads |
+
+Offsite: tetapkan `BACKUP_OFFSITE_REMOTE` (cth. `s3://bucket/samara` atau `nas:backups/samara`). `BACKUP_REQUIRE_OFFSITE=true` gagalkan job jika upload gagal. Checksum `.sha256` dijana bersama dump.
+
 ### Rahsia (hygiene)
 
 - Jangan commit `.env`. Produksi: Docker secrets / systemd `EnvironmentFile` mode 600 / cloud secret manager.
+- Corak **`NAME_FILE`**: baca fail dahulu (cth. `CAPTCHA_SECRET_FILE=/run/secrets/captcha`), kemudian env. Contoh compose: `docker-compose.secrets.example.yml`.
 - Boot fail-closed bila `SESSION_SECURE=true` tanpa `CAPTCHA_SECRET` (≥16) atau `INTEGRATION_SECRET_KEY` (≥32); `ADMIN_PASSWORD` <12 ditolak.
+- Medan registry `sensitive`: kunci `FIELD_ENCRYPTION_KEY` (≥32) atau fallback `INTEGRATION_SECRET_KEY` / CAPTCHA.
 - Log: `LOG_JSON=true` atau `RUST_LOG_FORMAT=json` untuk SIEM.
 
 ### Drill backup → restore (staging, suku tahunan)
 
 1. Ambil dump baharu (`pg_dump` custom) + salin folder `UPLOAD_DIR`.
 2. Sediakan DB staging kosong (atau clone) — **jangan** drill pada prod.
-3. `pg_restore --clean --if-exists` ke staging; salin upload folder.
+3. `./scripts/restore-drill.sh backups/samara-….dump` (ukur masa → `backups/drill-log.csv`) atau `restore.sh` manual; salin upload folder.
 4. Boot app staging; semak `/health`, `/health/ready`, log masuk Super Admin, 1 modul registry + 1 surat.
 5. Rekod tarikh drill, saiz dump, masa restore, dan isu dalam runbook jabatan.
 
@@ -129,7 +140,8 @@ Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary l
 | `CAPTCHA_SECRET` | Tukar (≥16); CAPTCHA lama terbatal serta-merta |
 | Cookie/sesi (`SESSION_*` / secret app) | Tukar → semua sesi log keluar |
 | `INTEGRATION_SECRET_KEY` | Tukar (≥32); **re-encrypt** rahsia webhook (`enc:v1:`) / jana semula |
-| SMTP / `ADMIN_*` | Kemaskini env; uji `/admin/emel` |
+| `FIELD_ENCRYPTION_KEY` | Tukar (≥32); medan `sensitive` lama perlu re-encrypt / migrasi data |
+| SMTP / `ADMIN_*` | Kemaskini env; uji `/admin/emel` (sokong `SMTP_PASS_FILE`) |
 | HTTPS | Semak `ALLOWED_ORIGIN=https://…` + `SESSION_SECURE=true` (lihat `RELEASE.md` Smoke HTTPS) |
 
 ### Lampiran registry (Fasa I)
@@ -143,10 +155,11 @@ Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary l
 - Polisi DB: `/admin/audit` → Penahanan automatik (`system_retention`); loop ~6 jam bila diaktifkan.
 - Manual: `POST /api/admin/audit/purge` dengan `confirm: "PURGE"` (min 30 hari) kekal tersedia.
 
-### Skop jabatan (Fasa N)
+### Skop jabatan (Fasa N / Q)
 
-- Medan `users.jabatan` (profil) menapis rekod registry: Super (`*`) nampak semua; unit sama nampak rekod pencipta seunit; **tiada jabatan** → rekod sendiri sahaja.
+- Medan `users.jabatan` (profil; dropdown dari `org_jabatan`) menapis **registry + modul domain** (inventori, aduan, peminjaman, laporan, notis, penyelenggaraan, dokumen DALAMAN): Super (`*`) nampak semua; unit sama nampak rekod pencipta seunit; **tiada jabatan** → rekod sendiri sahaja.
 - Letterhead `org_letterhead.jabatan` ialah teks kop surat — **bukan** skop akses.
+- Staging pilot: `docs/STAGING.md`, `scripts/seed-staging.sql`, `.env.staging.example`.
 
 ### SSO / OIDC (Fasa O)
 
@@ -169,10 +182,16 @@ Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary l
 ### Dual-control (tindakan merosakkan)
 
 - `DUAL_CONTROL` — jika tiada, ikut `SESSION_SECURE`. Dev: `DUAL_CONTROL=false`.
+- UI: `/admin/dual-control` (senarai / lulus / tolak).
 - `POST /api/admin/audit/purge` + `confirm:"PURGE"` → `pending_dual` (bukan padam terus).
+- `POST /api/admin/retention/run` → dual jika aktif (gelung auto 6 jam kekal terus).
 - `POST /api/registry/:kod/retention` + `confirm:"LUPUS"` → sama (dry_run kekal terus).
 - Super **lain**: `POST /api/admin/dual-control/:id/approve` atau `/reject`.
-- Senarai: `GET /api/admin/dual-control`. TTL 24 jam.
+- Senarai: `GET /api/admin/dual-control` (`?status=all` untuk sejarah). TTL 24 jam.
+
+### Insiden / PDPA
+
+- UI + API: `/admin/insiden`, `docs/INCIDENT_RESPONSE.md` (sasaran 72 jam PDP — prosedur jabatan).
 
 ### E2E / a11y
 

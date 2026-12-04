@@ -192,7 +192,7 @@ a:hover { color: var(--accent-h); }
 .wz-fields-head,
 .wz-field {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(7rem, 0.9fr) minmax(0, 1.2fr) 3.5rem 3.5rem auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(7rem, 0.9fr) minmax(0, 1.2fr) 3.5rem 3.5rem 3.5rem auto;
     gap: 10px 12px;
     align-items: center;
 }

@@ -1,8 +1,11 @@
 pub mod address;
 pub mod audit;
 pub mod captcha;
+pub mod crypto;
 pub mod csv;
 pub mod dual_control;
+pub mod jabatan_scope;
+pub mod secrets;
 pub mod letterhead;
 pub mod mailer;
 pub mod metrics;

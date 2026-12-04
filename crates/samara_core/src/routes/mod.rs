@@ -3,6 +3,8 @@ pub mod announcement;
 pub mod audit;
 pub mod auth;
 pub mod cms_page;
+pub mod incidents;
+pub mod jabatan;
 pub mod letterhead;
 pub mod lookup;
 pub mod mail_settings;
@@ -51,6 +53,8 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(registry_crud::router())
         .merge(mail_settings::router())
         .merge(mfa::router())
+        .merge(incidents::router())
+        .merge(jabatan::router())
         .merge(sys_menu::router())
 }
 

@@ -5,6 +5,8 @@ pub mod auth;
 pub mod cms_page;
 pub mod dual_control;
 pub mod health;
+pub mod incidents;
+pub mod jabatan;
 pub mod letterhead;
 pub mod lookup;
 pub mod mail_settings;

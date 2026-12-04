@@ -33,17 +33,10 @@ pub async fn settings(
     State(_s): State<AppState>,
     SuperAdmin(_): SuperAdmin,
 ) -> Result<Json<Value>, AppError> {
-    let host = std::env::var("SMTP_HOST")
-        .ok()
-        .filter(|h| !h.trim().is_empty());
+    let host = crate::services::secrets::env_or_file("SMTP_HOST");
     let port = std::env::var("SMTP_PORT").unwrap_or_else(|_| "587".into());
-    let user = std::env::var("SMTP_USER")
-        .ok()
-        .filter(|u| !u.trim().is_empty());
-    let pass_set = std::env::var("SMTP_PASS")
-        .ok()
-        .filter(|p| !p.trim().is_empty())
-        .is_some();
+    let user = crate::services::secrets::env_or_file("SMTP_USER");
+    let pass_set = crate::services::secrets::env_or_file("SMTP_PASS").is_some();
     let from = std::env::var("SMTP_FROM").ok();
     let configured = host.is_some() && user.is_some() && pass_set;
     Ok(Json(json!({
@@ -54,7 +47,7 @@ pub async fn settings(
         "smtp_user": user.as_deref().map(mask),
         "smtp_pass_set": pass_set,
         "smtp_from": from,
-        "nota": "Konfigurasi dibaca dari .env — kemaskini fail persekitaran dan restart untuk ubah SMTP.",
+        "nota": "Konfigurasi dari .env / *_FILE (Docker secrets) — restart untuk ubah SMTP.",
     })))
 }
 

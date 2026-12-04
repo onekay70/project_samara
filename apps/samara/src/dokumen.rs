@@ -152,14 +152,32 @@ async fn list(
         validate_skop(sk)?;
     }
     let awam_only = !is_pengurus(&u);
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, is_pengurus(&u));
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+    // AWAM+AKTIF sentiasa nampak; DALAMAN ikut skop jabatan (pengurus).
 
     let (total,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM dokumen
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR COALESCE(keterangan,'') ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)
              AND ($3::text IS NULL OR skop = $3)
-             AND (NOT $4 OR (skop = 'AWAM' AND status = 'AKTIF'))"#,
-    ).bind(needle).bind(status).bind(skop).bind(awam_only).fetch_one(&s.db).await?;
+             AND (
+               (skop = 'AWAM' AND status = 'AKTIF')
+               OR (
+                 NOT $4
+                 AND (
+                   (NOT $5 AND NOT $7)
+                   OR ($5 AND created_by = $6)
+                   OR ($7 AND EXISTS (
+                     SELECT 1 FROM users cu WHERE cu.id = created_by
+                       AND NULLIF(BTRIM(cu.jabatan), '') = $8))
+                 )
+               )
+             )"#,
+    )
+    .bind(needle).bind(status).bind(skop).bind(awam_only)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .fetch_one(&s.db).await?;
 
     let rows: Vec<Rekod> = sqlx::query_as(
         r#"SELECT id, tajuk, keterangan, fail_nama, fail_url, skop, status, created_by, created_at, updated_at
@@ -167,9 +185,25 @@ async fn list(
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR COALESCE(keterangan,'') ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)
              AND ($3::text IS NULL OR skop = $3)
-             AND (NOT $4 OR (skop = 'AWAM' AND status = 'AKTIF'))
-           ORDER BY updated_at DESC LIMIT $5 OFFSET $6"#,
-    ).bind(needle).bind(status).bind(skop).bind(awam_only).bind(pp).bind(offset).fetch_all(&s.db).await?;
+             AND (
+               (skop = 'AWAM' AND status = 'AKTIF')
+               OR (
+                 NOT $4
+                 AND (
+                   (NOT $5 AND NOT $7)
+                   OR ($5 AND created_by = $6)
+                   OR ($7 AND EXISTS (
+                     SELECT 1 FROM users cu WHERE cu.id = created_by
+                       AND NULLIF(BTRIM(cu.jabatan), '') = $8))
+                 )
+               )
+             )
+           ORDER BY updated_at DESC LIMIT $9 OFFSET $10"#,
+    )
+    .bind(needle).bind(status).bind(skop).bind(awam_only)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(pp).bind(offset)
+    .fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({

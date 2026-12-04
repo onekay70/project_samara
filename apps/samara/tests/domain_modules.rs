@@ -891,3 +891,52 @@ async fn aduan_rejects_javascript_lampiran_url(db: PgPool) {
         .await;
     assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.json);
 }
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn jabatan_scope_inventori_unit_a_vs_b(db: PgPool) {
+    let app = boot(db).await;
+    app.make_user("unit-a@ujian.test", "PEGAWAI").await;
+    app.set_jabatan("unit-a@ujian.test", Some("Unit A")).await;
+    let mut a = {
+        let mut c = app.client();
+        assert_eq!(c.login("unit-a@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        c
+    };
+
+    app.make_user("unit-b@ujian.test", "PEGAWAI").await;
+    app.set_jabatan("unit-b@ujian.test", Some("Unit B")).await;
+    let mut b = {
+        let mut c = app.client();
+        assert_eq!(c.login("unit-b@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        c
+    };
+
+    let ca = a
+        .post(
+            "/api/inventori/aset",
+            json!({ "kod": "UA-01", "nama": "Aset Unit A", "status": "AKTIF" }),
+        )
+        .await;
+    assert_eq!(ca.status, StatusCode::CREATED, "{}", ca.json);
+
+    let cb = b
+        .post(
+            "/api/inventori/aset",
+            json!({ "kod": "UB-01", "nama": "Aset Unit B", "status": "AKTIF" }),
+        )
+        .await;
+    assert_eq!(cb.status, StatusCode::CREATED, "{}", cb.json);
+
+    let la = a.get("/api/inventori/aset?q=UA-01").await;
+    assert_eq!(la.status, StatusCode::OK, "{}", la.json);
+    assert_eq!(la.json["total"], 1);
+
+    let cross = a.get("/api/inventori/aset?q=UB-01").await;
+    assert_eq!(cross.status, StatusCode::OK, "{}", cross.json);
+    assert_eq!(cross.json["total"], 0, "Unit A tidak patut nampak aset Unit B");
+
+    let mut super_c = app.logged_in("super-skop@ujian.test", "SUPER_ADMIN").await;
+    let all = super_c.get("/api/inventori/aset?q=U").await;
+    assert_eq!(all.status, StatusCode::OK, "{}", all.json);
+    assert!(all.json["total"].as_i64().unwrap_or(0) >= 2);
+}

@@ -1,7 +1,8 @@
-//! API dual-control (Super Admin).
+//! API + halaman dual-control (Super Admin).
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
+    response::Html,
     Json,
 };
 use serde::Deserialize;
@@ -9,19 +10,35 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::{
+    app::html_page,
     error::AppError,
     handlers::{audit, registry_crud},
-    middleware::{auth::SuperAdmin, ClientCtx},
+    middleware::{ClientCtx, SuperAdmin, SuperAdminPage},
     services::{dual_control, log_audit},
     state::AppState,
 };
 
-/// GET /api/admin/dual-control — senarai PENDING.
+const PAGE: &str = include_str!("../../templates/dual_control.html");
+
+/// GET /admin/dual-control
+pub async fn page(State(s): State<AppState>, SuperAdminPage(_): SuperAdminPage) -> Html<String> {
+    html_page(PAGE, &s.app_name)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+/// GET /api/admin/dual-control — senarai PENDING (atau `?status=all`).
 pub async fn list_pending(
     State(s): State<AppState>,
     SuperAdmin(_me): SuperAdmin,
+    Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
-    let items = dual_control::list_pending(&s.db, 50).await?;
+    let filter = q.status.as_deref().unwrap_or("pending");
+    let items = dual_control::list_actions(&s.db, filter, 50).await?;
     Ok(Json(json!({
         "dual_control_enabled": s.dual_control,
         "items": items,
@@ -49,8 +66,14 @@ pub async fn approve(
             audit::execute_purge_from_payload(&s, &me, &ctx, &row.payload).await
         }
         dual_control::ACTION_RETENTION_LUPUS => {
-            registry_crud::execute_retention_lupus_from_payload(&s, &me, &ctx, &row.payload)
-                .await
+            registry_crud::execute_retention_lupus_from_payload(&s, &me, &ctx, &row.payload).await
+        }
+        dual_control::ACTION_RETENTION_RUN => {
+            let r = crate::services::retention::run_once(&s.db).await?;
+            Ok(json!({
+                "status": "ok",
+                "result": r,
+            }))
         }
         other => Err(AppError::BadRequest(format!(
             "action_kod tidak dikenali: {other}"

@@ -65,15 +65,15 @@ async fn main() -> anyhow::Result<()> {
         );
     }
     if secure {
-        match std::env::var("INTEGRATION_SECRET_KEY") {
-            Ok(s) if s.len() >= 32 => {}
+        match samara_core::services::secrets::env_or_file("INTEGRATION_SECRET_KEY") {
+            Some(s) if s.len() >= 32 => {}
             _ => anyhow::bail!(
                 "INTEGRATION_SECRET_KEY (≥32 aksara) wajib apabila SESSION_SECURE=true \
-                 (eny Lucifer rahsia webhook)."
+                 (eny Lucifer rahsia webhook). Sokong INTEGRATION_SECRET_KEY_FILE."
             ),
         }
         // Elak seed admin dengan kata laluan lemah/lalai dalam produksi.
-        if let Ok(pw) = std::env::var("ADMIN_PASSWORD") {
+        if let Some(pw) = samara_core::services::secrets::env_or_file("ADMIN_PASSWORD") {
             if pw.len() < 12 {
                 anyhow::bail!(
                     "ADMIN_PASSWORD terlalu pendek (<12) apabila SESSION_SECURE=true. \
@@ -97,8 +97,8 @@ async fn main() -> anyhow::Result<()> {
     let session_cookie =
         std::env::var("SESSION_COOKIE").unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
 
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/samara_db".into());
+    let db_url = samara_core::services::secrets::env_or_file("DATABASE_URL")
+        .unwrap_or_else(|| "postgres://postgres:postgres@localhost:5432/samara_db".into());
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -116,8 +116,14 @@ async fn main() -> anyhow::Result<()> {
     run_app_migrations(&db, &app_migrator).await?;
     tracing::info!("✅ Migrasi selesai.");
 
-    let admin_emel = std::env::var("ADMIN_EMEL").unwrap_or_else(|_| "admin@samara.gov.my".into());
-    seed_super_admin(&db, &admin_emel, std::env::var("ADMIN_PASSWORD").ok()).await?;
+    let admin_emel = samara_core::services::secrets::env_or_file("ADMIN_EMEL")
+        .unwrap_or_else(|| "admin@samara.gov.my".into());
+    seed_super_admin(
+        &db,
+        &admin_emel,
+        samara_core::services::secrets::env_or_file("ADMIN_PASSWORD"),
+    )
+    .await?;
 
     // Kumpulan sidebar bertingkat (induk → anak)
     // Menu domain → PEGAWAI / PENGGUNA_LUARAN (bukan SUPER_ADMIN).
@@ -319,20 +325,24 @@ async fn main() -> anyhow::Result<()> {
     let (notif_tx, _) = broadcast::channel::<NotificationEvent>(256);
     peminjaman::spawn_lewat_watcher(db.clone(), notif_tx.clone());
 
-    let captcha_secret: Vec<u8> = match std::env::var("CAPTCHA_SECRET") {
-        Ok(s) if s.len() >= 16 => s.into_bytes(),
-        Ok(_) if secure => {
+    let captcha_secret: Vec<u8> = match samara_core::services::secrets::env_or_file("CAPTCHA_SECRET")
+    {
+        Some(s) if s.len() >= 16 => s.into_bytes(),
+        Some(_) if secure => {
             anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS.")
         }
-        Ok(_) => {
+        Some(_) => {
             tracing::warn!(
                 "⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara."
             );
             uuid::Uuid::new_v4().to_string().into_bytes()
         }
-        Err(_) => {
+        None => {
             if secure {
-                anyhow::bail!("CAPTCHA_SECRET wajib ditetapkan (≥16 aksara) dalam mod HTTPS.");
+                anyhow::bail!(
+                    "CAPTCHA_SECRET wajib ditetapkan (≥16 aksara) dalam mod HTTPS \
+                     (atau CAPTCHA_SECRET_FILE)."
+                );
             }
             uuid::Uuid::new_v4().to_string().into_bytes()
         }

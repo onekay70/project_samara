@@ -5,9 +5,10 @@
 param(
     [string]$DatabaseUrl = $env:DATABASE_URL,
     [string]$UploadDir = $(if ($env:UPLOAD_DIR) { $env:UPLOAD_DIR } else { "data/uploads" }),
-    [string]$OutDir = "backups",
+    [string]$OutDir = $(if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { "backups" }),
     [string]$PgBin = $(if ($env:PGBIN) { $env:PGBIN } else { "C:\Program Files\PostgreSQL\17\bin" }),
-    [int]$Keep = 14
+    [string]$Offsite = $(if ($env:BACKUP_OFFSITE_REMOTE) { $env:BACKUP_OFFSITE_REMOTE } else { "" }),
+    [int]$Keep = $(if ($env:BACKUP_KEEP) { [int]$env:BACKUP_KEEP } else { 14 })
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,8 +33,42 @@ if (Test-Path $UploadDir) {
     Write-Host "UPLOAD_DIR tiada ($UploadDir) — skip."
 }
 
+# Checksum
+Get-FileHash -Algorithm SHA256 $dump |
+    ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $dump -Leaf)" } |
+    Set-Content -Encoding ascii "$dump.sha256"
+
+# Offsite (rclone / aws) jika ditetapkan
+if ($Offsite) {
+    $tool = if ($env:BACKUP_OFFSITE_TOOL) { $env:BACKUP_OFFSITE_TOOL } else { "auto" }
+    $require = ($env:BACKUP_REQUIRE_OFFSITE -match '^(1|true|yes|on)$')
+    $ok = $false
+    if ($tool -eq "auto" -or $tool -eq "rclone") {
+        if (Get-Command rclone -ErrorAction SilentlyContinue) {
+            rclone copy $dump "$Offsite/"
+            if ($LASTEXITCODE -eq 0) { rclone copy "$dump.sha256" "$Offsite/"; $ok = $true }
+        }
+    }
+    if (-not $ok -and ($tool -eq "auto" -or $tool -eq "aws")) {
+        if (Get-Command aws -ErrorAction SilentlyContinue) {
+            aws s3 cp $dump ("{0}/{1}" -f $Offsite.TrimEnd('/'), (Split-Path $dump -Leaf))
+            if ($LASTEXITCODE -eq 0) { $ok = $true }
+        }
+    }
+    if (-not $ok) {
+        $msg = "Offsite gagal (remote=$Offsite)"
+        if ($require) { throw $msg } else { Write-Warning $msg }
+    } else {
+        Write-Host "Offsite → $Offsite"
+    }
+}
+
 # Putar fail lama
 Get-ChildItem $OutDir -Filter "samara-*.dump" |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -Skip $Keep |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem $OutDir -Filter "samara-*.dump.sha256" |
     Sort-Object LastWriteTime -Descending |
     Select-Object -Skip $Keep |
     Remove-Item -Force -ErrorAction SilentlyContinue

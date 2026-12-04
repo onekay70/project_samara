@@ -10,17 +10,18 @@ use crate::error::AppError;
 
 pub const ACTION_AUDIT_PURGE: &str = "audit.purge";
 pub const ACTION_RETENTION_LUPUS: &str = "registry.retention_lupus";
+pub const ACTION_RETENTION_RUN: &str = "system.retention_run";
 
 const TTL_HOURS: i64 = 24;
 
 /// `DUAL_CONTROL` env; jika tiada → ikut `SESSION_SECURE`.
 pub fn dual_control_from_env(secure: bool) -> bool {
-    match std::env::var("DUAL_CONTROL") {
-        Ok(v) => matches!(
+    match crate::services::secrets::env_or_file("DUAL_CONTROL") {
+        Some(v) => matches!(
             v.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "yes" | "on"
         ),
-        Err(_) => secure,
+        None => secure,
     }
 }
 
@@ -66,41 +67,89 @@ pub async fn get(db: &PgPool, id: Uuid) -> Result<DualAction, AppError> {
     .ok_or(AppError::NotFound)
 }
 
-pub async fn list_pending(db: &PgPool, limit: i64) -> Result<Vec<Value>, AppError> {
-    // Tamat tempoh → EXPIRED
+async fn expire_stale(db: &PgPool) -> Result<(), AppError> {
     let _ = sqlx::query(
         "UPDATE dual_control_actions SET status = 'EXPIRED'
          WHERE status = 'PENDING' AND expires_at < NOW()",
     )
     .execute(db)
     .await?;
+    Ok(())
+}
 
-    let rows: Vec<(Uuid, String, Value, Uuid, String, chrono::DateTime<Utc>, chrono::DateTime<Utc>)> =
+/// `pending` = hanya PENDING; `all` = sejarah terkini.
+pub async fn list_actions(
+    db: &PgPool,
+    status_filter: &str,
+    limit: i64,
+) -> Result<Vec<Value>, AppError> {
+    expire_stale(db).await?;
+    let limit = limit.clamp(1, 100);
+    let pending_only = !matches!(status_filter.trim().to_ascii_lowercase().as_str(), "all" | "history");
+
+    let rows: Vec<(
+        Uuid,
+        String,
+        Value,
+        Uuid,
+        Option<String>,
+        String,
+        chrono::DateTime<Utc>,
+        chrono::DateTime<Utc>,
+        Option<Uuid>,
+        Option<String>,
+    )> = if pending_only {
         sqlx::query_as(
-            r#"SELECT id, action_kod, payload, requested_by, status, requested_at, expires_at
-               FROM dual_control_actions
-               WHERE status = 'PENDING'
-               ORDER BY requested_at DESC
+            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel,
+                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel
+               FROM dual_control_actions d
+               LEFT JOIN users u ON u.id = d.requested_by
+               LEFT JOIN users a ON a.id = d.approved_by
+               WHERE d.status = 'PENDING'
+               ORDER BY d.requested_at DESC
                LIMIT $1"#,
         )
-        .bind(limit.clamp(1, 100))
+        .bind(limit)
         .fetch_all(db)
-        .await?;
+        .await?
+    } else {
+        sqlx::query_as(
+            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel,
+                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel
+               FROM dual_control_actions d
+               LEFT JOIN users u ON u.id = d.requested_by
+               LEFT JOIN users a ON a.id = d.approved_by
+               ORDER BY d.requested_at DESC
+               LIMIT $1"#,
+        )
+        .bind(limit)
+        .fetch_all(db)
+        .await?
+    };
 
     Ok(rows
         .into_iter()
-        .map(|(id, kod, payload, by, status, at, exp)| {
-            json!({
-                "id": id,
-                "action_kod": kod,
-                "payload": payload,
-                "requested_by": by,
-                "status": status,
-                "requested_at": at,
-                "expires_at": exp,
-            })
-        })
+        .map(
+            |(id, kod, payload, by, by_emel, status, at, exp, approved_by, approved_emel)| {
+                json!({
+                    "id": id,
+                    "action_kod": kod,
+                    "payload": payload,
+                    "requested_by": by,
+                    "requested_by_emel": by_emel,
+                    "status": status,
+                    "requested_at": at,
+                    "expires_at": exp,
+                    "approved_by": approved_by,
+                    "approved_by_emel": approved_emel,
+                })
+            },
+        )
         .collect())
+}
+
+pub async fn list_pending(db: &PgPool, limit: i64) -> Result<Vec<Value>, AppError> {
+    list_actions(db, "pending", limit).await
 }
 
 pub async fn mark_executed(
@@ -213,5 +262,30 @@ pub fn pending_response(id: Uuid, action_kod: &str) -> Value {
         "action_kod": action_kod,
         "mesej": "Menunggu kelulusan Super Admin lain (dual-control). Sah dalam 24 jam.",
         "approve_url": format!("/api/admin/dual-control/{id}/approve"),
+        "ui_url": "/admin/dual-control",
     })
+}
+
+/// Notifikasi Super lain (kecuali pemohon).
+pub async fn notify_supers(
+    state: &crate::state::AppState,
+    dual_id: Uuid,
+    action_kod: &str,
+    requester: Uuid,
+) {
+    let Ok(mut ids) = crate::services::notifications::admin_recipient_ids(&state.db).await else {
+        return;
+    };
+    ids.retain(|id| *id != requester);
+    if ids.is_empty() {
+        return;
+    }
+    let _ = crate::services::notifications::emit_to_users(
+        state,
+        crate::models::notif_kinds::DUAL_CONTROL,
+        "Dual-control menunggu kelulusan",
+        &format!("{action_kod} · {dual_id} — buka /admin/dual-control"),
+        &ids,
+    )
+    .await;
 }

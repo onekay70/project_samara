@@ -146,21 +146,31 @@ async fn list(
     if let Some(st) = status { validate_status(st)?; }
     if let Some(j) = jenis { validate_jenis(j)?; }
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM penyelenggaraan p
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by_col("p.created_by", 4);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM penyelenggaraan p
            LEFT JOIN inventori_aset a ON a.id = p.aset_id
            WHERE ($1::text IS NULL OR p.tajuk ILIKE '%'||$1||'%' OR COALESCE(a.kod,'') ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR p.status = $2)
-             AND ($3::text IS NULL OR p.jenis = $3)"#,
-    ).bind(needle).bind(status).bind(jenis).fetch_one(&s.db).await?;
+             AND ($3::text IS NULL OR p.jenis = $3)
+             {scope_sql}"
+    )).bind(needle).bind(status).bind(jenis)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .fetch_one(&s.db).await?;
 
     let rows: Vec<Rekod> = sqlx::query_as(&format!(
         "{SELECT}
          WHERE ($1::text IS NULL OR p.tajuk ILIKE '%'||$1||'%' OR COALESCE(a.kod,'') ILIKE '%'||$1||'%')
            AND ($2::text IS NULL OR p.status = $2)
            AND ($3::text IS NULL OR p.jenis = $3)
-         ORDER BY p.updated_at DESC LIMIT $4 OFFSET $5"
-    )).bind(needle).bind(status).bind(jenis).bind(pp).bind(offset).fetch_all(&s.db).await?;
+           {scope_sql}
+         ORDER BY p.updated_at DESC LIMIT $8 OFFSET $9"
+    )).bind(needle).bind(status).bind(jenis)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(pp).bind(offset).fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({ "data": rows, "page": page, "per_page": pp, "total": total, "total_pages": pages.max(1) })))
@@ -169,9 +179,17 @@ async fn list(
 async fn aset_pilihan(State(s): State<AppState>, u: AuthUser) -> Result<Json<Vec<AsetPilihan>>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
-    let rows = sqlx::query_as(
-        "SELECT id, kod, nama, status FROM inventori_aset ORDER BY kod LIMIT 500",
-    ).fetch_all(&s.db).await?;
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(1);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+    let rows = sqlx::query_as(&format!(
+        "SELECT id, kod, nama, status FROM inventori_aset
+         WHERE TRUE {scope_sql}
+         ORDER BY kod LIMIT 500"
+    ))
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .fetch_all(&s.db)
+    .await?;
     Ok(Json(rows))
 }
 
@@ -180,7 +198,11 @@ async fn get_one(State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -
     require_lihat(&u)?;
     let row: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
         .bind(id).fetch_optional(&s.db).await?;
-    Ok(Json(row.ok_or(AppError::NotFound)?))
+    let row = row.ok_or(AppError::NotFound)?;
+    let cb = row.created_by.unwrap_or(Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(&u, cb, cj.as_deref(), true)?;
+    Ok(Json(row))
 }
 
 async fn create(

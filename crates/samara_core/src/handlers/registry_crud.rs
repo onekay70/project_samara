@@ -19,7 +19,9 @@ use crate::{
     error::AppError,
     middleware::{AuthUser, ClientCtx, PageUser},
     services::{
+        crypto::{self, DOMAIN_FIELD},
         csv::safe_cell as csv_cell,
+        jabatan_scope::{push_filter_jabatan, push_jabatan_scope},
         letterhead::{self, fail_number, surat_sig, surat_sig_ok, to_public_json},
         log_audit,
         module_registry::{
@@ -100,56 +102,6 @@ fn authorize_read(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
 
 fn authorize_write(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
     authorize_urus(&user.permissions, &user.roles, user.is_super(), m)
-}
-
-/// Jabatan aktor (dipangkas); `None` = tiada unit → skop rekod sendiri.
-fn actor_jabatan(u: &AuthUser) -> Option<String> {
-    u.jabatan
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
-/// Skop jabatan (Fasa N). Super bypass. Tiada jabatan → `created_by = self`.
-fn push_jabatan_scope(qb: &mut QueryBuilder<Postgres>, u: &AuthUser) {
-    if u.is_super() {
-        return;
-    }
-    match actor_jabatan(u) {
-        None => {
-            qb.push(" AND created_by = ");
-            qb.push_bind(u.id);
-        }
-        Some(j) => {
-            qb.push(
-                " AND EXISTS (SELECT 1 FROM users cu WHERE cu.id = created_by \
-                 AND NULLIF(BTRIM(cu.jabatan), '') = ",
-            );
-            qb.push_bind(j);
-            qb.push(")");
-        }
-    }
-}
-
-/// Penapis jabatan (Fasa P) — Super Admin sahaja; diabaikan untuk lain.
-fn push_filter_jabatan(
-    qb: &mut QueryBuilder<Postgres>,
-    u: &AuthUser,
-    jabatan: Option<&str>,
-) {
-    if !u.is_super() {
-        return;
-    }
-    let Some(j) = jabatan.map(str::trim).filter(|s| !s.is_empty()) else {
-        return;
-    };
-    qb.push(
-        " AND EXISTS (SELECT 1 FROM users cu WHERE cu.id = created_by \
-         AND NULLIF(BTRIM(cu.jabatan), '') = ",
-    );
-    qb.push_bind(j.to_string());
-    qb.push(")");
 }
 
 /// Penapis layak lupus mengikut `created_at + retention_years`.
@@ -259,7 +211,44 @@ fn col_list(fields: &[FieldSpec]) -> String {
     cols
 }
 
-fn row_to_json(row: &sqlx::postgres::PgRow, fields: &[FieldSpec]) -> Result<Value, AppError> {
+fn field_crypto_key(state: &AppState) -> Vec<u8> {
+    crypto::field_key_material(state.captcha_secret.as_slice())
+}
+
+fn encrypt_sensitive_value(
+    state: &AppState,
+    f: &FieldSpec,
+    val: Value,
+) -> Result<Value, AppError> {
+    if !f.sensitive {
+        return Ok(val);
+    }
+    let Some(plain) = val.as_str() else {
+        return Ok(val);
+    };
+    if plain.is_empty() || crypto::is_encrypted(plain) {
+        return Ok(val);
+    }
+    let enc = crypto::encrypt(DOMAIN_FIELD, &field_crypto_key(state), plain)?;
+    Ok(Value::String(enc))
+}
+
+fn decrypt_sensitive_str(state: &AppState, f: &FieldSpec, s: Option<String>) -> Option<String> {
+    let s = s?;
+    if !f.sensitive || !crypto::is_encrypted(&s) {
+        return Some(s);
+    }
+    match crypto::decrypt(DOMAIN_FIELD, &field_crypto_key(state), &s) {
+        Ok(pt) => Some(pt),
+        Err(_) => Some(s), // jangan rosakkan paparan jika kunci berbeza
+    }
+}
+
+fn row_to_json(
+    state: &AppState,
+    row: &sqlx::postgres::PgRow,
+    fields: &[FieldSpec],
+) -> Result<Value, AppError> {
     let mut map = Map::new();
     let id: Uuid = row.try_get("id")?;
     map.insert("id".into(), json!(id));
@@ -272,7 +261,7 @@ fn row_to_json(row: &sqlx::postgres::PgRow, fields: &[FieldSpec]) -> Result<Valu
             | FieldType::File
             | FieldType::Select => {
                 let s: Option<String> = row.try_get(f.name.as_str())?;
-                json!(s)
+                json!(decrypt_sensitive_str(state, f, s))
             }
             FieldType::Integer => {
                 let n: Option<i64> = row.try_get(f.name.as_str())?;
@@ -479,8 +468,12 @@ pub async fn export_csv(
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
 
-    let searchable: Vec<&FieldSpec> = m.fields.iter().filter(|f| f.searchable).collect();
-    let needle =
+    let searchable: Vec<&FieldSpec> = m
+        .fields
+        .iter()
+        .filter(|f| f.searchable && !f.sensitive)
+        .collect();
+        let needle =
         q.q.as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -513,7 +506,7 @@ pub async fn export_csv(
     let rows = list_qb.build().fetch_all(&s.db).await?;
     let mut data = Vec::with_capacity(rows.len());
     for row in &rows {
-        data.push(row_to_json(row, &m.fields)?);
+        data.push(row_to_json(&s, row, &m.fields)?);
     }
     enrich_registry_rows(&s.db, &mut data, years).await?;
 
@@ -710,8 +703,12 @@ pub async fn list(
         ));
     }
 
-    let searchable: Vec<&FieldSpec> = m.fields.iter().filter(|f| f.searchable).collect();
-    let cols = col_list(&m.fields);
+    let searchable: Vec<&FieldSpec> = m
+        .fields
+        .iter()
+        .filter(|f| f.searchable && !f.sensitive)
+        .collect();
+        let cols = col_list(&m.fields);
 
     // COUNT
     let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -752,7 +749,7 @@ pub async fn list(
     let rows = list_qb.build().fetch_all(&s.db).await?;
     let mut data = Vec::with_capacity(rows.len());
     for row in &rows {
-        data.push(row_to_json(row, &m.fields)?);
+        data.push(row_to_json(&s, row, &m.fields)?);
     }
     enrich_registry_rows(&s.db, &mut data, years).await?;
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
@@ -785,7 +782,7 @@ pub async fn get_one(
         .fetch_optional(&s.db)
         .await?
         .ok_or(AppError::NotFound)?;
-    let mut data = vec![row_to_json(&row, &m.fields)?];
+    let mut data = vec![row_to_json(&s, &row, &m.fields)?];
     enrich_registry_rows(&s.db, &mut data, retention_years_of(&m)).await?;
     Ok(Json(data.remove(0)))
 }
@@ -942,6 +939,13 @@ pub async fn retention_purge(
             u.id,
         )
         .await?;
+        crate::services::dual_control::notify_supers(
+            &s,
+            id,
+            crate::services::dual_control::ACTION_RETENTION_LUPUS,
+            u.id,
+        )
+        .await;
         log_audit(
             &s.db,
             Some(u.id),
@@ -991,7 +995,8 @@ pub async fn create(
         if coerced.is_null() && !f.required {
             continue;
         }
-        values.push((f.name.clone(), f.field_type, coerced));
+        let stored = encrypt_sensitive_value(&s, f, coerced)?;
+        values.push((f.name.clone(), f.field_type, stored));
     }
 
     let id = Uuid::new_v4();
@@ -1014,7 +1019,7 @@ pub async fn create(
     qb.push(col_list(&m.fields).as_str());
 
     let row = qb.build().fetch_one(&s.db).await?;
-    let out = row_to_json(&row, &m.fields)?;
+    let out = row_to_json(&s, &row, &m.fields)?;
 
     log_audit(
         &s.db,
@@ -1122,7 +1127,7 @@ pub async fn update(
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(AppError::NotFound)?;
-        let cur = row_to_json(&row, &m.fields)?;
+        let cur = row_to_json(&s, &row, &m.fields)?;
         if let Some(cur_obj) = cur.as_object() {
             for f in &m.fields {
                 if let Some(parent) = f.lookup_parent.as_deref() {
@@ -1151,7 +1156,8 @@ pub async fn update(
             continue;
         }
         let coerced = coerce_field_value(f, obj.get(&f.name))?;
-        values.push((f.name.clone(), f.field_type, coerced));
+        let stored = encrypt_sensitive_value(&s, f, coerced)?;
+        values.push((f.name.clone(), f.field_type, stored));
     }
     if values.is_empty() {
         return Err(AppError::BadRequest("tiada medan untuk dikemaskini".into()));
@@ -1210,7 +1216,7 @@ pub async fn update(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AppError::NotFound)?;
-    let out = row_to_json(&row, &m.fields)?;
+    let out = row_to_json(&s, &row, &m.fields)?;
     tx.commit().await?;
 
     for old in replace_old {

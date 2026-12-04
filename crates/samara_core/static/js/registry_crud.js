@@ -463,6 +463,10 @@
       toast(rj.ralat || 'Lupus gagal', false);
       return;
     }
+    if (rj.status === 'pending_dual') {
+      toast('Menunggu dual-control — buka /admin/dual-control', true);
+      return;
+    }
     toast(`Dilupus: ${rj.purged ?? 0}`, true);
     load(1);
   });

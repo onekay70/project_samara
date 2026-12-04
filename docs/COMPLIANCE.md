@@ -11,31 +11,35 @@ Guna sebagai lampiran UAT / pen-test / semakan dalaman.
 | RBAC | Need-to-know | Peranan data + kebenaran; menu ditapis; `admin.akses` vs `*` | `services/rbac.rs`, migrasi roles |
 | SoD | Segregation of duties | `governance.sod` + `{kod}.lulus` | `module_registry.rs`, UAT_GOV |
 | Klasifikasi | Klasifikasi maklumat | TERBUKA/TERHAD/SULIT/RAHSIA — **enforce** baca/tulis + label surat | `assert_classification_access` |
+| Enkripsi medan | At-rest medan sensitif | `FieldSpec.sensitive` → AES-GCM `enc:v1:` (`FIELD_ENCRYPTION_KEY`) | `services/crypto.rs`, registry CRUD |
 | Audit trail | Akauntabiliti | `audit_trails`, UI/CSV, purge confirm, retention | `services/audit.rs`, `/admin/audit` |
 | Retensi | Had simpan | Polisi DB + lupus Super | `services/retention.rs`, Fasa P |
 | Enkripsi transit | Keselamatan saluran | TLS reverse-proxy; `SESSION_SECURE` + HSTS | `app.rs`, DEPLOY |
-| Enkripsi at-rest (app) | Rahsia sensitif | AES-GCM `enc:v1:` (TOTP/webhook); DB TDE = infra | `INTEGRATION_SECRET_KEY` |
+| Enkripsi at-rest (app) | Rahsia sensitif | AES-GCM `enc:v1:` (TOTP/webhook/medan); DB TDE = infra | `INTEGRATION_SECRET_KEY` |
 | CSP / XSS | Kawalan aplikasi web | Nonce skrip + style-elem; style-attr inline terhad | `middleware/csp.rs` |
 | CSRF | Permintaan silang | Semakan Origin | `middleware/origin_check.rs` |
-| Backup / DR | Kesinambungan | Skrip dump + drill suku tahunan (manual) | `scripts/backup.*`, DEPLOY |
+| Backup / DR | Kesinambungan | Dump + checksum + offsite (`BACKUP_OFFSITE_*`); RPO≤24j / RTO≤4j; drill | `scripts/backup*`, `restore-drill.sh` |
 | Logging / monitor | Pengesanan | `tracing` + `LOG_JSON`; `/metrics` / `/api/admin/metrics` | `services/metrics.rs` |
 | SSO logout | Penamatan sesi IdP | RP-initiated bila `end_session_endpoint` wujud | `OidcRuntime::build_logout_url` |
 | Hak subjek data | PDPA access/correction | Profil pengguna (`/api/auth/profile`); padam akaun = proses admin | UI Profil Saya |
-| Notifikasi pelanggaran | PDPA breach | **Belum** alur automatik — prosedur jabatan | Residual risk |
-| Dual-control | Dual custody | Purge audit + lupus retensi: Super A mohon, Super B lulus | `dual_control_actions`, `DUAL_CONTROL` |
-| a11y smoke | Ketercapaian | Playwright + axe pada `/login` (CI e2e) | `e2e/` |
+| Notifikasi pelanggaran | PDPA breach | Daftar `/admin/insiden` + runbook 72j PDP | `INCIDENT_RESPONSE.md` |
+| Dual-control | Dual custody | Purge / lupus / retention-run: Super A→B; UI `/admin/dual-control` | `dual_control_actions` |
+| Rahsia | Kawalan kunci | `NAME_FILE` / Docker secrets | `services/secrets.rs`, compose contoh |
+| a11y smoke | Ketercapaian | Playwright + axe pada `/login` + halaman admin (CI e2e) | `e2e/` |
 
 ## Residual risk (akui)
 
-1. Tiada Vault/KMS pusat — rahsia masih boleh dalam `.env` / Docker secrets.
-2. Backup belum job terurus cloud; RPO/RTO ditentukan ops jabatan.
-3. Tiada e2e browser / axe WCAG dalam CI.
-4. Klasifikasi = kawalan aplikasi, **bukan** enkripsi medan mengikut kelas.
+1. Tiada Vault/KMS pusat — kunci masih fail/env (bukan HSM); putar manual.
+2. Offsite backup bergantung ops (rclone/AWS/SCP dikonfigur jabatan) — bukan SaaS terurus.
+3. E2E login+SoD+MFA penuh masih nipis (smoke admin + awam).
+4. Enkripsi medan opt-in per `sensitive`; klasifikasi sahaja tidak auto-encrypt semua lajur.
 5. OIDC logout bergantung sokongan IdP (`end_session_endpoint`).
+6. Pemakluman PDP/subjek = prosedur manusia; SAMARA hanya jejak tarikh.
 
 ## Semakan berkala
 
-- [ ] Drill restore (DEPLOY) direkod
-- [ ] Putar `CAPTCHA_SECRET` / `INTEGRATION_SECRET_KEY`
+- [ ] Drill restore (`restore-drill.sh`) direkod
+- [ ] Putar `CAPTCHA_SECRET` / `INTEGRATION_SECRET_KEY` / `FIELD_ENCRYPTION_KEY`
 - [ ] Semak senarai Super Admin + MFA aktif
 - [ ] Eksport audit untuk SIEM (jika diminta)
+- [ ] Semak insiden terbuka di `/admin/insiden`

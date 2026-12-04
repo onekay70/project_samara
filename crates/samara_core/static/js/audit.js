@@ -298,6 +298,10 @@ $('btn-purge')?.addEventListener('click', async () => {
     msg.textContent = (data && data.ralat) || 'Gagal.';
     return;
   }
+  if (data && data.status === 'pending_dual') {
+    msg.innerHTML = `Menunggu dual-control (${esc(data.dual_id || '')}). <a href="/admin/dual-control">Buka panel</a>`;
+    return;
+  }
   msg.textContent = `Dipadam: audit ${data.audit_deleted}, mail ${data.mail_deleted}.`;
   muatRingkas();
   state.audit.loaded = false;
@@ -338,6 +342,10 @@ $('btn-ret-run')?.addEventListener('click', async () => {
   const { ok, data } = await jfetch('/api/admin/retention/run', { method: 'POST' });
   if (!ok) {
     msg.textContent = (data && data.ralat) || 'Gagal.';
+    return;
+  }
+  if (data && data.status === 'pending_dual') {
+    msg.innerHTML = `Menunggu dual-control. <a href="/admin/dual-control">Buka panel</a>`;
     return;
   }
   const r = data.result || {};

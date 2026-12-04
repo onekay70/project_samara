@@ -31,6 +31,8 @@ pub mod notif_kinds {
     pub const NEW_EXTERNAL_USER: &str = "new_external_user";
     pub const DOMAIN_ALERT: &str = "domain_alert";
     pub const PASSWORD_RESET: &str = "password_reset_request";
+    pub const DUAL_CONTROL: &str = "dual_control";
+    pub const INCIDENT: &str = "security_incident";
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

@@ -104,11 +104,11 @@ async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
 //  SMTP helpers
 // ---------------------------------------------------------------------
 fn build_transport() -> Option<AsyncSmtpTransport<Tokio1Executor>> {
-    let host = std::env::var("SMTP_HOST").ok()?;
+    let host = crate::services::secrets::env_or_file("SMTP_HOST")?;
     let port: u16 = std::env::var("SMTP_PORT")
         .ok().and_then(|p| p.parse().ok()).unwrap_or(587);
-    let user = std::env::var("SMTP_USER").ok();
-    let pass = std::env::var("SMTP_PASS").ok();
+    let user = crate::services::secrets::env_or_file("SMTP_USER");
+    let pass = crate::services::secrets::env_or_file("SMTP_PASS");
 
     let mut builder = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
         .ok()?

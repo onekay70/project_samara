@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dual-Control · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Dual-Control</div>
+      </div>
+    </div>
+    {{ADMIN_TOPCHROME}}
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main id="main-content" class="container admin-fluid" tabindex="-1">
+    <div class="page-head">
+      <h1>Dual-Control</h1>
+      <p>Permintaan tindakan merosakkan (purge audit / lupus retensi) — Super A mohon, Super B lulus.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-body" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+        <span class="tag" id="dc-flag">…</span>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="pending" id="tab-pending">Menunggu</button>
+          <button type="button" class="tab" data-tab="all" id="tab-all">Sejarah</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh">Muat semula</button>
+        <span class="meta" id="dc-msg" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2 id="tbl-title">Menunggu kelulusan</h2></div>
+      <div class="tbl-wrap">
+        <table class="tbl" id="dc-tbl">
+          <thead>
+            <tr>
+              <th>Tindakan</th>
+              <th>Ringkasan</th>
+              <th>Pemohon</th>
+              <th>Dimohon</th>
+              <th>Tamat / Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="dc-body">
+            <tr><td colspan="6" class="meta">Memuat…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
+{{ADMIN_SCRIPTS}}
+<script src="/static/js/dual_control.js"></script>
+</body>
+</html>

@@ -170,7 +170,7 @@ const ADMIN_SCRIPTS: &str = include_str!("../templates/partials/admin_scripts.ht
 const ICON_SPRITE: &str = include_str!("../templates/partials/icon_sprite.svg");
 
 /// Query bust untuk CSS/JS kritikal (elak browser cache lama rosakkan tema/UI).
-const ASSET_V: &str = "20261204e";
+const ASSET_V: &str = "20261204g";
 
 /// Ganti `{{APP_NAME}}` (+ chrome admin jika templat ada penanda) dalam HTML statik.
 /// Sprite ikon: `{{ICON_SPRITE}}` atau auto-suntik sekali selepas `<body…>` jika tiada penanda.

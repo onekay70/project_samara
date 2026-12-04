@@ -158,6 +158,7 @@ pub async fn create_pengguna(
     }
 
     let hash = hash_password_async(p.kata_laluan.clone()).await?;
+    crate::handlers::jabatan::validate_jabatan_nama(&state.db, p.jabatan.as_deref()).await?;
 
     // ⭐ Transaction — semua DALAM tx
     let mut tx = state.db.begin().await?;
@@ -355,6 +356,7 @@ pub async fn update_pengguna(
         _ => None,
     };
     let ubah_pw = hash_opt.is_some();
+    crate::handlers::jabatan::validate_jabatan_nama(&state.db, p.jabatan.as_deref()).await?;
 
     // ⭐ Transaction
     let mut tx = state.db.begin().await?;

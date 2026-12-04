@@ -103,6 +103,7 @@
             <span>Lookup / options</span>
             <span style="text-align:center;">Wajib</span>
             <span style="text-align:center;">Cari</span>
+            <span style="text-align:center;">Sensitif</span>
             <span></span>
           </div>
         </div>
@@ -217,10 +218,19 @@ BATAL:</textarea>
       <div class="wz-check">
         <input type="checkbox" class="f-search" ${f.searchable?'checked':''} aria-label="Boleh dicari" />
       </div>
+      <div class="wz-check">
+        <input type="checkbox" class="f-sens" ${f.sensitive?'checked':''} aria-label="Sensitif (disulitkan)" title="Sensitif at-rest" />
+      </div>
       <div>
         <button type="button" class="btn btn-ghost btn-sm f-del">Buang</button>
       </div>`;
     wrap.querySelector('.f-del').onclick = () => wrap.remove();
+    wrap.querySelector('.f-sens')?.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        const s = wrap.querySelector('.f-search');
+        if (s) s.checked = false;
+      }
+    });
     return wrap;
   }
 
@@ -317,11 +327,13 @@ BATAL:</textarea>
       const type = row.querySelector('.f-type').value;
       const extra = row.querySelector('.f-extra').value.trim();
       const label = row.querySelector('.f-label')?.value.trim();
+      const sensitive = !!(row.querySelector('.f-sens')?.checked) && (type === 'text' || type === 'textarea');
       const o = {
         name: row.querySelector('.f-name').value.trim(),
         type,
         required: row.querySelector('.f-req').checked,
-        searchable: type === 'file' ? false : row.querySelector('.f-search').checked,
+        searchable: type === 'file' || sensitive ? false : row.querySelector('.f-search').checked,
+        sensitive,
       };
       if (label) o.label = label;
       if (type === 'select') {

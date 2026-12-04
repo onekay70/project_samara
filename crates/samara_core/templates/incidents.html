@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Insiden Keselamatan · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Insiden Keselamatan</div>
+      </div>
+    </div>
+    {{ADMIN_TOPCHROME}}
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main id="main-content" class="container admin-fluid" tabindex="-1">
+    <div class="page-head">
+      <h1>Insiden Keselamatan / PDPA</h1>
+      <p>Daftar dan jejak pelanggaran — prosedur jabatan (lihat <code>docs/INCIDENT_RESPONSE.md</code>). Sasaran pemakluman PDP: 72 jam selepas dikesan.</p>
+    </div>
+
+    <div class="form-rail">
+      <div class="card">
+        <div class="card-head"><h2>Lapor insiden</h2></div>
+        <div class="card-body grid-2">
+          <div class="field">
+            <label for="tajuk">Tajuk</label>
+            <input id="tajuk" class="input" maxlength="200" />
+          </div>
+          <div class="field">
+            <label for="kategori">Kategori</label>
+            <select id="kategori" class="input">
+              <option value="PDPA_BREACH">PDPA / pelanggaran data</option>
+              <option value="AKSES_TIDAK_SAH">Akses tidak sah</option>
+              <option value="HILANG_DATA">Hilang data</option>
+              <option value="LAIN">Lain-lain</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tahap">Tahap</label>
+            <select id="tahap" class="input">
+              <option>RENDAH</option>
+              <option selected>SEDERHANA</option>
+              <option>TINGGI</option>
+              <option>KRITIKAL</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bilangan_subjek">Bil. subjek data (anggaran)</label>
+            <input id="bilangan_subjek" class="input" type="number" min="0" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label for="keterangan">Keterangan</label>
+            <textarea id="keterangan" class="input" rows="3"></textarea>
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label for="data_terjejas">Data terjejas</label>
+            <textarea id="data_terjejas" class="input" rows="2" placeholder="cth. IC, emel, nombor telefon"></textarea>
+          </div>
+          <div>
+            <button type="button" class="btn btn-primary" id="btn-create">Daftar</button>
+            <span class="meta" id="create-msg" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2>Senarai</h2>
+          <select id="filter-status" class="input" style="width:auto;">
+            <option value="">Semua status</option>
+            <option>DILAPOR</option>
+            <option>SIASATAN</option>
+            <option>DIKONTAIN</option>
+            <option>DIPERAKU</option>
+            <option>DITUTUP</option>
+          </select>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Kod</th>
+                <th>Tajuk</th>
+                <th>Tahap</th>
+                <th>Status</th>
+                <th>PDP</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="inc-body"><tr><td colspan="6" class="meta">Memuat…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<footer class="foot">© 2026 {{APP_NAME}}</footer>
+{{ADMIN_SCRIPTS}}
+<script src="/static/js/incidents.js"></script>
+</body>
+</html>

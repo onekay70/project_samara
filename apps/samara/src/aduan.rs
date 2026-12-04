@@ -210,18 +210,19 @@ async fn list(
     if let Some(st) = status {
         validate_status(st)?;
     }
-    let own_only = !is_pengurus(&u);
-    let owner = if own_only { Some(u.id) } else { None };
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, is_pengurus(&u));
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM aduan
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM aduan
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR perihal ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)
-             AND ($3::uuid IS NULL OR created_by = $3)"#,
-    )
+             {scope_sql}"
+    ))
     .bind(needle)
     .bind(status)
-    .bind(owner)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_one(&s.db)
     .await?;
 
@@ -229,12 +230,12 @@ async fn list(
         "{SELECT}
          WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR perihal ILIKE '%'||$1||'%')
            AND ($2::text IS NULL OR status = $2)
-           AND ($3::uuid IS NULL OR created_by = $3)
-         ORDER BY created_at DESC LIMIT $4 OFFSET $5"
+           {scope_sql}
+         ORDER BY created_at DESC LIMIT $7 OFFSET $8"
     ))
     .bind(needle)
     .bind(status)
-    .bind(owner)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .bind(pp)
     .bind(offset)
     .fetch_all(&s.db)
@@ -263,9 +264,13 @@ async fn get_one(
         .fetch_optional(&s.db)
         .await?;
     let row = row.ok_or(AppError::NotFound)?;
-    if !is_pengurus(&u) && row.created_by != u.id {
-        return Err(AppError::Forbidden);
-    }
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, row.created_by).await?;
+    samara_core::services::jabatan_scope::assert_record_access(
+        &u,
+        row.created_by,
+        cj.as_deref(),
+        is_pengurus(&u),
+    )?;
     Ok(Json(row))
 }
 
@@ -285,9 +290,13 @@ async fn list_tindakan(
     let Some((created_by,)) = owner else {
         return Err(AppError::NotFound);
     };
-    if !is_pengurus(&u) && created_by != u.id {
-        return Err(AppError::Forbidden);
-    }
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, created_by).await?;
+    samara_core::services::jabatan_scope::assert_record_access(
+        &u,
+        created_by,
+        cj.as_deref(),
+        is_pengurus(&u),
+    )?;
 
     let rows: Vec<Tindakan> = sqlx::query_as(
         r#"SELECT id, aduan_id, oleh, dari_status, ke_status, catatan, created_at

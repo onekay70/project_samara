@@ -193,6 +193,15 @@ impl TestApp {
         assert_eq!(r.status, StatusCode::OK, "log masuk gagal: {}", r.json);
         c
     }
+
+    pub async fn set_jabatan(&self, emel: &str, jabatan: Option<&str>) {
+        sqlx::query("UPDATE users SET jabatan = $2 WHERE emel = $1")
+            .bind(emel)
+            .bind(jabatan)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
 }
 
 pub struct Resp {

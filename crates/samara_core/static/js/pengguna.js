@@ -513,6 +513,17 @@ btnLogout?.addEventListener('click', async (e) => {
   if (box) R.renderChecks(box, { withIcon: true });
   if (tapisan) R.fillSelect(tapisan);
 
+  // Master jabatan → dropdown
+  const jabSel = form?.jabatan || $('fld-jabatan');
+  if (jabSel) {
+    const jr = await jfetch('/api/jabatan');
+    const items = (jr.ok && jr.data && jr.data.items) ? jr.data.items : [];
+    const cur = jabSel.value || '';
+    jabSel.innerHTML = '<option value="">— Tiada —</option>' +
+      items.map((it) => `<option value="${esc(it.nama)}">${esc(it.nama)}</option>`).join('');
+    if (cur) jabSel.value = cur;
+  }
+
   // Sembunyikan butang tambah jika bukan Super Admin
   if (!(data.permissions || []).includes('*') && btnTambah) {
     btnTambah.style.display = 'none';

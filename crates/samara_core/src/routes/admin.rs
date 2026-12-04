@@ -10,6 +10,7 @@ pub fn router() -> Router<AppState> {
         // Halaman HTML
         .route("/admin/dashboard",  get(handlers::admin::dashboard_page))
         .route("/admin/pengguna",   get(handlers::admin::pengguna_page))
+        .route("/admin/dual-control", get(handlers::dual_control::page))
 
         // API — senarai & cipta
         .route(

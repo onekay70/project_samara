@@ -324,11 +324,12 @@ async fn list(
     if let Some(st) = status {
         validate_status(st)?;
     }
-    let own_only = !is_pengurus(&u);
-    let owner = if own_only { Some(u.id) } else { None };
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, is_pengurus(&u));
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by_col("p.created_by", 3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM peminjaman p
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM peminjaman p
            JOIN inventori_aset a ON a.id = p.aset_id
            WHERE ($1::text IS NULL
                   OR p.peminjam ILIKE '%' || $1 || '%'
@@ -336,11 +337,11 @@ async fn list(
                   OR a.kod ILIKE '%' || $1 || '%'
                   OR a.nama ILIKE '%' || $1 || '%')
              AND ($2::text IS NULL OR p.status = $2)
-             AND ($3::uuid IS NULL OR p.created_by = $3)"#,
-    )
+             {scope_sql}"
+    ))
     .bind(needle)
     .bind(status)
-    .bind(owner)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_one(&s.db)
     .await?;
 
@@ -352,14 +353,14 @@ async fn list(
                 OR a.kod ILIKE '%' || $1 || '%'
                 OR a.nama ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR p.status = $2)
-           AND ($3::uuid IS NULL OR p.created_by = $3)
+           {scope_sql}
          ORDER BY p.tarikh_pinjam DESC, p.created_at DESC
-         LIMIT $4 OFFSET $5"
+         LIMIT $7 OFFSET $8"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
         .bind(needle)
         .bind(status)
-        .bind(owner)
+        .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
         .bind(pp)
         .bind(offset)
         .fetch_all(&s.db)
@@ -395,9 +396,14 @@ async fn get_one(
     let sql = format!("{SELECT} WHERE p.id = $1");
     let row: Option<Peminjaman> = sqlx::query_as(&sql).bind(id).fetch_optional(&s.db).await?;
     let row = row.ok_or(AppError::NotFound)?;
-    if !is_pengurus(&u) && row.created_by != Some(u.id) {
-        return Err(AppError::Forbidden);
-    }
+    let created_by = row.created_by.unwrap_or(Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, created_by).await?;
+    samara_core::services::jabatan_scope::assert_record_access(
+        &u,
+        created_by,
+        cj.as_deref(),
+        is_pengurus(&u),
+    )?;
     Ok(Json(row))
 }
 
@@ -416,9 +422,14 @@ async fn list_tindakan(
     let Some((created_by,)) = owner else {
         return Err(AppError::NotFound);
     };
-    if !is_pengurus(&u) && created_by != Some(u.id) {
-        return Err(AppError::Forbidden);
-    }
+    let cb = created_by.unwrap_or(Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(
+        &u,
+        cb,
+        cj.as_deref(),
+        is_pengurus(&u),
+    )?;
     let rows: Vec<Tindakan> = sqlx::query_as(
         r#"SELECT id, dari_status, ke_status, catatan, created_at
            FROM peminjaman_tindakan WHERE peminjaman_id = $1
@@ -442,8 +453,9 @@ async fn export_csv(
     if let Some(st) = status {
         validate_status(st)?;
     }
-    let own_only = !is_pengurus(&u);
-    let owner = if own_only { Some(u.id) } else { None };
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, is_pengurus(&u));
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by_col("p.created_by", 3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
 
     let sql = format!(
         "{SELECT}
@@ -453,14 +465,14 @@ async fn export_csv(
                 OR a.kod ILIKE '%' || $1 || '%'
                 OR a.nama ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR p.status = $2)
-           AND ($3::uuid IS NULL OR p.created_by = $3)
+           {scope_sql}
          ORDER BY p.tarikh_pinjam DESC
          LIMIT 5000"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
         .bind(needle)
         .bind(status)
-        .bind(owner)
+        .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
         .fetch_all(&s.db)
         .await?;
 

@@ -29,8 +29,22 @@ else
   echo "UPLOAD_DIR tiada ($UPLOAD_DIR) — skip."
 fi
 
+# Checksum dump
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum "$dump" > "${dump}.sha256"
+elif command -v shasum >/dev/null 2>&1; then
+  shasum -a 256 "$dump" > "${dump}.sha256"
+fi
+
+# Off-box (NAS / S3 / scp) — lihat scripts/backup-offsite.sh
+if [[ -n "${BACKUP_OFFSITE_REMOTE:-}" ]]; then
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  bash "$script_dir/backup-offsite.sh" "$OUT_DIR" "$stamp"
+fi
+
 # Putar
 ls -1t "$OUT_DIR"/samara-*.dump 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+ls -1t "$OUT_DIR"/samara-*.dump.sha256 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
 ls -1t "$OUT_DIR"/samara-uploads-*.tar.gz 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
 
 echo "OK backup $stamp (keep=$KEEP)"

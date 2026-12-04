@@ -143,16 +143,22 @@ async fn list(
     if let Some(st) = status { validate_status(st)?; }
     if let Some(j) = jenis { validate_jenis(j)?; }
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM laporan_rekod
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(4);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM laporan_rekod
            WHERE ($1::text IS NULL
                   OR nama ILIKE '%' || $1 || '%'
                   OR kod ILIKE '%' || $1 || '%'
                   OR COALESCE(tempoh,'') ILIKE '%' || $1 || '%')
              AND ($2::text IS NULL OR status = $2)
-             AND ($3::text IS NULL OR jenis = $3)"#,
-    )
+             AND ($3::text IS NULL OR jenis = $3)
+             {scope_sql}"
+    ))
     .bind(needle).bind(status).bind(jenis)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_one(&s.db).await?;
 
     let rows: Vec<Rekod> = sqlx::query_as(&format!(
@@ -163,10 +169,13 @@ async fn list(
                 OR COALESCE(tempoh,'') ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR status = $2)
            AND ($3::text IS NULL OR jenis = $3)
+           {scope_sql}
          ORDER BY updated_at DESC
-         LIMIT $4 OFFSET $5"
+         LIMIT $8 OFFSET $9"
     ))
-    .bind(needle).bind(status).bind(jenis).bind(pp).bind(offset)
+    .bind(needle).bind(status).bind(jenis)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(pp).bind(offset)
     .fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
@@ -189,6 +198,9 @@ async fn export_csv(
     if let Some(st) = status { validate_status(st)?; }
     if let Some(j) = jenis { validate_jenis(j)?; }
 
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(4);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
     let rows: Vec<Rekod> = sqlx::query_as(&format!(
         "{SELECT}
          WHERE ($1::text IS NULL
@@ -197,10 +209,12 @@ async fn export_csv(
                 OR COALESCE(tempoh,'') ILIKE '%' || $1 || '%')
            AND ($2::text IS NULL OR status = $2)
            AND ($3::text IS NULL OR jenis = $3)
+           {scope_sql}
          ORDER BY kod
          LIMIT 5000"
     ))
     .bind(needle).bind(status).bind(jenis)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
     .fetch_all(&s.db).await?;
 
     let mut out = String::from("kod,nama,jenis,tempoh,status,catatan\n");

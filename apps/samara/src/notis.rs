@@ -106,19 +106,29 @@ async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(st) = status { validate_status(st)?; }
 
-    let (total,): (i64,) = sqlx::query_as(
-        r#"SELECT COUNT(*) FROM notis_dalaman
-           WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR kandungan ILIKE '%'||$1||'%')
-             AND ($2::text IS NULL OR status = $2)"#,
-    ).bind(needle).bind(status).fetch_one(&s.db).await?;
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
+    let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
 
-    let rows: Vec<Rekod> = sqlx::query_as(
-        r#"SELECT id, tajuk, kandungan, prioriti, status, created_by, diterbit_pada, created_at, updated_at
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM notis_dalaman
+           WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR kandungan ILIKE '%'||$1||'%')
+             AND ($2::text IS NULL OR status = $2)
+             {scope_sql}"
+    )).bind(needle).bind(status)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .fetch_one(&s.db).await?;
+
+    let rows: Vec<Rekod> = sqlx::query_as(&format!(
+        "SELECT id, tajuk, kandungan, prioriti, status, created_by, diterbit_pada, created_at, updated_at
            FROM notis_dalaman
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR kandungan ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)
-           ORDER BY updated_at DESC LIMIT $3 OFFSET $4"#,
-    ).bind(needle).bind(status).bind(pp).bind(offset).fetch_all(&s.db).await?;
+             {scope_sql}
+           ORDER BY updated_at DESC LIMIT $7 OFFSET $8"
+    )).bind(needle).bind(status)
+    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(pp).bind(offset).fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({ "data": rows, "page": page, "per_page": pp, "total": total, "total_pages": pages.max(1) })))
@@ -130,7 +140,11 @@ async fn get_one(State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -
     let row: Option<Rekod> = sqlx::query_as(
         "SELECT id, tajuk, kandungan, prioriti, status, created_by, diterbit_pada, created_at, updated_at FROM notis_dalaman WHERE id = $1",
     ).bind(id).fetch_optional(&s.db).await?;
-    Ok(Json(row.ok_or(AppError::NotFound)?))
+    let row = row.ok_or(AppError::NotFound)?;
+    let cb = row.created_by.unwrap_or(Uuid::nil());
+    let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
+    samara_core::services::jabatan_scope::assert_record_access(&u, cb, cj.as_deref(), true)?;
+    Ok(Json(row))
 }
 
 async fn create(
