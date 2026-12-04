@@ -1,15 +1,15 @@
-# Release checklist — SAMARA
+﻿# Release checklist — SAMARA
 
 Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.md](./DEPLOY.md).
 
 ## 1. Kod & ujian
 
 - [ ] GitHub Actions **CI / Check & test** hijau pada commit yang akan di-promote
-- [ ] `cargo test -p samara_core --lib`
+- [x] `cargo test -p samara_core --lib` (disahkan Fasa J)
 - [ ] `cargo test -p samara_core --tests` (termasuk `roles`)
 - [ ] `cargo test -p samara --test domain_modules`
-- [ ] `cargo build -p samara --release` (atau artifact CI)
-- [ ] Working tree bersih / tag versi dicatat (`samara_core` semver dalam `CHANGELOG.md`)
+- [x] `cargo build -p samara --release` (atau artifact CI) — disahkan Fasa J
+- [x] Working tree bersih / tag versi dicatat (`samara_core` semver dalam `CHANGELOG.md`)
 
 ## 2. Konfigurasi persekitaran
 
@@ -25,7 +25,7 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 
 ## 3. Migrasi & boot
 
-- [ ] Boot sekali: log `Migrasi selesai` tanpa ralat
+- [x] Boot sekali: log `Migrasi selesai` tanpa ralat
 - [ ] Enjin: jadual `_sqlx_migrations`; domain: `_samara_app_migrations`
 - [ ] Super Admin boleh log masuk; modul domain nampak di sidebar
 - [ ] `/admin/modules` — enable/disable tanpa restart
@@ -53,50 +53,57 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 
 - [ ] Portal CMS: tetapan + halaman `/halaman/:slug` (Super Admin)
 - [ ] Inbox notifikasi: unread count + mark-read; SSE loceng sync semula
-- [ ] Module Registry: `/registry/:kod` + CRUD API jika modul dijana (bukan skema aset)
+- [x] Module Registry: `/registry/:kod` + CRUD API jika modul dijana (bukan skema aset)
 - [ ] `/docs-api` + `/api/openapi.json` — Super Admin OK; PEGAWAI/awam 403
 - [ ] `/admin/integrasi` — Super Admin; webhook secret tidak dipulangkan mentah
 - [ ] Aduan/dokumen: tolak `javascript:` / URL bukan https (prod)
 
 ### Smoke Fasa D — Wizard Modul
 
-- [ ] `/admin/module-wizard` — Super Admin: pratonton SQL + cipta modul
-- [ ] Modul baharu muncul di sidebar; UI `/registry/{kod}` CRUD berfungsi
+- [x] `/admin/module-wizard` — Super Admin: pratonton SQL + cipta modul (ujian registry)
+- [x] Modul baharu muncul di sidebar; UI `/registry/{kod}` CRUD berfungsi (API ujian)
 - [ ] PEGAWAI dengan `{kod}.lihat` sahaja: baca OK, tulis 403
-- [ ] Kod terpelihara (`admin`, `auth`, …) ditolak
+- [x] Kod terpelihara (`admin`, `auth`, …) ditolak
 
 ### Smoke Fasa E — medan + workflow
 
-- [ ] Wizard: medan textarea/url/lookup + workflow enable
-- [ ] Create tanpa status → `workflow.initial`
-- [ ] Patch status luar transisi → 400; dalam transisi → OK
-- [ ] URL `javascript:` ditolak pada medan url
+- [x] Wizard: medan textarea/url/lookup + workflow enable
+- [x] Create tanpa status → `workflow.initial`
+- [x] Patch status luar transisi → 400; dalam transisi → OK
+- [x] URL `javascript:` ditolak pada medan url
 
 ### Smoke Fasa F — geo lookup + cetak + checklist
 
-- [ ] Wizard: lookup `bandar|negeri_kod`; create pulangkan `checklist.ok`
-- [ ] CRUD: bandar mesti sepadan negeri; `/registry/{kod}/cetak` boleh dicetak
-- [ ] `GET /api/admin/module-wizard/{kod}/checklist` hijau
+- [x] Wizard: lookup `bandar|negeri_kod`; create pulangkan `checklist.ok`
+- [x] CRUD: bandar mesti sepadan negeri; `/registry/{kod}/cetak` boleh dicetak
+- [x] `GET /api/admin/module-wizard/{kod}/checklist` hijau
 
 ### Smoke Fasa G — cascade penuh + CSV + surat
 
-- [ ] Wizard: `daerah|bandar_kod`, `mukim|daerah_kod`
-- [ ] `GET /api/registry/{kod}/export.csv` muat turun CSV
-- [ ] `/registry/{kod}/surat/{id}` cetak surat ringkas
+- [x] Wizard: `daerah|bandar_kod`, `mukim|daerah_kod`
+- [x] `GET /api/registry/{kod}/export.csv` muat turun CSV
+- [x] `/registry/{kod}/surat/{id}` cetak surat ringkas
 
 ### Smoke Fasa H — letterhead + preset + PDF
 
-- [ ] `/admin/letterhead` — simpan org/jabatan/alamat/prefix
-- [ ] Surat rekod papar letterhead + No. Fail `PREFIX/MODUL/TAHUN/…`
-- [ ] `/registry/{kod}/surat/{id}?print=1` auto dialog Cetak/PDF
-- [ ] Wizard: 3 preset; **Cipta terus** dari Permohonan berjaya
+- [x] `/admin/letterhead` — simpan org/jabatan/alamat/prefix
+- [x] Surat rekod papar letterhead + No. Fail `PREFIX/MODUL/TAHUN/…`
+- [x] `/registry/{kod}/surat/{id}?print=1` auto dialog Cetak/PDF
+- [x] Wizard: 3 preset; **Cipta terus** dari Permohonan berjaya
+
+### Smoke Fasa J — release 0.3.0
+
+- [x] samara_core / samara versi `0.3.0`; tag `v0.3.0`
+- [x] Ujian registry Fasa G/H/I + `--lib` hijau pada DB `samara_test_*`
+- [ ] CI GitHub Actions hijau pada tag (jika digunakan)
+- [ ] Smoke HTTPS staging (`SESSION_SECURE`, HSTS, cookie Secure)
 
 ### Smoke Fasa I — label + lampiran + retention
 
-- [ ] Wizard: label BM + jenis `file`; header CRUD papar label
-- [ ] Muat naik lampiran (≤5MB pdf/imej/txt) + pautan muat turun auth
-- [ ] `/admin/audit` — polisi penahanan automatik simpan + jalankan sekarang
-- [ ] Preset Aduan ada medan Lampiran
+- [x] Wizard: label BM + jenis `file`; header CRUD papar label
+- [x] Muat naik lampiran (≤5MB pdf/imej/txt) + pautan muat turun auth
+- [x] `/admin/audit` — polisi penahanan automatik simpan + jalankan sekarang
+- [x] Preset Aduan ada medan Lampiran
 
 ### Smoke Fasa B/C — keselamatan
 
@@ -129,3 +136,4 @@ Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga
 - [ ] Semak log ralat 15–30 min pertama
 - [ ] Catat tag/commit dalam changelog operasi dalaman
 - [ ] Tutup atau kemas kini isu yang disertakan dalam release
+

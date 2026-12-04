@@ -1,8 +1,12 @@
-# Changelog — samara_core
+﻿# Changelog — samara_core
 
 Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik: `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
+
+## [0.3.0] — 2026-12-04
+
+Kilang modul registry + harden operasi untuk pilot jabatan.
 
 ### Ditambah
 - Fasa I: `FieldSpec.label` + jenis `file` (upload/download auth); penahanan automatik `system_retention` + `/api/admin/retention`; had badan 6 MiB.
@@ -22,6 +26,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 
 ### Diubah
 - `POST /api/admin/audit/purge` memerlukan `confirm: "PURGE"`.
+- Preset `menu_group` guna kunci kecil (`operasi` / `aset`); had `per_page` senarai registry 200 untuk cetak.
 
 ## [0.2.0] — 2026-11-23
 
