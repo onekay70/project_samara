@@ -11,14 +11,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><div class="brand-mark">PS</div><div><div class="brand-name">{{APP_NAME}}</div><div class="brand-sub">Dokumen</div></div></div>
-    <button class="nav-toggle" id="sidebar-toggle" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-    <nav class="topnav" id="topnav">
-      <div class="theme-switch"></div>
-      <button type="button" class="btn btn-ghost btn-sm lang-btn"><span class="lang-btn-label">BM</span></button>
-      <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notif-count" class="notif-badge" hidden>0</span></a>
-      <div class="user-menu"></div>
-    </nav>
-    <div id="notif-panel" class="notif-panel"><div class="notif-panel-head"><span>Notifikasi</span></div><div id="notif-list" class="notif-list"></div></div>
+    {{ADMIN_TOPCHROME}}
   </div>
 </header>
 <div class="layout-admin">
@@ -56,14 +49,8 @@
 </div>
 <div id="toast-area"></div>
 <footer class="foot">© 2026 {{APP_NAME}}</footer>
-<script src="/static/js/theme.js"></script>
-<script src="/static/js/i18n.js"></script>
-<script src="/static/js/notifications.js"></script>
-<script src="/static/js/roles.js"></script>
-<script src="/static/js/user-menu.js"></script>
-<script src="/static/js/sidebar.js"></script>
+{{ADMIN_SCRIPTS}}
 <script src="/static/js/pagination.js"></script>
 <script src="/app-static/js/dokumen.js"></script>
-<script>document.getElementById('sidebar-toggle')?.addEventListener('click',()=>document.getElementById('sidebar')?.classList.toggle('open'));</script>
 </body>
 </html>

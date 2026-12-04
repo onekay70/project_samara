@@ -22,9 +22,10 @@ const safeUrl = (u) => {
 
 const currentPath = location.pathname;
 
-function iconHTML(icon) {
+function iconHTML(icon, title) {
+  if (window.samaraIcons) return window.samaraIcons.html(icon, { title, cls: 'si si-sm', wrapClass: 'side-icon' });
   if (!icon) return '';
-  if (icon.trim().startsWith('<')) return icon;
+  if (String(icon).trim().startsWith('<')) return icon;
   return `<span class="side-icon">${esc(icon)}</span>`;
 }
 
@@ -38,12 +39,9 @@ function buildItem(node, level = 0) {
     return `
       <div class="side-group">
         <button type="button" class="side-link side-group-head">
-          ${iconHTML(node.icon)}
+          ${iconHTML(node.icon, node.title)}
           <span class="side-text">${esc(node.title)}</span>
-          <svg class="side-chev" width="12" height="12" viewBox="0 0 24 24" fill="none"
-               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"/>
-          </svg>
+          <svg class="si side-chev" aria-hidden="true"><use href="#ti-chevron-down"></use></svg>
         </button>
         <div class="side-children">
           ${node.children.map(c => buildItem(c, level + 1)).join('')}
@@ -54,7 +52,7 @@ function buildItem(node, level = 0) {
   return `
     <a href="${esc(safeUrl(node.url))}" class="side-link ${isActive ? 'active' : ''}"
        style="padding-left: ${16 + level * 12}px;">
-      ${iconHTML(node.icon)}
+      ${iconHTML(node.icon, node.title)}
       <span class="side-text">${esc(node.title)}</span>
     </a>`;
 }
@@ -62,40 +60,38 @@ function buildItem(node, level = 0) {
 // =====================================================================
 //  Role Switcher UI (muncul bila user ada >1 role)
 // =====================================================================
-function buildRoleSwitcher(roles, activeRole) {
-  if (!roles || roles.length <= 1) return '';
-
-  // Filter: hanya tunjuk role yang ada sekurang-kurangnya 1 menu
-  // "Semua Peranan" sentiasa ada
-  const rolesWithMenu = roles.filter(r => (r.menu_count ?? 0) > 0);
-
-  // Kalau hanya 1 role tinggal & role itu sama dgn activeRole → no switcher
-  if (rolesWithMenu.length <= 1 && !activeRole) return '';
+function buildRoleSwitcher(roles, activeRole, { canPreview = false } = {}) {
+  const rolesWithMenu = (roles || []).filter(r => (r.menu_count ?? 0) > 0);
+  // Super Admin / preview: sentiasa tunjuk dropdown. Lain: hanya jika >1 peranan.
+  if (!canPreview && rolesWithMenu.length <= 1) return '';
 
   const isAll = !activeRole;
+  const currentLabel = isAll
+    ? (canPreview ? 'Semua menu' : 'Semua Peranan')
+    : (rolesWithMenu.find(r => r.kod === activeRole)?.label || activeRole);
+
   return `
     <div class="role-switcher">
-      <div class="role-switcher-label">Paparan Menu</div>
+      <div class="role-switcher-label">Paparan menu</div>
       <button type="button" class="role-switcher-btn" id="role-switcher-btn">
-        <span class="role-switcher-icon">🎭</span>
-        <span class="role-switcher-text">${
-          isAll
-            ? 'Semua Peranan'
-            : esc(rolesWithMenu.find(r => r.kod === activeRole)?.label || activeRole)
-        }</span>
-        <svg class="role-switcher-chev" width="10" height="10" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
+        <span class="role-switcher-icon">${roleIconSvg(activeRole || undefined)}</span>
+        <span class="role-switcher-text">${esc(currentLabel)}</span>
+        <svg class="si si-sm role-switcher-chev" aria-hidden="true"><use href="#ti-chevron-down"></use></svg>
       </button>
       <div class="role-switcher-menu" id="role-switcher-menu">
-        <div class="role-switcher-item ${isAll ? 'active' : ''}" data-role="">
-          <span class="role-switcher-icon">🎭</span>
+        ${canPreview ? `
+        <div class="role-switcher-item ${isAll ? 'active' : ''}" data-role="__all__">
+          <span class="role-switcher-icon">${roleIconSvg()}</span>
+          <span>Semua menu</span>
+          <span style="margin-left:auto;font-size:11px;color:var(--text-3);">sokongan</span>
+        </div>` : (rolesWithMenu.length > 1 ? `
+        <div class="role-switcher-item ${isAll ? 'active' : ''}" data-role="__all__">
+          <span class="role-switcher-icon">${roleIconSvg()}</span>
           <span>Semua Peranan</span>
-        </div>
+        </div>` : '')}
         ${rolesWithMenu.map(r => `
           <div class="role-switcher-item ${r.kod === activeRole ? 'active' : ''}" data-role="${esc(r.kod)}">
-            <span class="role-switcher-icon">${roleIcon(r.kod)}</span>
+            <span class="role-switcher-icon">${roleIconSvg(r.kod)}</span>
             <span>${esc(r.label)}</span>
             <span style="margin-left:auto; font-size:11px; color:var(--text-3);">${r.menu_count}</span>
           </div>
@@ -104,7 +100,11 @@ function buildRoleSwitcher(roles, activeRole) {
     </div>`;
 }
 
-const roleIcon = (kod) => window.samaraRoles?.icon(kod) ?? '🔹';
+const roleIconSvg = (kod) => {
+  const raw = window.samaraRoles?.icon(kod) ?? 'ti-masks-theater';
+  if (window.samaraIcons) return window.samaraIcons.html(raw, { cls: 'si si-sm', wrapClass: '' });
+  return esc(raw);
+};
 
 // =====================================================================
 //  Render
@@ -113,8 +113,12 @@ let state = { roles: [], active: null, tree: [] };
 
 async function render() {
   try {
-    const active = localStorage.getItem(STORAGE_KEY) || '';
-    const qs = active ? `?active_role=${encodeURIComponent(active)}` : '';
+    let stored = localStorage.getItem(STORAGE_KEY);
+    // null → biar server lalai (SUPER_ADMIN untuk Super Admin)
+    // __all__ → semua menu; lain → filter ketat
+    const qs = stored
+      ? `?active_role=${encodeURIComponent(stored)}`
+      : '';
 
     const r = await fetch('/api/menus/me' + qs, { credentials: 'same-origin' });
     if (!r.ok) {
@@ -125,24 +129,31 @@ async function render() {
     state.roles  = data.menus || [];
     state.active = data.active_role;
     state.tree   = data.tree || [];
+    const canPreview = !!data.can_preview;
 
-    // Role switcher sentiasa muncul (kalau user ada >1 role)
-    const switcherHTML = buildRoleSwitcher(state.roles, state.active);
+    if (canPreview && stored == null && data.default_role) {
+      localStorage.setItem(STORAGE_KEY, data.default_role);
+      stored = data.default_role;
+    }
 
-    // Menu — kalau kosong, papar mesej dalam
+    const viewActive = stored === '__all__' ? null : (state.active || stored);
+    const switcherHTML = buildRoleSwitcher(state.roles, viewActive, { canPreview });
+
     let menuHTML = '';
     if (!state.tree.length) {
       const activeLabel = state.active
         ? state.roles.find(r => r.kod === state.active)?.label || state.active
-        : 'Semua Peranan';
+        : 'Semua';
       menuHTML = `
         <div class="side-empty">
-          <div style="font-size:20px; margin-bottom:8px;">📭</div>
+          <div class="si-wrap" style="margin:0 auto 10px;">
+            <svg class="si" aria-hidden="true"><use href="#ti-folder-open"></use></svg>
+          </div>
           <div style="font-weight:500; color:var(--text-2); margin-bottom:4px;">
             Tiada menu untuk "${esc(activeLabel)}"
           </div>
           <div style="font-size:12px;">
-            Tukar peranan di atas untuk lihat menu lain.
+            Tukar paparan peranan di atas.
           </div>
         </div>
       `;
@@ -152,19 +163,16 @@ async function render() {
 
     host.innerHTML = switcherHTML + menuHTML;
 
-    // Toggle kumpulan
     host.querySelectorAll('.side-group-head').forEach(head => {
       head.addEventListener('click', () => {
         head.parentElement.classList.toggle('open');
       });
     });
 
-    // Auto-expand child aktif
     host.querySelectorAll('.side-group').forEach(g => {
       if (g.querySelector('.side-link.active')) g.classList.add('open');
     });
 
-    // Role switcher events
     const switcherBtn  = host.querySelector('#role-switcher-btn');
     const switcherMenu = host.querySelector('#role-switcher-menu');
 
@@ -176,10 +184,8 @@ async function render() {
     switcherMenu?.querySelectorAll('.role-switcher-item').forEach(item => {
       item.addEventListener('click', () => {
         const role = item.dataset.role || '';
-        if (role) localStorage.setItem(STORAGE_KEY, role);
-        else      localStorage.removeItem(STORAGE_KEY);
-
-        // Reload page supaya menu + content segar
+        if (!role || role === '__all__') localStorage.setItem(STORAGE_KEY, '__all__');
+        else localStorage.setItem(STORAGE_KEY, role);
         location.reload();
       });
     });

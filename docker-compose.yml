@@ -1,0 +1,46 @@
+# Staging/local stack: Postgres + SAMARA
+#   docker compose up --build
+# Pastikan fail `.env` ada (salin dari `.env.example`) — jangan commit rahsia.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: samara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-samara_dev_change_me}
+      POSTGRES_DB: samara_db
+    volumes:
+      - samara_pg:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U samara -d samara_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://samara:${POSTGRES_PASSWORD:-samara_dev_change_me}@db:5432/samara_db
+      BIND_ADDR: 0.0.0.0:3500
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://127.0.0.1:3500}
+      SESSION_SECURE: ${SESSION_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOG_JSON: ${LOG_JSON:-true}
+      SAMARA_CORE_STATIC: /app/static/core
+      SAMARA_APP_STATIC: /app/static/app
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - samara_uploads:/app/data/uploads
+    ports:
+      - "3500:3500"
+
+volumes:
+  samara_pg:
+  samara_uploads:

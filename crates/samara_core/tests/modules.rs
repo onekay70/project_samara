@@ -55,7 +55,7 @@ async fn register_creates_row_and_menu(db: PgPool) {
 #[sqlx::test]
 async fn disable_blocks_route_and_hides_menu(db: PgPool) {
     let flags = modules::register(&db, &[spec()]).await.unwrap();
-    let app = TestApp::with_extra(db, Limits::generous(), modul_router(), flags);
+    let app = TestApp::with_extra(db, Limits::generous(), modul_router(), flags, Vec::new());
     let mut c = app.logged_in("mod@ujian.test", "SUPER_ADMIN").await;
 
     assert_eq!(c.get("/api/ujian-modul").await.status, StatusCode::OK);
@@ -79,7 +79,7 @@ async fn disable_blocks_route_and_hides_menu(db: PgPool) {
 #[sqlx::test]
 async fn modules_admin_requires_super_admin(db: PgPool) {
     let flags = modules::register(&db, &[spec()]).await.unwrap();
-    let app = TestApp::with_extra(db, Limits::generous(), modul_router(), flags);
+    let app = TestApp::with_extra(db, Limits::generous(), modul_router(), flags, Vec::new());
 
     let mut pegawai = app.logged_in("peg@ujian.test", "PEGAWAI").await;
     assert_eq!(pegawai.get("/api/admin/modules").await.status, StatusCode::FORBIDDEN);

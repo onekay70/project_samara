@@ -31,14 +31,28 @@ use samara_core::{
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                "samara=debug,samara_core=debug,tower_http=info,sqlx=warn".into()
-            }),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    let json_logs = env_flag("LOG_JSON")
+        || std::env::var("RUST_LOG_FORMAT")
+            .map(|v| v.eq_ignore_ascii_case("json"))
+            .unwrap_or(false);
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        if json_logs {
+            "samara=info,samara_core=info,tower_http=info,sqlx=warn".into()
+        } else {
+            "samara=debug,samara_core=debug,tower_http=info,sqlx=warn".into()
+        }
+    });
+    if json_logs {
+        tracing_subscriber::registry()
+            .with(env_filter)
+            .with(tracing_subscriber::fmt::layer().json())
+            .init();
+    } else {
+        tracing_subscriber::registry()
+            .with(env_filter)
+            .with(tracing_subscriber::fmt::layer())
+            .init();
+    }
 
     let secure = env_flag("SESSION_SECURE");
     let trust_proxy = env_flag("TRUST_PROXY");
@@ -58,6 +72,22 @@ async fn main() -> anyhow::Result<()> {
                  (eny Lucifer rahsia webhook)."
             ),
         }
+        // Elak seed admin dengan kata laluan lemah/lalai dalam produksi.
+        if let Ok(pw) = std::env::var("ADMIN_PASSWORD") {
+            if pw.len() < 12 {
+                anyhow::bail!(
+                    "ADMIN_PASSWORD terlalu pendek (<12) apabila SESSION_SECURE=true. \
+                     Kosongkan untuk jana rawak, atau guna kata laluan kuat."
+                );
+            }
+        }
+    }
+    let mfa_enforce_roles = samara_core::app::mfa_enforce_roles_from_env(secure);
+    if !mfa_enforce_roles.is_empty() {
+        tracing::info!(
+            roles = %mfa_enforce_roles.join(","),
+            "MFA TOTP wajib untuk peranan tersenarai"
+        );
     }
     let app_name = std::env::var("APP_NAME").unwrap_or_else(|_| DEFAULT_APP_NAME.into());
     let session_cookie =
@@ -335,6 +365,9 @@ async fn main() -> anyhow::Result<()> {
         app_name: app_name.clone(),
         modules: module_flags,
         oidc,
+        mfa_enforce_roles: Arc::new(mfa_enforce_roles),
+        metrics: Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
+        metrics_public: env_flag("METRICS_PUBLIC"),
     };
 
     let cfg = AppConfig {
@@ -344,7 +377,8 @@ async fn main() -> anyhow::Result<()> {
         session_cookie,
     };
 
-    let app_static = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
+    let app_static = std::env::var("SAMARA_APP_STATIC")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/static").into());
     let extra = cari::router()
         .merge(dashboard::router())
         .merge(portal::router())

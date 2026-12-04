@@ -10,9 +10,9 @@
 'use strict';
 
 const CORE = {
-  SUPER_ADMIN:     { label: 'Super Admin',     short: 'SA',  icon: '👑',  badge: 'badge-super'   },
-  PEGAWAI:         { label: 'Pegawai',         short: 'PGW', icon: '🎖️', badge: 'badge-pegawai' },
-  PENGGUNA_LUARAN: { label: 'Pengguna Luaran', short: 'PL',  icon: '👤',  badge: 'badge-luaran'  },
+  SUPER_ADMIN:     { label: 'Super Admin',     short: 'SA',  icon: 'ti-crown',       badge: 'badge-super'   },
+  PEGAWAI:         { label: 'Pegawai',         short: 'PGW', icon: 'ti-certificate', badge: 'badge-pegawai' },
+  PENGGUNA_LUARAN: { label: 'Pengguna Luaran', short: 'PL',  icon: 'ti-user',        badge: 'badge-luaran'  },
 };
 const CORE_TAHAP = { SUPER_ADMIN: 100, PEGAWAI: 50, PENGGUNA_LUARAN: 10 };
 
@@ -32,7 +32,7 @@ function merge(list) {
     ROLES[r.kod] = {
       label:    r.label || base.label || r.kod,
       short:    base.short || initials(r.label, r.kod),
-      icon:     base.icon  || '🔹',
+      icon:     base.icon  || 'ti-circle-dot',
       badge:    base.badge || (r.is_super || r.tahap >= 100 ? 'badge-super'
                               : r.tahap >= 50 ? 'badge-pegawai' : 'badge-luaran'),
       tahap:    Number(r.tahap) || 0,
@@ -63,7 +63,7 @@ window.samaraRoles = {
   list:       sorted,
   label:      (r) => ROLES[r]?.label ?? r ?? '',
   short:      (r) => ROLES[r]?.short ?? initials(r, r),
-  icon:       (r) => ROLES[r]?.icon  ?? '🔹',
+  icon:       (r) => ROLES[r]?.icon  ?? 'ti-circle-dot',
   badgeClass: (r) => ROLES[r]?.badge ?? 'badge-luaran',
   // Susunan paparan: tahap tertinggi dahulu (0 = tertinggi)
   order:      (r) => { const i = sorted().findIndex((x) => x.kod === r); return i < 0 ? 99 : i; },
@@ -75,7 +75,14 @@ window.samaraRoles = {
     for (const r of sorted()) {
       const row = el('label', { class: 'checkbox-row' });
       row.appendChild(el('input', { type: 'checkbox', name, value: r.kod }));
-      row.appendChild(el('span', {}, (withIcon ? r.icon + ' ' : '') + r.label));
+      if (withIcon && window.samaraIcons) {
+        const wrap = el('span', { class: 'role-check-icon', style: 'display:inline-flex;align-items:center;gap:6px;' });
+        wrap.innerHTML = window.samaraIcons.svg(window.samaraIcons.resolveId(r.icon), 'si si-sm');
+        wrap.appendChild(el('span', {}, r.label));
+        row.appendChild(wrap);
+      } else {
+        row.appendChild(el('span', {}, r.label));
+      }
       container.appendChild(row);
     }
   },

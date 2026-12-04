@@ -18,49 +18,57 @@
         <div class="brand-sub">MFA TOTP</div>
       </div>
     </div>
-    <nav class="topnav" id="topnav">
-      <div class="theme-switch"></div>
-      <div class="user-menu"></div>
-    </nav>
+    {{ADMIN_TOPCHROME}}
   </div>
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main id="main-content" class="container" style="max-width:720px;" tabindex="-1">
-    <h1>Pengesahan Dua Faktor (TOTP)</h1>
-    <p class="muted">Untuk Super Admin. Gunakan aplikasi authenticator (Google Authenticator, Authy, dll.).</p>
-    <div class="card" id="status-box" style="margin:16px 0;padding:16px;">Memuat…</div>
-    <div class="card" id="setup-box" style="padding:16px;display:none;">
-      <h2 style="margin-top:0;">Daftar MFA</h2>
-      <ol>
-        <li>Tekan <strong>Jana secret</strong>.</li>
-        <li>Imbas QR / masukkan secret ke authenticator.</li>
-        <li>Masukkan kod 6 digit untuk sahkan.</li>
-      </ol>
-      <button type="button" class="btn btn-primary" id="btn-setup">Jana secret</button>
-      <pre id="secret-out" style="margin-top:12px;white-space:pre-wrap;word-break:break-all;"></pre>
-      <div class="field" style="margin-top:12px;">
-        <label for="confirm-code">Kod pengesahan</label>
-        <input id="confirm-code" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="123456" />
-      </div>
-      <button type="button" class="btn btn-primary" id="btn-confirm">Aktifkan MFA</button>
+  <main id="main-content" class="container admin-fluid" tabindex="-1">
+    <div class="page-head">
+      <h1>Pengesahan Dua Faktor (TOTP)</h1>
+      <p>Untuk Super Admin. Gunakan aplikasi authenticator (Google Authenticator, Authy, dll.).</p>
     </div>
-    <div class="card" id="disable-box" style="padding:16px;display:none;margin-top:16px;">
-      <h2 style="margin-top:0;">Nyahaktif MFA</h2>
-      <div class="field">
-        <label for="disable-code">Kod semasa</label>
-        <input id="disable-code" class="input" type="text" inputmode="numeric" maxlength="8" />
+
+    <div class="form-rail">
+      <div class="card">
+        <div class="card-head"><h2>Status</h2></div>
+        <div class="card-body" id="status-box">Memuat…</div>
       </div>
-      <button type="button" class="btn btn-ghost" id="btn-disable">Nyahaktif</button>
+
+      <div class="card" id="setup-box" hidden>
+        <div class="card-head"><h2>Daftar MFA</h2></div>
+        <div class="card-body">
+          <ol class="steps">
+            <li><span>Tekan <strong>Jana secret</strong>.</span></li>
+            <li><span>Imbas QR / masukkan secret ke authenticator.</span></li>
+            <li><span>Masukkan kod 6 digit untuk sahkan.</span></li>
+          </ol>
+          <button type="button" class="btn btn-primary" id="btn-setup">Jana secret</button>
+          <pre id="secret-out" class="hint" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12px;display:none;"></pre>
+          <div class="field" style="margin-top:16px;">
+            <label for="confirm-code">Kod pengesahan</label>
+            <input id="confirm-code" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="123456" autocomplete="one-time-code" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-confirm">Aktifkan MFA</button>
+        </div>
+      </div>
+
+      <div class="card" id="disable-box" hidden>
+        <div class="card-head"><h2>Nyahaktif MFA</h2></div>
+        <div class="card-body">
+          <div class="field">
+            <label for="disable-code">Kod semasa</label>
+            <input id="disable-code" class="input" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" />
+          </div>
+          <button type="button" class="btn btn-ghost" id="btn-disable">Nyahaktif</button>
+        </div>
+      </div>
     </div>
-    <p id="msg" class="muted" style="margin-top:12px;"></p>
+
+    <p id="msg" class="muted" style="margin-top:12px;" role="status" aria-live="polite"></p>
   </main>
 </div>
-<script src="/static/js/theme.js"></script>
-<script src="/static/js/i18n.js"></script>
-<script src="/static/js/roles.js"></script>
-<script src="/static/js/user-menu.js"></script>
-<script src="/static/js/sidebar.js"></script>
+{{ADMIN_SCRIPTS}}
 <script>
 (() => {
   const statusBox = document.getElementById('status-box');
@@ -82,15 +90,22 @@
       return;
     }
     const on = !!data.totp_enabled;
-    statusBox.innerHTML = `<p><strong>Status:</strong> ${on ? 'AKTIF' : 'tidak aktif'}</p>`;
-    setupBox.style.display = on ? 'none' : 'block';
-    disableBox.style.display = on ? 'block' : 'none';
+    statusBox.innerHTML = on
+      ? `<dl class="kv"><dt>Keadaan</dt><dd><strong style="color:var(--success)">AKTIF</strong></dd></dl>`
+      : `<dl class="kv"><dt>Keadaan</dt><dd>tidak aktif</dd></dl>`;
+    setupBox.hidden = on;
+    disableBox.hidden = !on;
+    if (on) {
+      secretOut.style.display = 'none';
+      secretOut.textContent = '';
+    }
   }
 
   document.getElementById('btn-setup')?.addEventListener('click', async () => {
     msg.textContent = 'Menjana…';
     const { ok, data } = await j('/api/auth/mfa/totp/setup', { method: 'POST' });
     if (!ok) { msg.textContent = data.ralat || 'Gagal jana.'; return; }
+    secretOut.style.display = 'block';
     secretOut.textContent = `Secret: ${data.secret}\nURI: ${data.otpauth_url}`;
     msg.textContent = data.mesej || 'Secret dijana. Sahkan dengan kod.';
   });

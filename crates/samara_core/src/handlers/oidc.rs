@@ -24,6 +24,8 @@ use crate::{
 const S_STATE: &str = "oidc_state";
 const S_NONCE: &str = "oidc_nonce";
 const S_PKCE: &str = "oidc_pkce";
+/// JWT ID token — untuk `id_token_hint` semasa RP logout.
+pub const S_ID_TOKEN: &str = "oidc_id_token";
 
 fn login_err(msg: &str) -> Redirect {
     let q = urlencoding_simple(msg);
@@ -141,6 +143,7 @@ pub async fn callback(
     let id_token = token
         .id_token()
         .ok_or_else(|| AppError::BadRequest("IdP tidak menghantar ID token.".into()))?;
+    let id_token_raw = id_token.to_string();
     let nonce = Nonce::new(nonce_s);
     let claims = id_token
         .claims(&oidc.client.id_token_verifier(), &nonce)
@@ -191,6 +194,13 @@ pub async fn callback(
     let is_pegawai = user_roles.iter().any(|r| r == roles::PEGAWAI);
 
     establish_login_session(&session, user_id, session_version).await?;
+    session
+        .insert(S_ID_TOKEN, id_token_raw)
+        .await
+        .map_err(sess_err)?;
+
+    s.metrics.inc_oidc_login();
+    s.metrics.inc_login_ok();
 
     log_audit(
         &s.db,
@@ -205,10 +215,19 @@ pub async fn callback(
     )
     .await;
 
-    // Pengguna SSO tidak dipaksa tukar kata laluan (hash rawak)
+    let totp_enabled: bool =
+        sqlx::query_scalar("SELECT COALESCE(totp_enabled, FALSE) FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&s.db)
+            .await?;
+    let must_setup_mfa =
+        !totp_enabled && crate::app::role_list_hit(&user_roles, s.mfa_enforce_roles.as_ref());
+
+    // Pengguna SSO tidak dipaksa tukar kata laluan (hash rawak) kecuali akaun sedia ada
     let dest = if require_password_change && !is_super {
-        // Akaun sedia ada yang masih flag — hormati
         "/kemaskini-kata-laluan"
+    } else if must_setup_mfa {
+        "/admin/mfa"
     } else {
         redirect_for_user(is_super, is_pegawai, is_admin)
     };

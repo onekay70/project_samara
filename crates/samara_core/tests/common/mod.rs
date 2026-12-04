@@ -72,7 +72,12 @@ impl TestApp {
     }
 
     pub fn with_limits(db: PgPool, l: Limits) -> Self {
-        Self::with_extra(db, l, Router::new(), ModuleFlags::empty())
+        Self::with_extra(db, l, Router::new(), ModuleFlags::empty(), Vec::new())
+    }
+
+    /// Aplikasi dengan MFA wajib untuk peranan tersenarai.
+    pub fn with_mfa_enforce(db: PgPool, roles: Vec<String>) -> Self {
+        Self::with_extra(db, Limits::generous(), Router::new(), ModuleFlags::empty(), roles)
     }
 
     /// Aplikasi ujian dengan router modul tambahan + bendera modul.
@@ -81,6 +86,7 @@ impl TestApp {
         l: Limits,
         extra: Router<AppState>,
         modules: ModuleFlags,
+        mfa_enforce_roles: Vec<String>,
     ) -> Self {
         let (mail_tx, mail_rx) = mpsc::channel::<MailJob>(64);
         let (notif_tx, _) = broadcast::channel(16);
@@ -101,6 +107,9 @@ impl TestApp {
             app_name: DEFAULT_APP_NAME.into(),
             modules,
             oidc: None,
+            mfa_enforce_roles: Arc::new(mfa_enforce_roles),
+            metrics: Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
+            metrics_public: false,
         };
         let cfg = AppConfig {
             secure: false,

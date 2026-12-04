@@ -4,6 +4,7 @@ pub mod captcha;
 pub mod csv;
 pub mod letterhead;
 pub mod mailer;
+pub mod metrics;
 pub mod module_presets;
 pub mod module_registry;
 pub mod modules;

@@ -29,36 +29,30 @@ let currentUser = null;
 // =====================================================================
 //  Bina HTML dropdown
 // =====================================================================
+const ic = (id) => (window.samaraIcons
+  ? window.samaraIcons.svg(id, 'si')
+  : '');
+
 host.innerHTML = `
   <button type="button" class="user-menu-btn" id="user-menu-btn" aria-label="Menu pengguna">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-      <circle cx="12" cy="7" r="4"/>
-    </svg>
+    <span class="user-menu-initial" id="um-btn-initial">?</span>
   </button>
   <div class="user-menu-panel" id="user-menu-panel">
     <div class="user-menu-head">
-      <div class="name" id="um-nama">—</div>
-      <div class="role" id="um-role">—</div>
+      <div class="user-menu-avatar" id="um-avatar" aria-hidden="true">?</div>
+      <div class="user-menu-head-copy">
+        <div class="name" id="um-nama">—</div>
+        <div class="role" id="um-role">—</div>
+      </div>
     </div>
     <div class="user-menu-items">
       <a class="user-menu-item" id="um-profil">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-          <circle cx="12" cy="7" r="4"/>
-        </svg>
+        <span class="user-menu-item-ico">${ic('ti-user-circle')}</span>
         <span>Profil Saya</span>
       </a>
       <div class="user-menu-sep"></div>
       <a class="user-menu-item danger" id="um-logout">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-          <polyline points="16 17 21 12 16 7"/>
-          <line x1="21" y1="12" x2="9" y2="12"/>
-        </svg>
+        <span class="user-menu-item-ico">${ic('ti-logout')}</span>
         <span>Log Keluar</span>
       </a>
     </div>
@@ -130,6 +124,8 @@ const btn       = $('user-menu-btn');
 const panel     = $('user-menu-panel');
 const umNama    = $('um-nama');
 const umRole    = $('um-role');
+const umAvatar  = $('um-avatar');
+const umBtnInit = $('um-btn-initial');
 const itemProfil= $('um-profil');
 const itemLogout= $('um-logout');
 
@@ -154,7 +150,7 @@ function positionPanel() {
   } else {
     panel.style.left  = 'auto';
     panel.style.right = (window.innerWidth - r.right) + 'px';
-    panel.style.width = '240px';
+    panel.style.width = '280px';
   }
 }
 
@@ -190,10 +186,15 @@ window.addEventListener('scroll', () => {
 // =====================================================================
 itemLogout.addEventListener('click', async (e) => {
   e.preventDefault();
+  let dest = '/';
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    const r = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      if (d && typeof d.redirect === 'string' && d.redirect) dest = d.redirect;
+    }
   } catch {}
-  location.href = '/';
+  location.href = dest;
 });
 
 // =====================================================================
@@ -331,8 +332,9 @@ btnSimpan.addEventListener('click', async () => {
 //  Avatar initial (opsional — jika user nak avatar berhuruf)
 // =====================================================================
 function updateAvatar(nama) {
-  // Kalau nak ganti icon SVG dengan huruf awal nama, uncomment baris di bawah:
-  // btn.innerHTML = `<span class="user-menu-initial">${esc(initialOf(nama))}</span>`;
+  const init = esc(initialOf(nama));
+  if (umAvatar) umAvatar.textContent = init;
+  if (umBtnInit) umBtnInit.textContent = init;
 }
 
 // =====================================================================

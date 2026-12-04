@@ -1,0 +1,20 @@
+{{ICON_SPRITE}}
+<button class="nav-toggle" id="sidebar-toggle" aria-label="Menu">
+  <svg class="si" aria-hidden="true"><use href="#ti-menu-2"></use></svg>
+</button>
+<nav class="topnav" id="topnav">
+  <div class="theme-switch"></div>
+  <button type="button" class="btn btn-ghost btn-sm lang-btn" aria-label="Tukar bahasa">
+    <svg class="si si-sm" aria-hidden="true"><use href="#ti-world"></use></svg>
+    <span class="lang-btn-label">BM</span>
+  </button>
+  <a href="#" id="notif-bell" class="notif-bell" title="Notifikasi" data-i18n-title="nav.notifications">
+    <svg class="si" aria-hidden="true"><use href="#ti-bell"></use></svg>
+    <span id="notif-count" class="notif-badge" hidden>0</span>
+  </a>
+  <div class="user-menu"></div>
+</nav>
+<div id="notif-panel" class="notif-panel">
+  <div class="notif-panel-head"><span data-i18n="nav.notifications">Notifikasi</span></div>
+  <div id="notif-list" class="notif-list"></div>
+</div>

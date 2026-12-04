@@ -1,6 +1,6 @@
-//! CSP langkah 2: nonce per-request + suntik ke tag `<script>` HTML.
-//! `script-src` tanpa `'unsafe-inline'`; `style-src` masih `'unsafe-inline'`
-//! (banyak gaya inline sedia ada).
+//! CSP: nonce per-request + suntik ke `<script>` dan `<style>`.
+//! `script-src` / `style-src-elem` tanpa `'unsafe-inline'`;
+//! `style-src-attr 'unsafe-inline'` kekal untuk atribut `style="…"`.
 
 use axum::{
     body::{Body, Bytes},
@@ -51,7 +51,7 @@ pub async fn csp_nonce_middleware(
     match collect_limited(body, MAX_HTML_REWRITE_BYTES).await {
         Ok(bytes) => {
             let original = String::from_utf8_lossy(&bytes);
-            let rewritten = inject_script_nonces(&original, &nonce);
+            let rewritten = inject_style_nonces(&inject_script_nonces(&original, &nonce), &nonce);
             let mut parts = parts;
             parts.headers.remove(header::CONTENT_LENGTH);
             Response::from_parts(parts, Body::from(rewritten))
@@ -73,12 +73,11 @@ async fn collect_limited(body: Body, max: usize) -> Result<Bytes, Option<Bytes>>
     Ok(bytes)
 }
 
-/// Suntik `nonce="…"` pada setiap tag pembuka `<script` yang belum ada nonce.
-pub fn inject_script_nonces(html: &str, nonce: &str) -> String {
-    let needle = "<script";
+fn inject_tag_nonces(html: &str, tag: &str, nonce: &str) -> String {
+    let needle = format!("<{tag}");
     let mut out = String::with_capacity(html.len().saturating_add(64));
     let mut rest = html;
-    while let Some(idx) = rest.find(needle) {
+    while let Some(idx) = rest.find(&needle) {
         out.push_str(&rest[..idx]);
         let from_tag = &rest[idx..];
         let Some(gt) = from_tag.find('>') else {
@@ -90,7 +89,9 @@ pub fn inject_script_nonces(html: &str, nonce: &str) -> String {
         if open_l.contains("nonce=") {
             out.push_str(open);
         } else {
-            out.push_str("<script nonce=\"");
+            out.push('<');
+            out.push_str(tag);
+            out.push_str(" nonce=\"");
             out.push_str(nonce);
             out.push('"');
             out.push_str(&open[needle.len()..]);
@@ -99,6 +100,16 @@ pub fn inject_script_nonces(html: &str, nonce: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Suntik `nonce="…"` pada setiap tag pembuka `<script` yang belum ada nonce.
+pub fn inject_script_nonces(html: &str, nonce: &str) -> String {
+    inject_tag_nonces(html, "script", nonce)
+}
+
+/// Suntik `nonce="…"` pada setiap tag pembuka `<style` yang belum ada nonce.
+pub fn inject_style_nonces(html: &str, nonce: &str) -> String {
+    inject_tag_nonces(html, "style", nonce)
 }
 
 #[cfg(test)]
@@ -117,5 +128,12 @@ mod tests {
     fn preserves_existing_nonce() {
         let html = r#"<script nonce="keep">x</script>"#;
         assert_eq!(inject_script_nonces(html, "new"), html);
+    }
+
+    #[test]
+    fn injects_style_nonce() {
+        let html = r#"<style>.a{}</style>"#;
+        let out = inject_style_nonces(html, "s1");
+        assert!(out.contains(r#"<style nonce="s1">.a{}</style>"#));
     }
 }

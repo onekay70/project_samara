@@ -18,49 +18,59 @@
         <div class="brand-sub">Tetapan Emel</div>
       </div>
     </div>
-    <nav class="topnav" id="topnav">
-      <div class="theme-switch"></div>
-      <div class="user-menu"></div>
-    </nav>
+    {{ADMIN_TOPCHROME}}
   </div>
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main id="main-content" class="container" style="max-width:720px;" tabindex="-1">
-    <h1>Tetapan Emel (SMTP)</h1>
-    <p class="muted">Konfigurasi dibaca daripada persekitaran (.env). Ubah fail dan restart aplikasi untuk kemaskini.</p>
-    <div class="card" id="status-box" style="margin:16px 0;padding:16px;">Memuat…</div>
-    <div class="card" style="padding:16px;">
-      <h2 style="margin-top:0;">Ujian hantar</h2>
-      <div class="field">
-        <label for="to">Emel penerima</label>
-        <input id="to" class="input" type="email" placeholder="anda@contoh.gov.my" />
+  <main id="main-content" class="container admin-fluid" tabindex="-1">
+    <div class="page-head">
+      <h1>Tetapan Emel (SMTP)</h1>
+      <p>Konfigurasi dibaca daripada persekitaran (.env). Ubah fail dan restart aplikasi untuk kemaskini.</p>
+    </div>
+
+    <div class="form-rail">
+      <div class="card">
+        <div class="card-head"><h2>Konfigurasi semasa</h2></div>
+        <div class="card-body" id="status-box">Memuat…</div>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-test">Hantar ujian</button>
-      <p id="msg" class="muted" style="margin-top:12px;"></p>
+      <div class="card">
+        <div class="card-head"><h2>Ujian hantar</h2></div>
+        <div class="card-body">
+          <div class="field">
+            <label for="to">Emel penerima</label>
+            <input id="to" class="input" type="email" placeholder="anda@contoh.gov.my" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-test">Hantar ujian</button>
+          <p id="msg" class="muted" style="margin-top:12px;" role="status" aria-live="polite"></p>
+        </div>
+      </div>
     </div>
   </main>
 </div>
-<script src="/static/js/theme.js"></script>
-<script src="/static/js/i18n.js"></script>
-<script src="/static/js/roles.js"></script>
-<script src="/static/js/user-menu.js"></script>
-<script src="/static/js/sidebar.js"></script>
+{{ADMIN_SCRIPTS}}
 <script>
 (() => {
   const box = document.getElementById('status-box');
   const msg = document.getElementById('msg');
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
   async function load() {
     const r = await fetch('/api/admin/mail/settings', { credentials: 'same-origin' });
     if (!r.ok) { box.textContent = 'Gagal muat status.'; return; }
     const d = await r.json();
+    const host = d.smtp_host ? `${esc(d.smtp_host)} : ${esc(d.smtp_port || '—')}` : '—';
     box.innerHTML = `
-      <p><strong>Mod:</strong> ${d.dev_mode ? 'DEV (log konsol)' : 'SMTP aktif'}</p>
-      <p><strong>Host:</strong> ${d.smtp_host || '—'} : ${d.smtp_port || '—'}</p>
-      <p><strong>User:</strong> ${d.smtp_user || '—'}</p>
-      <p><strong>Password:</strong> ${d.smtp_pass_set ? 'ditetapkan' : 'tiada'}</p>
-      <p><strong>From:</strong> ${d.smtp_from || '—'}</p>
-      <p class="muted">${d.nota || ''}</p>`;
+      <dl class="kv">
+        <dt>Mod</dt><dd>${d.dev_mode ? 'DEV (log konsol)' : 'SMTP aktif'}</dd>
+        <dt>Host</dt><dd>${host}</dd>
+        <dt>User</dt><dd>${esc(d.smtp_user || '—')}</dd>
+        <dt>Password</dt><dd>${d.smtp_pass_set ? 'ditetapkan' : 'tiada'}</dd>
+        <dt>From</dt><dd>${esc(d.smtp_from || '—')}</dd>
+      </dl>
+      ${d.nota ? `<p class="hint" style="margin-top:14px;">${esc(d.nota)}</p>` : ''}`;
   }
   document.getElementById('btn-test')?.addEventListener('click', async () => {
     msg.textContent = 'Menghantar…';

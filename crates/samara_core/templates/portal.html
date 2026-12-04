@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="/static/css/theme.css" />
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
-<body>
+<body class="portal-home">
+{{ICON_SPRITE}}
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -21,60 +22,126 @@
     </div>
 
     <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <line x1="3" y1="6" x2="21" y2="6"/>
-        <line x1="3" y1="12" x2="21" y2="12"/>
-        <line x1="3" y1="18" x2="21" y2="18"/>
-      </svg>
+      <svg class="si" aria-hidden="true"><use href="#ti-menu-2"></use></svg>
     </button>
 
     <nav class="topnav" id="topnav">
-      <a href="/" data-i18n="nav.home">Utama</a>
-      <a href="/daftar" data-i18n="nav.register">Daftar</a>
-      <a href="/login" data-i18n="nav.login">Log Masuk</a>
+      <a href="/"><svg class="si si-sm" aria-hidden="true"><use href="#ti-home"></use></svg> <span data-i18n="nav.home">Utama</span></a>
+      <a href="#perkhidmatan"><svg class="si si-sm" aria-hidden="true"><use href="#ti-layout-dashboard"></use></svg> <span>Perkhidmatan</span></a>
+      <a href="/daftar"><svg class="si si-sm" aria-hidden="true"><use href="#ti-user-plus"></use></svg> <span data-i18n="nav.register">Daftar</span></a>
+      <a href="/login" class="btn btn-primary btn-sm portal-nav-cta"><svg class="si si-sm" aria-hidden="true"><use href="#ti-login"></use></svg> <span data-i18n="nav.login">Log Masuk</span></a>
       <div class="theme-switch"></div>
       <button type="button" class="btn btn-ghost btn-sm lang-btn" title="Tukar bahasa">
+        <svg class="si si-sm" aria-hidden="true"><use href="#ti-world"></use></svg>
         <span class="lang-btn-label">BM</span>
       </button>
     </nav>
   </div>
-  <div id="ann-container"></div>
 </header>
+<div id="ann-container"></div>
 
-<main class="container">
-
-  <div class="card" style="padding:48px; margin-bottom:28px;">
-    <h1 id="hero-title" style="font-size:28px; font-weight:600; letter-spacing:-.5px; margin-bottom:12px;">
-      Selamat Datang ke Portal SAMARA
-    </h1>
-    <p id="hero-sub" style="color:var(--text-2); max-width:640px; margin-bottom:24px; font-size:15px;">
+<main class="portal-shell">
+  <section class="portal-hero portal-rise" aria-labelledby="hero-brand">
+    <div class="portal-hero-brand" id="hero-brand">{{APP_NAME}}</div>
+    <h1 id="hero-title">Selamat datang ke portal rasmi</h1>
+    <p class="lead" id="hero-sub">
       Daftar akaun awam untuk menghantar tempahan aset dan aduan,
       kemudian pantau status melalui dashboard portal anda.
     </p>
-    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <div class="portal-cta">
       <a href="/daftar" class="btn btn-primary" data-i18n="portal.btn_register">Daftar Sekarang</a>
-      <a href="/login"  class="btn btn-secondary" data-i18n="portal.btn_login">Log Masuk</a>
+      <a href="/login" class="btn btn-secondary" data-i18n="portal.btn_login">Log Masuk</a>
     </div>
-  </div>
+    <form class="portal-search" action="/login" method="get" role="search" aria-label="Akses pantas">
+      <svg class="si si-sm" aria-hidden="true"><use href="#ti-search"></use></svg>
+      <input type="search" name="q" placeholder="Cari perkhidmatan atau log masuk untuk teruskan…" disabled
+             title="Log masuk untuk carian penuh" />
+      <a href="/daftar" class="btn btn-primary btn-sm">Mula</a>
+    </form>
+  </section>
 
-  <div class="stat-grid" id="portal-cards"></div>
+  <section class="portal-section portal-rise portal-rise-delay" aria-labelledby="akses-title">
+    <div class="portal-section-head">
+      <div>
+        <h2 id="akses-title">Akses pantas</h2>
+        <p>Pilih laluan mengikut keperluan anda.</p>
+      </div>
+    </div>
+    <div class="portal-cats">
+      <a class="portal-cat" href="/daftar">
+        <span class="si-wrap" aria-hidden="true"><svg class="si"><use href="#ti-user-plus"></use></svg></span>
+        <span class="portal-cat-title">Pendaftaran</span>
+        <span class="portal-cat-desc">Akaun awam baharu</span>
+      </a>
+      <a class="portal-cat" href="/login">
+        <span class="si-wrap" aria-hidden="true"><svg class="si"><use href="#ti-login"></use></svg></span>
+        <span class="portal-cat-title">Log masuk</span>
+        <span class="portal-cat-desc">Portal &amp; dashboard</span>
+      </a>
+      <a class="portal-cat" href="/login">
+        <span class="si-wrap" aria-hidden="true"><svg class="si"><use href="#ti-package"></use></svg></span>
+        <span class="portal-cat-title">Tempahan aset</span>
+        <span class="portal-cat-desc">Selepas log masuk</span>
+      </a>
+      <a class="portal-cat" href="/login">
+        <span class="si-wrap" aria-hidden="true"><svg class="si"><use href="#ti-alert-triangle"></use></svg></span>
+        <span class="portal-cat-title">Aduan</span>
+        <span class="portal-cat-desc">Hantar &amp; jejak status</span>
+      </a>
+    </div>
+  </section>
 
+  <section class="portal-section portal-rise portal-rise-delay" id="perkhidmatan" aria-labelledby="perkhidmatan-title">
+    <div class="portal-section-head">
+      <div>
+        <h2 id="perkhidmatan-title">Perkhidmatan</h2>
+        <p>Layanan portal yang aktif buat masa ini.</p>
+      </div>
+    </div>
+    <div class="stat-grid" id="portal-cards"></div>
+  </section>
+
+  <section class="portal-section portal-rise portal-rise-delay2" aria-labelledby="kenapa-title">
+    <div class="portal-trust card">
+      <div class="portal-trust-copy">
+        <p class="dash-kicker">Mengapa portal ini</p>
+        <h2 id="kenapa-title">Rasmi, selamat, dan mudah dijejaki</h2>
+        <p>SAMARA dibina untuk urusan rasmi: sesi selamat, kawalan peranan, dan jejak audit — tanpa mengorbankan pengalaman ringkas untuk pengguna awam.</p>
+        <ul class="portal-trust-list">
+          <li><svg class="si si-sm" aria-hidden="true"><use href="#ti-shield-check"></use></svg> Cookie sesi HttpOnly &amp; pengepala keselamatan</li>
+          <li><svg class="si si-sm" aria-hidden="true"><use href="#ti-users"></use></svg> RBAC — Super Admin, Pegawai, Pengguna Luaran</li>
+          <li><svg class="si si-sm" aria-hidden="true"><use href="#ti-clipboard-list"></use></svg> Jejak status tempahan &amp; aduan</li>
+        </ul>
+      </div>
+      <div class="portal-trust-stats" aria-label="Statistik pelawat">
+        <div class="portal-trust-stat">
+          <div class="value" id="vs-active-hero">—</div>
+          <div class="label" data-i18n="footer.active">pelawat aktif</div>
+        </div>
+        <div class="portal-trust-stat">
+          <div class="value" id="vs-total-hero">—</div>
+          <div class="label" data-i18n="footer.total">jumlah pelawat</div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
-<footer class="foot">
-  <div id="footer-pages" style="display:flex; justify-content:center; gap:16px; flex-wrap:wrap; margin-bottom:10px;"></div>
-  <div id="footer-social" style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-bottom:12px;"></div>
-  <div id="footer-contact" style="text-align:center; font-size:13px; color:var(--text-3); margin-bottom:10px;"></div>
-  <div style="display:flex; justify-content:center; gap:24px; flex-wrap:wrap; margin-bottom:12px;">
-    <span>👥 <b id="vs-active">—</b> <span data-i18n="footer.active">pelawat sedang aktif</span></span>
-    <span>📊 <b id="vs-total">—</b> <span data-i18n="footer.total">jumlah pelawat</span></span>
+<footer class="foot portal-rise portal-rise-delay2">
+  <div id="footer-pages" style="display:flex; justify-content:center; gap:16px; flex-wrap:wrap;"></div>
+  <div id="footer-social" style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap;"></div>
+  <div id="footer-contact" style="text-align:center; font-size:13px; color:var(--text-3);"></div>
+  <!-- Stats kekal di trust card; span tersembunyi untuk JS yang masih update -->
+  <div class="foot-meta" aria-hidden="true">
+    <span><b id="vs-active">—</b></span>
+    <span><b id="vs-total">—</b></span>
   </div>
   <span id="footer-copy">© 2026 {{APP_NAME}} — <span id="footer-text">Hak Cipta Terpelihara</span></span>
 </footer>
 
 <script src="/static/js/theme.js"></script>
 <script src="/static/js/i18n.js"></script>
+<script src="/static/js/icons.js"></script>
 <script src="/static/js/announcement.js"></script>
 <script>
   document.getElementById('nav-toggle')?.addEventListener('click', () => {
@@ -94,8 +161,13 @@
     try {
       const r = await fetch('/api/public/stats');
       const d = await r.json();
-      document.getElementById('vs-active').textContent = d.active_15min;
-      document.getElementById('vs-total').textContent  = d.total_unique;
+      const a = d.active_15min, t = d.total_unique;
+      ['vs-active','vs-active-hero'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.textContent = a;
+      });
+      ['vs-total','vs-total-hero'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.textContent = t;
+      });
     } catch {}
   }
   muatStats();
@@ -115,8 +187,8 @@
       if (s.footer_text) document.getElementById('footer-text').textContent = s.footer_text;
 
       const contact = [];
-      if (s.contact_email) contact.push('✉ ' + s.contact_email);
-      if (s.contact_phone) contact.push('☎ ' + s.contact_phone);
+      if (s.contact_email) contact.push(s.contact_email);
+      if (s.contact_phone) contact.push(s.contact_phone);
       const fc = document.getElementById('footer-contact');
       if (fc) fc.textContent = contact.join(' · ');
 
@@ -133,7 +205,7 @@
         social.innerHTML = d.social.map((l) => {
           const href = safeUrl(l.url);
           if (!href) return '';
-          return `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(l.label)}" style="font-size:18px;text-decoration:none;">${esc(l.icon || '🔗')}</a>`;
+          return `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(l.label)}" style="font-size:14px;font-weight:600;color:var(--accent);text-decoration:none;">${esc(l.label || l.icon || 'Pautan')}</a>`;
         }).join('');
       }
     } catch (e) {
@@ -149,19 +221,29 @@
       if (!r.ok) return;
       const list = await r.json();
       if (!list.length) {
-        grid.innerHTML = '<div class="empty">Tiada kad aktif.</div>';
+        grid.innerHTML = `<div class="empty-state portal-glass" style="border-radius:var(--radius-lg);">
+          <div class="si-wrap"><svg class="si" aria-hidden="true"><use href="#ti-layout-dashboard"></use></svg></div>
+          <strong>Tiada perkhidmatan aktif</strong>
+          <p>Kad portal akan dipaparkan di sini apabila diaktifkan oleh pentadbir.</p>
+        </div>`;
         return;
       }
       grid.innerHTML = list.map(c => {
+        const icon = (c.icon && String(c.icon).trim()) || '';
+        const iconHtml = window.samaraIcons
+          ? `<div class="portal-card-icon si-wrap">${window.samaraIcons.svg(window.samaraIcons.resolveId(icon, c.title), 'si')}</div>`
+          : (icon
+            ? `<div class="portal-card-icon">${esc(icon)}</div>`
+            : `<div class="portal-card-icon si-wrap"><svg class="si" aria-hidden="true"><use href="#ti-clipboard-list"></use></svg></div>`);
         const inner = `
-          <div class="portal-card-icon">${esc(c.icon || '📌')}</div>
+          ${iconHtml}
           <div class="portal-card-title">${esc(c.title)}</div>
           <p class="portal-card-desc">${esc(c.description)}</p>
         `;
         const href = safeUrl(c.link_url);
         return href
-          ? `<a href="${esc(href)}" class="card portal-card portal-card-link">${inner}</a>`
-          : `<div class="card portal-card">${inner}</div>`;
+          ? `<a href="${esc(href)}" class="portal-card portal-card-link">${inner}</a>`
+          : `<div class="portal-card">${inner}</div>`;
       }).join('');
     } catch (e) {
       console.error('[SAMARA] portal-cards error:', e);

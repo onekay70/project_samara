@@ -21,6 +21,7 @@ pub struct LiveUser {
     pub nama_penuh: String,
     pub status: String,
     pub require_password_change: bool,
+    pub totp_enabled: bool,
     pub session_version: i32,
     /// Unit/bahagian (skop rekod registry).
     pub jabatan: Option<String>,
@@ -40,6 +41,7 @@ pub async fn load_live_user(db: &PgPool, session: &Session) -> Result<Option<Liv
 
     let row: Option<LiveUser> = sqlx::query_as(
         r#"SELECT u.id, u.nama_penuh, u.status, u.require_password_change,
+                  COALESCE(u.totp_enabled, FALSE) AS totp_enabled,
                   u.session_version, u.jabatan,
                   COALESCE((SELECT array_agg(ur.role_kod::text ORDER BY r.tahap DESC, ur.role_kod)
                               FROM user_roles ur JOIN roles r ON r.kod = ur.role_kod

@@ -125,6 +125,9 @@ async fn main() -> anyhow::Result<()> {
         app_name: app_name.clone(),
         modules: module_flags,
         oidc,
+        mfa_enforce_roles: Arc::new(samara_core::app::mfa_enforce_roles_from_env(secure)),
+        metrics: Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
+        metrics_public: env_flag("METRICS_PUBLIC"),
     };
 
     // Jangan guna BIND_ADDR produk — .env dikongsi, demo mesti port sendiri.

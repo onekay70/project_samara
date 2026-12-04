@@ -17,7 +17,8 @@ function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   localStorage.setItem(STORAGE_KEY, t);
   document.querySelectorAll('.theme-menu-item').forEach(el => {
-    el.classList.toggle('active', el.dataset.theme === t);
+    const pick = el.dataset.themePick || el.getAttribute('data-theme-pick');
+    el.classList.toggle('active', pick === t);
   });
   window.dispatchEvent(new CustomEvent('samara:theme-changed', { detail: { theme: t } }));
 }
@@ -30,10 +31,11 @@ function buildMenuHTML() {
   const cur = getStoredTheme();
   const lang = document.documentElement.lang || 'ms';
   const useEn = lang.startsWith('en');
+  // data-theme-pick — JANGAN guna data-theme (bertembung dgn [data-theme=…] di CSS global)
   return THEMES.map(t => `
-    <div class="theme-menu-item ${t === cur ? 'active' : ''}" data-theme="${t}">
-      <span class="theme-swatch ${t}"></span>
-      <span>${useEn ? LABELS[t].en : LABELS[t].ms}</span>
+    <div class="theme-menu-item ${t === cur ? 'active' : ''}" data-theme-pick="${t}">
+      <span class="theme-swatch ${t}" aria-hidden="true"></span>
+      <span class="theme-menu-label">${useEn ? LABELS[t].en : LABELS[t].ms}</span>
     </div>
   `).join('');
 }
@@ -45,12 +47,7 @@ function mountSwitches() {
     sw.dataset.mounted = '1';
     sw.innerHTML = `
       <button type="button" class="theme-switch-btn" aria-label="Tukar tema">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"/>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41
-                   M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-        </svg>
+        <svg class="si si-sm" aria-hidden="true"><use href="#ti-sun"></use></svg>
         <span class="theme-switch-label">${useEnLabel()}</span>
       </button>
       <div class="theme-menu">${buildMenuHTML()}</div>
@@ -67,7 +64,7 @@ function mountSwitches() {
     menu.addEventListener('click', (e) => {
       const item = e.target.closest('.theme-menu-item');
       if (!item) return;
-      applyTheme(item.dataset.theme);
+      applyTheme(item.dataset.themePick || item.getAttribute('data-theme-pick'));
       menu.classList.remove('show');
       btn.querySelector('.theme-switch-label').textContent = useEnLabel();
     });

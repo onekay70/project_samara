@@ -7,10 +7,25 @@
 <link rel="stylesheet" href="/static/css/theme.css" />
 <link rel="stylesheet" href="/static/css/style.css" />
 <style>
-  .wz-field { display:grid; grid-template-columns: 1fr 1fr 0.9fr 0.9fr 0.5fr 0.5fr 1.1fr auto; gap:8px; align-items:end; margin-bottom:8px; }
-  @media (max-width:900px){ .wz-field { grid-template-columns: 1fr 1fr; } }
-  .wz-field label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
-  #sql-out { max-height:280px; overflow:auto; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+  #sql-out {
+    max-height: 280px;
+    overflow: auto;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--mono);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .preset-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    min-width: 200px;
+    max-width: 260px;
+    background: var(--surface-2);
+  }
 </style>
 </head>
 <body>
@@ -24,114 +39,147 @@
         <div class="brand-sub">Wizard Modul</div>
       </div>
     </div>
-    <nav class="topnav" id="topnav">
-      <div class="theme-switch"></div>
-      <div class="user-menu"></div>
-    </nav>
+    {{ADMIN_TOPCHROME}}
   </div>
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main id="wz-main" class="container" style="max-width:960px;" tabindex="-1">
+  <main id="wz-main" class="container admin-fluid" tabindex="-1">
     <div class="page-head">
       <h1 data-i18n="wz.title">Wizard Module Registry</h1>
       <p data-i18n="wz.sub">Cipta modul CRUD ringkas (jadual + menu + kebenaran) tanpa terminal. Super Admin sahaja.</p>
     </div>
 
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">0. Template siap-pakai</h2>
-      <p class="muted" style="margin-top:0;">Pilih untuk isi borang, atau cipta terus (one-click).</p>
-      <div id="presets" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-    </div>
-
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">1. Maklumat modul</h2>
-      <div class="field">
-        <label for="kod">Kod (snake_case)</label>
-        <input id="kod" class="input" placeholder="cth. daftar_aset" autocomplete="off" />
+    <div class="card">
+      <div class="card-head">
+        <h2>0. Template siap-pakai</h2>
       </div>
-      <div class="field">
-        <label for="nama">Nama paparan</label>
-        <input id="nama" class="input" placeholder="Daftar Aset" />
-      </div>
-      <div class="field">
-        <label for="keterangan">Keterangan</label>
-        <input id="keterangan" class="input" placeholder="Rekod ringkas jabatan" />
-      </div>
-      <div class="field">
-        <label for="menu_icon">Ikon menu</label>
-        <input id="menu_icon" class="input" value="📋" />
-      </div>
-      <div class="field">
-        <label for="roles">Peranan (pisah koma)</label>
-        <input id="roles" class="input" value="PEGAWAI,SUPER_ADMIN" />
-        <div class="hint">Peranan ini dapat `{kod}.lihat` + `{kod}.urus` dan nampak menu.</div>
+      <div class="card-body">
+        <p class="muted" style="margin:0 0 12px;">Pilih untuk isi borang, atau cipta terus (one-click).</p>
+        <div id="presets" style="display:flex;flex-wrap:wrap;gap:10px;"></div>
       </div>
     </div>
 
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-        <h2 style="margin:0;">2. Medan</h2>
+    <div class="card">
+      <div class="card-head"><h2>1. Maklumat modul</h2></div>
+      <div class="card-body">
+        <div class="grid-2">
+          <div class="field">
+            <label for="kod">Kod (snake_case)</label>
+            <input id="kod" class="input" placeholder="cth. daftar_aset" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="nama">Nama paparan</label>
+            <input id="nama" class="input" placeholder="Daftar Aset" />
+          </div>
+          <div class="field span-2">
+            <label for="keterangan">Keterangan</label>
+            <input id="keterangan" class="input" placeholder="Rekod ringkas jabatan" />
+          </div>
+          <div class="field">
+            <label for="menu_icon">Ikon menu</label>
+            <input id="menu_icon" class="input" value="ti-clipboard-list" placeholder="ti-clipboard-list" />
+          </div>
+          <div class="field">
+            <label for="roles">Peranan (pisah koma)</label>
+            <input id="roles" class="input" value="PEGAWAI,SUPER_ADMIN" />
+            <div class="hint">Peranan ini dapat `{kod}.lihat` + `{kod}.urus` dan nampak menu.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>2. Medan</h2>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-add-field">+ Medan</button>
       </div>
-      <div id="fields" style="margin-top:12px;"></div>
+      <div class="card-body">
+        <div id="fields" class="wz-fields">
+          <div class="wz-fields-head" aria-hidden="true">
+            <span>Nama</span>
+            <span>Label BM</span>
+            <span>Jenis</span>
+            <span>Lookup / options</span>
+            <span style="text-align:center;">Wajib</span>
+            <span style="text-align:center;">Cari</span>
+            <span></span>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">3. Workflow status (opsyen)</h2>
-      <label><input type="checkbox" id="wf-enable" /> Aktifkan workflow</label>
-      <div class="field"><label for="wf-field">Medan status</label><input id="wf-field" class="input" value="status" /></div>
-      <div class="field"><label for="wf-initial">Status awal</label><input id="wf-initial" class="input" value="BARU" /></div>
-      <div class="field">
-        <label for="wf-transitions">Transisi (satu baris: FROM: TO1|TO2)</label>
-        <textarea id="wf-transitions" class="input" rows="4">BARU: DALAM_PROSES|BATAL
+    <div class="form-rail">
+    <div class="card">
+      <div class="card-head"><h2>3. Workflow status (opsyen)</h2></div>
+      <div class="card-body">
+        <div class="stack-checks">
+          <label class="checkbox-row"><input type="checkbox" id="wf-enable" /> Aktifkan workflow</label>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="wf-field">Medan status</label>
+            <input id="wf-field" class="input" value="status" />
+          </div>
+          <div class="field">
+            <label for="wf-initial">Status awal</label>
+            <input id="wf-initial" class="input" value="BARU" />
+          </div>
+          <div class="field span-2" style="margin-bottom:0;">
+            <label for="wf-transitions">Transisi (satu baris: FROM: TO1|TO2)</label>
+            <textarea id="wf-transitions" class="input" rows="4">BARU: DALAM_PROSES|BATAL
 DALAM_PROSES: SELESAI|BATAL
 SELESAI:
 BATAL:</textarea>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">3b. Tadbir urus (Gov Gate)</h2>
-      <label><input type="checkbox" id="gov-sod" /> Pemisahan tugas (SoD) — pelulus ≠ pencipta</label>
-      <label style="display:block;margin-top:8px;"><input type="checkbox" id="gov-no-delete" /> Larang padam rekod (rekod rasmi)</label>
-      <div class="field">
-        <label for="gov-class">Klasifikasi rekod</label>
-        <select id="gov-class" class="input">
-          <option value="">— tiada —</option>
-          <option value="TERBUKA">TERBUKA</option>
-          <option value="TERHAD">TERHAD</option>
-          <option value="SULIT">SULIT</option>
-          <option value="RAHSIA">RAHSIA</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="gov-retensi">Tempoh simpan (tahun)</label>
-        <input id="gov-retensi" class="input" type="number" min="1" max="99" placeholder="cth. 7" />
-      </div>
-      <div class="field">
-        <label for="gov-approve">Status kelulusan (pisah koma; kosong = lalai)</label>
-        <input id="gov-approve" class="input" placeholder="DILULUSKAN,SELESAI" />
+    <div class="card">
+      <div class="card-head"><h2>3b. Tadbir urus (Gov Gate)</h2></div>
+      <div class="card-body">
+        <div class="stack-checks">
+          <label class="checkbox-row"><input type="checkbox" id="gov-sod" /> Pemisahan tugas (SoD) — pelulus ≠ pencipta</label>
+          <label class="checkbox-row"><input type="checkbox" id="gov-no-delete" /> Larang padam rekod (rekod rasmi)</label>
+        </div>
+        <div class="field">
+          <label for="gov-class">Klasifikasi rekod</label>
+          <select id="gov-class" class="input">
+            <option value="">— tiada —</option>
+            <option value="TERBUKA">TERBUKA</option>
+            <option value="TERHAD">TERHAD</option>
+            <option value="SULIT">SULIT</option>
+            <option value="RAHSIA">RAHSIA</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gov-retensi">Tempoh simpan (tahun)</label>
+          <input id="gov-retensi" class="input" type="number" min="1" max="99" placeholder="cth. 7" />
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="gov-approve">Status kelulusan (pisah koma; kosong = lalai)</label>
+          <input id="gov-approve" class="input" placeholder="DILULUSKAN,SELESAI" />
+        </div>
       </div>
     </div>
+    </div>
 
-    <div class="card" style="padding:16px;margin-bottom:16px;">
-      <h2 style="margin-top:0;">4. Pratonton &amp; cipta</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-ghost" id="btn-preview" data-i18n="wz.preview">Pratonton SQL</button>
-        <button type="button" class="btn btn-primary" id="btn-create" data-i18n="wz.create">Cipta modul</button>
-        <a class="btn btn-ghost" href="/admin/modules">Senarai modul</a>
+    <div class="card">
+      <div class="card-head"><h2>4. Pratonton &amp; cipta</h2></div>
+      <div class="card-body">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" id="btn-preview" data-i18n="wz.preview">Pratonton SQL</button>
+          <button type="button" class="btn btn-primary" id="btn-create" data-i18n="wz.create">Cipta modul</button>
+          <a class="btn btn-ghost" href="/admin/modules">Senarai modul</a>
+        </div>
+        <p id="msg" class="muted" style="margin-top:12px;" role="status" aria-live="polite"></p>
+        <pre id="sql-out" style="display:none;padding:12px;margin-top:12px;"></pre>
       </div>
-      <p id="msg" class="muted" style="margin-top:12px;"></p>
-      <pre id="sql-out" class="card" style="display:none;padding:12px;margin-top:12px;"></pre>
     </div>
   </main>
 </div>
-<script src="/static/js/theme.js"></script>
-<script src="/static/js/i18n.js"></script>
-<script src="/static/js/roles.js"></script>
-<script src="/static/js/user-menu.js"></script>
-<script src="/static/js/sidebar.js"></script>
+{{ADMIN_SCRIPTS}}
 <script>
 (() => {
   const fieldsEl = document.getElementById('fields');
@@ -142,25 +190,36 @@ BATAL:</textarea>
     const wrap = document.createElement('div');
     wrap.className = 'wz-field';
     const lab = (f.label || '').replace(/"/g, '&quot;');
+    const extraVal = f.type === 'lookup'
+      ? ((f.lookup || 'negeri') + (f.lookup_parent ? '|' + f.lookup_parent : ''))
+      : (f.options || []).join('|');
     wrap.innerHTML = `
-      <div><label>Nama</label><input class="input f-name" value="${f.name || ''}" placeholder="tajuk" /></div>
-      <div><label>Label BM</label><input class="input f-label" value="${lab}" placeholder="Tajuk" /></div>
-      <div><label>Jenis</label>
-        <select class="input f-type">
+      <div>
+        <input class="input f-name" value="${f.name || ''}" placeholder="tajuk" aria-label="Nama medan" />
+      </div>
+      <div>
+        <input class="input f-label" value="${lab}" placeholder="Tajuk" aria-label="Label BM" />
+      </div>
+      <div>
+        <select class="input f-type" aria-label="Jenis medan">
           ${['text','textarea','url','lookup','file','integer','decimal','boolean','date','select'].map(t =>
             `<option value="${t}" ${f.type===t?'selected':''}>${t}</option>`).join('')}
         </select>
       </div>
-      <div><label>Lookup / options</label>
-        <input class="input f-extra" value="${f.type==='lookup'
-          ? ((f.lookup||'negeri') + (f.lookup_parent ? '|' + f.lookup_parent : ''))
-          : (f.options||[]).join('|')}"
-               placeholder="negeri · bandar|negeri_kod · daerah|bandar_kod · mukim|daerah_kod" />
+      <div data-span="full">
+        <input class="input f-extra" value="${extraVal.replace(/"/g, '&quot;')}"
+               placeholder="options A|B · lookup negeri"
+               aria-label="Lookup atau options" />
       </div>
-      <div><label>Wajib</label><input type="checkbox" class="f-req" ${f.required?'checked':''} /></div>
-      <div><label>Cari</label><input type="checkbox" class="f-search" ${f.searchable?'checked':''} /></div>
-      <div></div>
-      <div><button type="button" class="btn btn-ghost btn-sm f-del">Buang</button></div>`;
+      <div class="wz-check">
+        <input type="checkbox" class="f-req" ${f.required?'checked':''} aria-label="Wajib" />
+      </div>
+      <div class="wz-check">
+        <input type="checkbox" class="f-search" ${f.searchable?'checked':''} aria-label="Boleh dicari" />
+      </div>
+      <div>
+        <button type="button" class="btn btn-ghost btn-sm f-del">Buang</button>
+      </div>`;
     wrap.querySelector('.f-del').onclick = () => wrap.remove();
     return wrap;
   }
@@ -168,13 +227,15 @@ BATAL:</textarea>
   function addField(f) { fieldsEl.appendChild(fieldRow(f)); }
   document.getElementById('btn-add-field').onclick = () => addField({ type: 'text', required: true, searchable: true });
 
-  function clearFields() { fieldsEl.innerHTML = ''; }
+  function clearFields() {
+    fieldsEl.querySelectorAll('.wz-field').forEach((el) => el.remove());
+  }
 
   function applySpec(spec) {
     document.getElementById('kod').value = spec.kod || '';
     document.getElementById('nama').value = spec.nama || '';
     document.getElementById('keterangan').value = spec.keterangan || '';
-    document.getElementById('menu_icon').value = spec.menu_icon || '📋';
+    document.getElementById('menu_icon').value = spec.menu_icon || 'ti-clipboard-list';
     document.getElementById('roles').value = (spec.roles || ['PEGAWAI','SUPER_ADMIN']).join(',');
     clearFields();
     (spec.fields || []).forEach(addField);
@@ -212,7 +273,7 @@ BATAL:</textarea>
     if (!r.ok) { box.textContent = 'Gagal muat preset.'; return; }
     const data = await r.json();
     box.innerHTML = (data.presets || []).map(p => `
-      <div style="border:1px solid var(--border,#ddd);border-radius:8px;padding:10px 12px;min-width:200px;max-width:260px;">
+      <div class="preset-card">
         <strong>${p.tajuk}</strong>
         <div class="muted" style="font-size:12px;margin:6px 0 10px;">${p.ringkas || ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -244,7 +305,8 @@ BATAL:</textarea>
             <a href="${res.data.print_url}">Cetak</a> ·
             <a href="${res.data.export_url}">CSV</a>
           </div>
-          <ul style="margin:8px 0 0;padding-left:18px;">${list}</ul>`;
+          <ul class="steps" style="margin-top:10px;">${items.map(i =>
+            `<li><span>${i.ok ? '✅' : '❌'} ${i.label}</span></li>`).join('')}</ul>`;
       }
     });
   })();
@@ -276,7 +338,7 @@ BATAL:</textarea>
       kod: document.getElementById('kod').value.trim(),
       nama: document.getElementById('nama').value.trim(),
       keterangan: document.getElementById('keterangan').value.trim(),
-      menu_icon: document.getElementById('menu_icon').value.trim() || '📋',
+      menu_icon: document.getElementById('menu_icon').value.trim() || 'ti-clipboard-list',
       roles,
       sort_order: 900,
       fields,
@@ -338,14 +400,14 @@ BATAL:</textarea>
     const { ok, data } = await post('/api/admin/module-wizard/create', buildSpec());
     if (!ok) { msg.textContent = data.ralat || 'Gagal cipta.'; return; }
     const items = (data.checklist && data.checklist.items) || [];
-    const list = items.map(i => `<li>${i.ok ? '✅' : '❌'} ${i.label}</li>`).join('');
     msg.innerHTML = `${data.mesej || 'OK'}
       <div style="margin-top:8px;">
         <a href="${data.ui_url}">UI</a> ·
         <a href="${data.print_url}">Cetak</a> ·
         <a href="${data.export_url}">CSV</a>
       </div>
-      <ul style="margin:8px 0 0;padding-left:18px;">${list}</ul>`;
+      <ul class="steps" style="margin-top:10px;">${items.map(i =>
+        `<li><span>${i.ok ? '✅' : '❌'} ${i.label}</span></li>`).join('')}</ul>`;
     sqlOut.style.display = 'none';
   };
 })();

@@ -143,6 +143,9 @@ impl TestApp {
             app_name: DEFAULT_APP_NAME.into(),
             modules,
             oidc: None,
+            mfa_enforce_roles: std::sync::Arc::new(Vec::new()),
+            metrics: std::sync::Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
+            metrics_public: false,
         };
         let cfg = AppConfig {
             secure: false,

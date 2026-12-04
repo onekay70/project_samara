@@ -486,7 +486,16 @@ tapisan?.addEventListener('change', () => {
 // =====================================================================
 btnLogout?.addEventListener('click', async (e) => {
   e.preventDefault();
-  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch {}
+  try {
+    const r = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      if (d && typeof d.redirect === 'string' && d.redirect && d.redirect !== '/') {
+        location.href = d.redirect;
+        return;
+      }
+    }
+  } catch {}
   location.href = '/';
 });
 

@@ -24,7 +24,9 @@ use crate::{
 /// Produksi runtime guna [`csp_policy_with_nonce`] melalui middleware.
 pub const CSP: &str = "default-src 'self'; \
     script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; \
+    style-src 'self'; \
+    style-src-elem 'self'; \
+    style-src-attr 'unsafe-inline'; \
     img-src 'self' data:; \
     font-src 'self' data:; \
     connect-src 'self'; \
@@ -48,10 +50,13 @@ pub fn script_src_with_nonce(nonce: &str) -> String {
 
 /// Dasar CSP penuh dengan nonce (Fasa C langkah 2).
 pub fn csp_policy_with_nonce(secure: bool, nonce: &str) -> String {
+    // style-src-elem + nonce untuk <style>; style-src-attr kekalkan inline attributes.
     let mut p = format!(
         "default-src 'self'; \
          script-src 'self' 'nonce-{nonce}'; \
-         style-src 'self' 'unsafe-inline'; \
+         style-src 'self'; \
+         style-src-elem 'self' 'nonce-{nonce}'; \
+         style-src-attr 'unsafe-inline'; \
          img-src 'self' data:; \
          font-src 'self' data:; \
          connect-src 'self'; \
@@ -81,8 +86,14 @@ pub const DEFAULT_APP_NAME: &str = "PROJECT SAMARA";
 /// Nama cookie sesi lalai (boleh ditukar melalui env `SESSION_COOKIE`).
 pub const DEFAULT_SESSION_COOKIE: &str = "samara.sid";
 
-/// Folder `static/` relatif kepada crate enjin (bukan CWD proses).
-const STATIC_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/static");
+/// Folder `static/` enjin — override: `SAMARA_CORE_STATIC` (Docker).
+fn core_static_dir() -> std::path::PathBuf {
+    std::env::var_os("SAMARA_CORE_STATIC")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/static"))
+        })
+}
 
 /// Konfigurasi peringkat HTTP.
 #[derive(Debug, Clone)]
@@ -120,9 +131,85 @@ pub fn env_flag(name: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Ganti `{{APP_NAME}}` dalam templat HTML statik.
+/// Senarai kod peranan dipisah koma (kosong dibuang).
+pub fn parse_role_list(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Adakah sebarang `roles` pengguna sepadan senarai enforce?
+pub fn role_list_hit(user_roles: &[String], enforce: &[String]) -> bool {
+    if enforce.is_empty() {
+        return false;
+    }
+    user_roles.iter().any(|r| {
+        enforce
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(r) || (*e == "*" && r == "SUPER_ADMIN"))
+    })
+}
+
+/// `MFA_ENFORCE_ROLES` — jika env tidak ditetapkan:
+/// - `SESSION_SECURE=true` → lalai `SUPER_ADMIN`
+/// - selain itu → kosong (dev mesra)
+pub fn mfa_enforce_roles_from_env(secure: bool) -> Vec<String> {
+    match std::env::var("MFA_ENFORCE_ROLES") {
+        Ok(v) => parse_role_list(&v),
+        Err(_) if secure => vec!["SUPER_ADMIN".into()],
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Chrome header admin: tema + BM/EN + loceng notifikasi + menu pengguna.
+const ADMIN_TOPCHROME: &str = include_str!("../templates/partials/admin_topchrome.html");
+/// Skrip asas admin (theme / i18n / notifications / sidebar).
+const ADMIN_SCRIPTS: &str = include_str!("../templates/partials/admin_scripts.html");
+/// Sprite ikon Tabler (lokal) — `<use href="#ti-…">`.
+const ICON_SPRITE: &str = include_str!("../templates/partials/icon_sprite.svg");
+
+/// Query bust untuk CSS/JS kritikal (elak browser cache lama rosakkan tema/UI).
+const ASSET_V: &str = "20261204e";
+
+/// Ganti `{{APP_NAME}}` (+ chrome admin jika templat ada penanda) dalam HTML statik.
+/// Sprite ikon: `{{ICON_SPRITE}}` atau auto-suntik sekali selepas `<body…>` jika tiada penanda.
 pub fn html_page(template: &str, app_name: &str) -> Html<String> {
-    Html(template.replace("{{APP_NAME}}", app_name))
+    let mut html = template
+        .replace("{{APP_NAME}}", app_name)
+        .replace("{{ADMIN_TOPCHROME}}", ADMIN_TOPCHROME)
+        .replace("{{ADMIN_SCRIPTS}}", ADMIN_SCRIPTS)
+        .replace("{{ICON_SPRITE}}", ICON_SPRITE);
+
+    // Elak sprite berganda (ADMIN_TOPCHROME sudah bawa {{ICON_SPRITE}}).
+    if !html.contains("id=\"ti-bell\"") {
+        if let Some(idx) = html.find("<body") {
+            if let Some(end) = html[idx..].find('>') {
+                let insert_at = idx + end + 1;
+                html.insert_str(insert_at, &format!("\n{ICON_SPRITE}\n"));
+            }
+        }
+    }
+
+    // Cache-bust aset chrome (tema / soft UI) tanpa ubah setiap templat.
+    for path in [
+        "/static/css/theme.css",
+        "/static/css/style.css",
+        "/static/css/icons.css",
+        "/static/js/theme.js",
+        "/static/js/user-menu.js",
+        "/static/js/icons.js",
+        "/static/js/sidebar.js",
+        "/static/js/i18n.js",
+        "/static/js/notifications.js",
+        "/static/js/roles.js",
+    ] {
+        let from = format!("\"{path}\"");
+        let to = format!("\"{path}?v={ASSET_V}\"");
+        html = html.replace(&from, &to);
+    }
+
+    Html(html)
 }
 
 /// Bina `Router` lengkap: teras enjin + `extra` (modul app), middleware auth
@@ -206,7 +293,7 @@ pub fn build_app(
             enforce_pw_change,
         ))
         .with_state(state)
-        .nest_service("/static", ServeDir::new(STATIC_DIR))
+        .nest_service("/static", ServeDir::new(core_static_dir()))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(axum::middleware::from_fn_with_state(
             origin_policy,

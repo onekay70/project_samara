@@ -9,4 +9,5 @@ pub fn router() -> Router<AppState> {
         .route("/lupa-kata-laluan", get(handlers::public::lupa_kata_laluan))
         .route("/health",           get(handlers::health::liveness))
         .route("/health/ready",     get(handlers::health::readiness))
+        .route("/metrics",          get(handlers::health::metrics_public))
 }

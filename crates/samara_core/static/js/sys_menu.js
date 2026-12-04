@@ -86,7 +86,13 @@ async function muat() {
       return `
         <tr>
           <td><b>${m.sort_order}</b></td>
-          <td style="font-size:20px; text-align:center;">${esc(m.icon || '—')}</td>
+          <td style="text-align:center;">${
+            m.icon
+              ? (window.samaraIcons
+                  ? window.samaraIcons.html(m.icon, { title: m.title, cls: 'si', wrapClass: '' })
+                  : esc(m.icon))
+              : '—'
+          }</td>
           <td>
             <div class="cell-name">${esc(m.title)}</div>
             <div class="cell-sub">

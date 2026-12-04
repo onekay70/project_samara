@@ -83,6 +83,76 @@ async fn totp_mfa_enroll_and_login(db: sqlx::PgPool) {
     assert_eq!(ok.status, StatusCode::OK, "{}", ok.json);
 }
 
+#[sqlx::test]
+async fn mfa_enforce_blocks_until_totp_enabled(db: sqlx::PgPool) {
+    let app = TestApp::with_mfa_enforce(db, vec!["SUPER_ADMIN".into()]);
+    let mut sa = app.logged_in("mfa-enforce@ujian.test", "SUPER_ADMIN").await;
+
+    // API admin dihalang → SEE_OTHER ke /admin/mfa
+    let blocked = sa.get("/api/admin/mail/settings").await;
+    assert_eq!(blocked.status, StatusCode::SEE_OTHER, "{}", blocked.json);
+    let loc = blocked
+        .headers
+        .get(axum::http::header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert_eq!(loc, "/admin/mfa");
+
+    // Laluan MFA sendiri masih dibenarkan
+    let st = sa.get("/api/auth/mfa/totp/status").await;
+    assert_eq!(st.status, StatusCode::OK, "{}", st.json);
+
+    let setup = sa.post("/api/auth/mfa/totp/setup", json!({})).await;
+    assert_eq!(setup.status, StatusCode::OK, "{}", setup.json);
+    let secret = setup.json["secret"].as_str().expect("secret").to_string();
+    let code = totp::generate_code_now(&secret).expect("kod");
+    let confirm = sa
+        .post("/api/auth/mfa/totp/confirm", json!({ "code": code }))
+        .await;
+    assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.json);
+
+    let ok = sa.get("/api/admin/mail/settings").await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.json);
+}
+
+#[test]
+fn classification_access_matrix() {
+    use samara_core::services::module_registry::assert_classification_access;
+    let luaran = vec!["PENGGUNA_LUARAN".into()];
+    let pegawai = vec!["PEGAWAI".into()];
+    let none_p: Vec<String> = vec![];
+    assert!(assert_classification_access(&none_p, &luaran, false, Some("TERBUKA")).is_ok());
+    assert!(assert_classification_access(&none_p, &luaran, false, Some("TERHAD")).is_err());
+    assert!(assert_classification_access(&none_p, &pegawai, false, Some("TERHAD")).is_ok());
+    assert!(assert_classification_access(&none_p, &pegawai, false, Some("SULIT")).is_err());
+    assert!(assert_classification_access(
+        &["admin.akses".into()],
+        &pegawai,
+        false,
+        Some("SULIT")
+    )
+    .is_ok());
+    assert!(assert_classification_access(&none_p, &pegawai, false, Some("RAHSIA")).is_err());
+    assert!(assert_classification_access(&none_p, &pegawai, true, Some("RAHSIA")).is_ok());
+}
+
+#[test]
+fn mfa_role_list_helpers() {
+    assert!(samara_core::app::role_list_hit(
+        &["SUPER_ADMIN".into()],
+        &["SUPER_ADMIN".into()]
+    ));
+    assert!(!samara_core::app::role_list_hit(
+        &["PEGAWAI".into()],
+        &["SUPER_ADMIN".into()]
+    ));
+    assert!(!samara_core::app::role_list_hit(&["SUPER_ADMIN".into()], &[]));
+    assert_eq!(
+        samara_core::app::parse_role_list(" super_admin , PEGAWAI "),
+        vec!["SUPER_ADMIN".to_string(), "PEGAWAI".to_string()]
+    );
+}
+
 #[test]
 fn csp_nonce_helper_shapes() {
     let n = samara_core::app::generate_csp_nonce();
@@ -97,6 +167,9 @@ fn csp_nonce_helper_shapes() {
     assert!(https.contains("upgrade-insecure-requests"));
     assert!(http.contains(&format!("'nonce-{n}'")));
     assert!(!http.contains("script-src 'self' 'unsafe-inline'"));
+    assert!(http.contains("style-src-elem"));
+    assert!(http.contains("style-src-attr 'unsafe-inline'"));
+    assert!(!http.contains("style-src 'self' 'unsafe-inline'"));
 }
 
 #[sqlx::test]

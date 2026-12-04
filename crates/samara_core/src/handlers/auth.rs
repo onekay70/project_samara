@@ -408,6 +408,7 @@ pub async fn login(
             ua.as_deref(),
         )
         .await;
+        state.metrics.inc_login_fail();
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     };
 
@@ -563,6 +564,7 @@ pub async fn login(
     // Sesi baharu (cycle id → elak session fixation). Hanya identiti & versi
     // sesi disimpan; roles/status sentiasa dibaca terkini dari DB.
     establish_login_session(&session, row.id, row.session_version).await?;
+    state.metrics.inc_login_ok();
 
     log_audit(
         &state.db,
@@ -577,8 +579,13 @@ pub async fn login(
     )
     .await;
 
+    let must_setup_mfa = !totp_enabled
+        && crate::app::role_list_hit(&roles, state.mfa_enforce_roles.as_ref());
+
     let redirect = if row.require_password_change {
         "/kemaskini-kata-laluan"
+    } else if must_setup_mfa {
+        "/admin/mfa"
     } else {
         redirect_for_user(is_super, is_pegawai, is_admin)
     };
@@ -589,6 +596,7 @@ pub async fn login(
         "role":     primary,
         "nama":     row.nama_penuh,
         "must_change_password": row.require_password_change,
+        "must_setup_mfa": must_setup_mfa,
         "redirect": redirect,
     })))
 }
@@ -602,6 +610,12 @@ pub async fn logout(
     headers: HeaderMap,
     session: Session,
 ) -> Result<Json<Value>, AppError> {
+    let oidc_id_token: Option<String> = session
+        .get(crate::handlers::oidc::S_ID_TOKEN)
+        .await
+        .ok()
+        .flatten();
+
     // Cuba ambil identiti sebelum flush
     if let Ok(Some(uid)) = session.get::<Uuid>(SESSION_USER_ID).await {
         log_audit(
@@ -611,14 +625,27 @@ pub async fn logout(
             "LOGOUT",
             "AUTH",
             None,
-            Some("Log keluar"),
+            Some(if oidc_id_token.is_some() {
+                "Log keluar (+OIDC RP)"
+            } else {
+                "Log keluar"
+            }),
             Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()),
             None,
         )
         .await;
     }
     session.flush().await.map_err(sess_err)?;
-    Ok(Json(json!({ "status": "ok", "redirect": "/" })))
+
+    // RP-initiated logout jika ada end_session + id_token
+    let redirect = state
+        .oidc
+        .as_ref()
+        .zip(oidc_id_token.as_deref())
+        .and_then(|(oidc, tok)| oidc.build_logout_url(tok))
+        .unwrap_or_else(|| "/".into());
+
+    Ok(Json(json!({ "status": "ok", "redirect": redirect })))
 }
 
 // ---------------------------------------------------------------------

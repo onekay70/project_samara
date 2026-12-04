@@ -55,6 +55,9 @@ cp .env.example .env
 # 3. Jalankan produk
 cargo run -p samara
 # → http://127.0.0.1:3500
+
+# Atau Docker (Postgres + app) — lihat docs/DEPLOY.md
+# docker compose up --build
 ```
 
 | URL | Keterangan |

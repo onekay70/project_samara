@@ -76,7 +76,13 @@
       cache.set(row.id, row);
       return `<tr>
         <td>${row.sort_order}</td>
-        <td>${esc(row.icon)}</td>
+        <td>${
+          row.icon
+            ? (window.samaraIcons
+                ? window.samaraIcons.html(row.icon, { title: row.label, cls: 'si', wrapClass: '' })
+                : esc(row.icon))
+            : '—'
+        }</td>
         <td>${esc(row.label)}</td>
         <td><code style="font-size:12px;">${esc(row.url)}</code></td>
         <td>${row.is_active ? '● Aktif' : '○ Nyahaktif'}</td>

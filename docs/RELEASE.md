@@ -133,6 +133,11 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Paut akaun emel sedia ada; emel unverified ditolak
 - [ ] `.env.example` + `DEPLOY.md` seksyen SSO Fasa O
 
+### Smoke UI chrome admin
+
+- [ ] Skrin admin baharu guna `{{ADMIN_TOPCHROME}}` + `{{ADMIN_SCRIPTS}}` (lihat `docs/UI_SOP.md`)
+- [ ] Letterhead / Wizard / Emel / MFA: ada BM/EN + loceng notifikasi
+
 ### Smoke Fasa P — retensi + jabatan UI
 
 - [ ] Senarai registry: lajur Jabatan; Super penapis jabatan

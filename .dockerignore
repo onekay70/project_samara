@@ -1,0 +1,17 @@
+.git
+.github
+target
+backups
+data
+.env
+.env.*
+!.env.example
+.test-database-url
+*.log
+agent-transcripts
+.cursor
+docs
+**/*.md
+!README.md
+apps/demo
+crates/samara_cli

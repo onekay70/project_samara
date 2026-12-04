@@ -1,0 +1,54 @@
+/* SAMARA icons — Tabler outline (lokal), kelas .si */
+.si {
+    width: 1.15rem !important;
+    height: 1.15rem !important;
+    max-width: 1.15rem;
+    max-height: 1.15rem;
+    display: inline-block;
+    vertical-align: -0.2em;
+    flex-shrink: 0;
+    overflow: hidden;
+    stroke: currentColor;
+    fill: none;
+}
+.si-sm { width: 1rem !important; height: 1rem !important; max-width: 1rem; max-height: 1rem; }
+.si-lg { width: 1.5rem !important; height: 1.5rem !important; max-width: 1.5rem; max-height: 1.5rem; }
+.si-xl { width: 1.85rem !important; height: 1.85rem !important; max-width: 1.85rem; max-height: 1.85rem; }
+
+.si-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 14px;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.si-wrap .si { width: 1.25rem; height: 1.25rem; }
+
+/* Empty state ala Tabler, identiti SAMARA */
+.empty-state {
+    text-align: center;
+    padding: 36px 20px;
+    color: var(--text-2);
+}
+.empty-state .si-wrap {
+    width: 3.25rem;
+    height: 3.25rem;
+    margin: 0 auto 14px;
+    border-radius: 18px;
+}
+.empty-state .si-wrap .si { width: 1.5rem; height: 1.5rem; }
+.empty-state strong {
+    display: block;
+    color: var(--text);
+    font-size: 15px;
+    margin-bottom: 6px;
+}
+.empty-state p {
+    font-size: 13.5px;
+    max-width: 36ch;
+    margin: 0 auto;
+    color: var(--text-3);
+}

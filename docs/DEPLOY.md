@@ -2,6 +2,7 @@
 
 Checklist promote: [RELEASE.md](./RELEASE.md).  
 Integrasi app-ke-app (API key + webhook): [INTEGRATION.md](./INTEGRATION.md).  
+Kawalan PDPA/ISMS (rujukan): [COMPLIANCE.md](./COMPLIANCE.md).  
 OpenAPI UI: `/docs-api` (alias `/api/docs`); JSON `/api/openapi.json` — **Super Admin** sahaja.
 
 ## Prinsip
@@ -24,6 +25,30 @@ OpenAPI UI: `/docs-api` (alias `/api/docs`); JSON `/api/openapi.json` — **Supe
 2. `cargo run -p samara` (atau binary release). Migrasi dijalankan semasa boot.
 3. Load balancer / orchestrator: liveness → `/health`, readiness → `/health/ready`.
 4. Semak CI hijau pada commit yang di-deploy (`.github/workflows/ci.yml`).
+
+## Docker
+
+```bash
+# Bina imej (non-root UID 10001, HEALTHCHECK /health)
+docker build -t samara:local .
+
+# Stack Postgres 16 + app (baca `.env`; DB URL diganti ke service `db`)
+docker compose up --build
+```
+
+- Static: `SAMARA_CORE_STATIC` / `SAMARA_APP_STATIC` (imej set `/app/static/…`).
+- Upload berterusan: volume `samara_uploads` → `UPLOAD_DIR`.
+- Produksi: tetapkan `SESSION_SECURE=true`, `ALLOWED_ORIGIN=https://…`, rahsia kuat; di belakang reverse proxy → `TRUST_PROXY=true`.
+- Alternatif tanpa Docker: binary release + systemd (`Restart=on-failure`, `EnvironmentFile=/etc/samara.env`).
+
+## MFA (TOTP)
+
+- Setup UI: `/admin/mfa`. Login dengan `totp_code` bila sudah aktif.
+- `MFA_ENFORCE_ROLES` — senarai peranan wajib daftar TOTP (contoh `SUPER_ADMIN`).
+  - Env tiada + `SESSION_SECURE=true` → lalai `SUPER_ADMIN`.
+  - Env tiada + dev → tiada paksaan.
+  - `MFA_ENFORCE_ROLES=` (kosong) → nyahaktif paksaan.
+- Pengguna tersenarai tanpa TOTP dihalakan ke `/admin/mfa` sehingga aktif.
 
 ## Modul domain (produk)
 
@@ -60,23 +85,34 @@ Menu domain **tidak** diikat pada `SUPER_ADMIN` — pentadbir nampak semua melal
 
 ## Backup
 
-Folder `backups/` di root repo diabaikan git. Contoh dump semasa (Windows / `pg_dump` dalam PATH):
+Folder `backups/` di root repo diabaikan git. Skrip rasmi:
+
+| OS | Skrip |
+|---|---|
+| Windows | `.\scripts\backup.ps1` (−Keep 14, −PgBin, −UploadDir) |
+| Linux/macOS | `./scripts/backup.sh` (`BACKUP_KEEP`, cron contoh dalam fail) |
+| Restore staging | `./scripts/restore.sh backups/samara-….dump` |
 
 ```powershell
-# Pastikan DATABASE_URL menunjuk DB app (bukan samara_test_*).
-$pgBin = "C:\Program Files\PostgreSQL\17\bin"   # laraskan versi
-New-Item -ItemType Directory -Force backups | Out-Null
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-& "$pgBin\pg_dump.exe" --dbname=$env:DATABASE_URL --format=custom --file="backups/samara-$stamp.dump"
+# Pastikan DATABASE_URL = DB app (bukan samara_test_*).
+$env:DATABASE_URL = "postgres://…"
+.\scripts\backup.ps1 -Keep 14
 ```
 
-Restore (staging sahaja; jangan overwrite prod tanpa pengesahan):
-
-```powershell
-& "$pgBin\pg_restore.exe" --clean --if-exists --dbname=$env:DATABASE_URL "backups/samara-YYYYMMDD-HHMMSS.dump"
+```bash
+export DATABASE_URL=postgres://…
+chmod +x scripts/backup.sh scripts/restore.sh
+./scripts/backup.sh
+# cron harian 02:15 — lihat komen dalam backup.sh
 ```
 
-Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
+Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
+
+### Rahsia (hygiene)
+
+- Jangan commit `.env`. Produksi: Docker secrets / systemd `EnvironmentFile` mode 600 / cloud secret manager.
+- Boot fail-closed bila `SESSION_SECURE=true` tanpa `CAPTCHA_SECRET` (≥16) atau `INTEGRATION_SECRET_KEY` (≥32); `ADMIN_PASSWORD` <12 ditolak.
+- Log: `LOG_JSON=true` atau `RUST_LOG_FORMAT=json` untuk SIEM.
 
 ### Drill backup → restore (staging, suku tahunan)
 
@@ -120,7 +156,15 @@ Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + 
 - Emel IdP wajib; jika `email_verified=false` ditolak. Akaun sedia ada dipaut bila emel sepadan dan `oidc_sub` masih kosong.
 - Butang SSO pada `/login` muncul hanya bila OIDC aktif. Laluan `/auth/oidc/start` & `/auth/oidc/callback` (rate-limit login).
 - UAT staging dengan IdP sebenar sebelum produksi; jangan campur sebahagian env (boot gagal).
-- Logout IdP (RP-initiated / end_session) belum disokong — log keluar SAMARA sahaja.
+- Logout IdP: RP-initiated jika discovery ada `end_session_endpoint`. Sesi simpan ID token;
+  `POST /api/auth/logout` pulangkan URL IdP (`id_token_hint` + `client_id` + `post_logout_redirect_uri`).
+- Env pilihan: `OIDC_POST_LOGOUT_REDIRECT_URI` (lalai `ALLOWED_ORIGIN/`).
+
+### Metrik
+
+- `GET /api/admin/metrics` — Prometheus text (Admin).
+- `GET /metrics` — sama, hanya jika `METRICS_PUBLIC=true` (scrape dalaman; jangan dedahkan awam).
+- Kaunter: HTTP (aproks.), login ok/fail, OIDC login. Log struktur: `LOG_JSON=true`.
 
 ### Retensi rekod registry (Fasa P)
 

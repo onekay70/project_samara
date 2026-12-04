@@ -845,6 +845,58 @@ pub fn authorize_roles(
     Err(AppError::Forbidden)
 }
 
+/// Semak klasifikasi rekod modul (melebihi label surat).
+/// - TERBUKA: semua yang lulus RBAC modul
+/// - TERHAD: bukan Pengguna Luaran sahaja
+/// - SULIT: perlu `admin.akses` (atau Super)
+/// - RAHSIA: Super (`*`) sahaja
+pub fn assert_classification_access(
+    permissions: &[String],
+    user_roles: &[String],
+    is_super: bool,
+    classification: Option<&str>,
+) -> Result<(), AppError> {
+    let Some(c) = classification.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    if is_super || permissions.iter().any(|p| p == "*") {
+        return Ok(());
+    }
+    match c {
+        "TERBUKA" => Ok(()),
+        "TERHAD" => {
+            let luaran_only = user_roles.iter().any(|r| r == "PENGGUNA_LUARAN")
+                && !user_roles
+                    .iter()
+                    .any(|r| r == "PEGAWAI" || r == "SUPER_ADMIN")
+                && !permissions.iter().any(|p| p == crate::models::perms::ADMIN_AKSES);
+            if luaran_only {
+                Err(AppError::Forbidden)
+            } else {
+                Ok(())
+            }
+        }
+        "SULIT" => {
+            if permissions
+                .iter()
+                .any(|p| p == crate::models::perms::ADMIN_AKSES)
+            {
+                Ok(())
+            } else {
+                Err(AppError::Forbidden)
+            }
+        }
+        "RAHSIA" => Err(AppError::Forbidden),
+        _ => Ok(()),
+    }
+}
+
+fn gov_classification(m: &ResolvedModule) -> Option<&str> {
+    m.governance
+        .as_ref()
+        .and_then(|g| g.classification.as_deref())
+}
+
 /// Baca: `{kod}.lihat` / `{kod}.urus`, atau legacy role gate (modul lama).
 pub fn authorize_lihat(
     permissions: &[String],
@@ -858,10 +910,16 @@ pub fn authorize_lihat(
     let lihat = perm_lihat(&m.kod);
     let urus = perm_urus(&m.kod);
     if permissions.iter().any(|p| p == &lihat || p == &urus) {
-        return Ok(());
+        return assert_classification_access(
+            permissions,
+            user_roles,
+            is_super,
+            gov_classification(m),
+        );
     }
     // Legacy: tiada kebenaran spesifik pada pengguna → ikut senarai peranan modul
-    authorize_roles(user_roles, false, &m.role_permissions)
+    authorize_roles(user_roles, false, &m.role_permissions)?;
+    assert_classification_access(permissions, user_roles, is_super, gov_classification(m))
 }
 
 /// Tulis: `{kod}.urus`. Jika pengguna sudah ada `{kod}.lihat` tetapi tiada urus → FORBIDDEN
@@ -878,13 +936,19 @@ pub fn authorize_urus(
     let lihat = perm_lihat(&m.kod);
     let urus = perm_urus(&m.kod);
     if permissions.iter().any(|p| p == &urus) {
-        return Ok(());
+        return assert_classification_access(
+            permissions,
+            user_roles,
+            is_super,
+            gov_classification(m),
+        );
     }
     let has_mod_perm = permissions.iter().any(|p| p == &lihat || p == &urus);
     if has_mod_perm {
         return Err(AppError::Forbidden);
     }
-    authorize_roles(user_roles, false, &m.role_permissions)
+    authorize_roles(user_roles, false, &m.role_permissions)?;
+    assert_classification_access(permissions, user_roles, is_super, gov_classification(m))
 }
 
 /// Sahkan nilai lookup hierarki sepadan dengan induk (bandar/daerah/mukim).

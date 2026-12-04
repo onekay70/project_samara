@@ -18,6 +18,7 @@ pub async fn track_visitor(
     req: Request,
     next: Next,
 ) -> Response {
+    state.metrics.inc_http();
     let path = req.uri().path().to_string();
 
     // Abaikan aset statik & API (jimat DB write)

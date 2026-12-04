@@ -69,7 +69,13 @@ async function muat() {
     body.innerHTML = data.data.map(c => `
       <tr>
         <td><b>${c.layout_order}</b></td>
-        <td style="font-size:20px;">${esc(c.icon)}</td>
+        <td>${
+          c.icon
+            ? (window.samaraIcons
+                ? window.samaraIcons.html(c.icon, { title: c.title, cls: 'si', wrapClass: '' })
+                : esc(c.icon))
+            : '—'
+        }</td>
         <td>
           <div class="cell-name">${esc(c.title)}</div>
           <div class="cell-sub" style="max-width:420px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
@@ -178,7 +184,7 @@ btnSimpan?.addEventListener('click', async () => {
   const payload = {
     title:        (fd.get('title') || '').toString().trim(),
     description:  (fd.get('description') || '').toString().trim(),
-    icon:         (fd.get('icon') || '').toString().trim() || '📌',
+    icon:         (fd.get('icon') || '').toString().trim() || 'ti-bookmark',
     link_url:     (fd.get('link_url') || '').toString().trim() || null,
     layout_order: parseInt(fd.get('layout_order'), 10) || 0,
   };

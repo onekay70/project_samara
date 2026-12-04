@@ -18,15 +18,12 @@
         <div class="brand-sub">Letterhead Surat</div>
       </div>
     </div>
-    <nav class="topnav" id="topnav">
-      <div class="theme-switch"></div>
-      <div class="user-menu"></div>
-    </nav>
+    {{ADMIN_TOPCHROME}}
   </div>
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main id="main-content" class="container" style="max-width:720px;" tabindex="-1">
+  <main id="main-content" class="container admin-fluid" tabindex="-1">
     <div class="page-head">
       <h1>Letterhead Surat Rasmi</h1>
       <p>Digunakan pada halaman surat modul (`/registry/…/surat/…`). Kosongkan nama organisasi untuk guna nama aplikasi.</p>
@@ -60,11 +57,7 @@
     </div>
   </main>
 </div>
-<script src="/static/js/theme.js"></script>
-<script src="/static/js/i18n.js"></script>
-<script src="/static/js/roles.js"></script>
-<script src="/static/js/user-menu.js"></script>
-<script src="/static/js/sidebar.js"></script>
+{{ADMIN_SCRIPTS}}
 <script>
 (() => {
   const form = document.getElementById('form-lh');

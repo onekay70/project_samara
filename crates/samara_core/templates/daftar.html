@@ -21,24 +21,18 @@
     </div>
 
     <button class="nav-toggle" id="nav-toggle" aria-label="Menu">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-           stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <line x1="3" y1="6" x2="21" y2="6"/>
-        <line x1="3" y1="12" x2="21" y2="12"/>
-        <line x1="3" y1="18" x2="21" y2="18"/>
-      </svg>
+      <svg class="si" aria-hidden="true"><use href="#ti-menu-2"></use></svg>
     </button>
 
     <nav class="topnav" id="topnav">
-      <a href="/" data-i18n="nav.home">Utama</a>
-      <a href="/daftar" data-i18n="nav.register">Daftar</a>
-      <a href="/login" data-i18n="nav.login">Log Masuk</a>
+      <a href="/"><svg class="si si-sm" aria-hidden="true"><use href="#ti-home"></use></svg> <span data-i18n="nav.home">Utama</span></a>
+      <a href="/daftar"><svg class="si si-sm" aria-hidden="true"><use href="#ti-user-plus"></use></svg> <span data-i18n="nav.register">Daftar</span></a>
+      <a href="/login"><svg class="si si-sm" aria-hidden="true"><use href="#ti-login"></use></svg> <span data-i18n="nav.login">Log Masuk</span></a>
 
-      <!-- Theme switcher (auto-mount) -->
       <div class="theme-switch"></div>
 
-      <!-- Language toggle -->
       <button type="button" class="btn btn-ghost btn-sm lang-btn" title="Tukar bahasa">
+        <svg class="si si-sm" aria-hidden="true"><use href="#ti-world"></use></svg>
         <span class="lang-btn-label">BM</span>
       </button>
     </nav>

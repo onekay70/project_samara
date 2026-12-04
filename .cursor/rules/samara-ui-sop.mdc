@@ -1,0 +1,50 @@
+---
+description: SOP UI SAMARA — glass + chrome + ikon untuk SEMUA peranan (admin/pegawai/luaran)
+alwaysApply: true
+---
+
+# SOP UI SAMARA (wajib)
+
+## Skop
+Glass, chrome header, sidebar, kad, dan ikon Tabler lokal dipakai pada **seluruh sistem** selepas login:
+Super Admin, Pegawai, dan Pengguna Luaran — **bukan admin dashboard sahaja**.
+
+## Identiti
+- Tema SAMARA sahaja (`theme.css` / `style.css`, `--glass*` / `--glass-popover`, navy/emerald/dark).
+- Glass = frosted: blur kuat + opacity tinggi (bukan tembus terus). Popover guna `--glass-popover`.
+- Pinjam struktur layout luar (JobBox/Gable, Soft UI) — **jangan** salin CSS/tema mereka.
+- Tabler = ikon `#ti-*` + idea spacing; jangan import CSS Tabler/Bootstrap penuh.
+
+## Chrome (semua skrin ber-sidebar)
+```html
+{{ADMIN_TOPCHROME}}
+{{ADMIN_SCRIPTS}}
+```
+`ADMIN_*` = chrome bersama (admin + pegawai + portal user). Wajib `icons.js` sebelum `sidebar.js`.
+
+## Ikon
+- Sidebar/table: render SVG via `samaraIcons.html(...)` — **jangan** papar teks `ti-…`.
+- Menu DB: simpan `ti-layout-dashboard` dsb.; emoji lama masih dimap.
+
+## Paparan menu
+- Super Admin lalai tapis `SUPER_ADMIN`; dropdown Paparan menu untuk Pegawai/Luaran/Semua.
+- Elak sidebar campur semua peranan tanpa tapisan.
+
+## Kontras
+- Token tema **hanya** pada `html[data-theme=…]` / `:root` — jangan `[data-theme]` umum.
+- Item dropdown tema: `data-theme-pick` (bukan `data-theme`); label ikut `html` theme.
+- Dark mode: elak teks terlalu pudar; Swagger/API Docs override ikut token tema.
+- MFA `.steps` guna `var(--text)`.
+
+## Layout
+- Admin settings/wizard: `.admin-fluid` + `.form-rail`/`settings-grid` (`auto-fit` isi kiri–kanan).
+- Borang: `.grid-2` (Soft UI 2 kol); jadual dalam `.tbl-wrap` soft.
+- Profil popup: avatar initial + glass panel frosted (bukan ikon kosong).
+- Footer: `footer.foot` padat sama keluarga — portal (pautan/sosial + ©) vs app (© sahaja); elak stats berganda & padding tinggi.
+- Body + `.layout-admin` flex supaya footer tak terdorong jauh bawah.
+- `.card + .card` margin hanya stack menegak — **bukan** grid (`.dash-main`, `.form-rail`, `.bento`).
+- Dashboard: panel selevel (`align-items: stretch`).
+
+## Jangan
+- Jangan tinggalkan templat app tanpa chrome/icons bersama.
+- Jangan CDN ikon; jangan header tanpa BM/EN + loceng pada skrin login-dalam.

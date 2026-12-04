@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         )
 
         .route("/api/admin/roles", get(handlers::admin::list_roles))
+        .route("/api/admin/metrics", get(handlers::health::metrics_admin))
         // Senarai ringkas peranan untuk UI (semua pengguna log masuk)
         .route("/api/roles",       get(handlers::admin::public_roles))
 }

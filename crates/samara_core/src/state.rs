@@ -5,7 +5,9 @@ use tokio::sync::broadcast;
 use crate::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    services::{modules::ModuleFlags, oidc::OidcRuntime, Mailer},
+    services::{
+        metrics::ProcessMetrics, modules::ModuleFlags, oidc::OidcRuntime, Mailer,
+    },
 };
 
 #[derive(Clone)]
@@ -28,4 +30,10 @@ pub struct AppState {
     pub modules: ModuleFlags,
     /// OIDC SSO (Fasa O) — `None` = dinyahaktif.
     pub oidc: Option<Arc<OidcRuntime>>,
+    /// Kod peranan yang wajib TOTP (contoh: `SUPER_ADMIN`). Kosong = tiada paksaan.
+    pub mfa_enforce_roles: Arc<Vec<String>>,
+    /// Metrik proses (Prometheus text di `/metrics`).
+    pub metrics: Arc<ProcessMetrics>,
+    /// Benarkan `/metrics` tanpa auth (scrape dalaman). Lalai false.
+    pub metrics_public: bool,
 }

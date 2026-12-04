@@ -49,8 +49,10 @@ pub async fn roles_grant(db: &PgPool, roles: &[String], perm: &str) -> Result<bo
 
 /// Bina pohon menu berdasarkan:
 /// - `user_roles` — role user
-/// - `active_role` — jika Some, filter KETAT kepada role itu sahaja
-///   jika None, guna UNION semua role
+/// - `active_role` — jika Some, filter KETAT kepada `role_permissions` role itu
+///   (walaupun Super Admin `*`) supaya sidebar tak bercampur
+/// - jika None + user ada `*` → semua menu aktif (mod "Semua / sokongan")
+/// - jika None tanpa `*` → UNION menu role pengguna
 pub async fn build_menu_tree(
     db: &PgPool,
     user_roles: &[String],
@@ -60,11 +62,21 @@ pub async fn build_menu_tree(
         return Ok(vec![]);
     }
 
-    // Tentukan role mana yang akan di-query
+    let user_has_star: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS(
+             SELECT 1 FROM roles
+              WHERE kod = ANY($1::text[]) AND '*' = ANY(kebenaran)
+           )"#,
+    )
+    .bind(user_roles)
+    .fetch_one(db)
+    .await?;
+
+    // active_role: milik user ATAU preview oleh Super Admin (*)
     let role_strs: Vec<String> = match active_role {
         Some(r) => {
-            // Pastikan user mmg ada role ini
-            if !user_roles.iter().any(|x| x == r) {
+            let owned = user_roles.iter().any(|x| x == r);
+            if !owned && !user_has_star {
                 return Err(AppError::Forbidden);
             }
             vec![r.to_owned()]
@@ -72,20 +84,10 @@ pub async fn build_menu_tree(
         None => user_roles.to_vec(),
     };
 
-    // Peranan dengan kebenaran `*` (cth. SUPER_ADMIN) nampak semua menu aktif —
-    // supaya modul domain boleh dikeluarkan dari role_permissions admin tanpa
-    // hilang akses sokongan.
-    let has_star: bool = sqlx::query_scalar(
-        r#"SELECT EXISTS(
-             SELECT 1 FROM roles
-              WHERE kod = ANY($1::text[]) AND '*' = ANY(kebenaran)
-           )"#,
-    )
-    .bind(&role_strs)
-    .fetch_one(db)
-    .await?;
+    // Filter ketat bila paparan peranan dipilih — elak dump semua menu kerana `*`.
+    let dump_all = active_role.is_none() && user_has_star;
 
-    let rows: Vec<MenuRowRaw> = if has_star {
+    let rows: Vec<MenuRowRaw> = if dump_all {
         sqlx::query_as(
             r#"SELECT id, title, url, icon, parent_id
                FROM sys_menus
