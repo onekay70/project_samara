@@ -77,3 +77,14 @@ Restore (staging sahaja; jangan overwrite prod tanpa pengesahan):
 ```
 
 Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
+
+### Lampiran registry (Fasa I)
+
+- Folder: `UPLOAD_DIR` (lalai `data/uploads/`) — **bukan** dalam git; kekalkan volume berterusan merentas deploy.
+- Muat turun hanya melalui API auth (`/api/registry/:kod/fail/:nama`), bukan `ServeDir` awam.
+- Backup: sertakan folder upload bersama dump DB (path fail dalam rekod tidak berguna tanpa fail disk).
+
+### Penahanan audit/mail
+
+- Polisi DB: `/admin/audit` → Penahanan automatik (`system_retention`); loop ~6 jam bila diaktifkan.
+- Manual: `POST /api/admin/audit/purge` dengan `confirm: "PURGE"` (min 30 hari) kekal tersedia.
