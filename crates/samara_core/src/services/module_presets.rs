@@ -24,7 +24,7 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "nama": "Aduan Ringkas",
                 "keterangan": "Rekod aduan dengan negeri/bandar dan status.",
                 "menu_icon": "📣",
-                "menu_group": "Operasi",
+                "menu_group": "operasi",
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 210,
                 "fields": [
@@ -57,7 +57,7 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "nama": "Permohonan",
                 "keterangan": "Permohonan jabatan / staf dengan workflow kelulusan.",
                 "menu_icon": "📝",
-                "menu_group": "Operasi",
+                "menu_group": "operasi",
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 220,
                 "fields": [
@@ -90,7 +90,7 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "nama": "Inventori Ringan",
                 "keterangan": "Inventori aset jabatan (tanpa pinjaman).",
                 "menu_icon": "📦",
-                "menu_group": "Aset",
+                "menu_group": "aset",
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 230,
                 "fields": [

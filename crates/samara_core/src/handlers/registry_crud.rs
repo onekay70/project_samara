@@ -318,7 +318,8 @@ pub async fn list(
     authorize_read(&u, &m)?;
 
     let page = q.page.max(1);
-    let pp = q.per_page.clamp(1, 50);
+    // Cetak senarai minta sehingga 200; had atas kekal sederhana.
+    let pp = q.per_page.clamp(1, 200);
     let offset = (page - 1) * pp;
     let needle =
         q.q.as_deref()
