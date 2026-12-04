@@ -5,12 +5,16 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa B keselamatan: polisi kata laluan (min 12 + kelas aksara), CAPTCHA julat lebih besar + rate-limit, TOTP MFA Super Admin (`/admin/mfa`, login `totp_code`), tetapan/ujian emel env-backed (`/admin/emel`), audit purge `confirm:"PURGE"`, log `FORBIDDEN` Super Admin, CSP `upgrade-insecure-requests` (HTTPS) + helper nonce.
 - Module Registry: jadual `module_registry`, spek medan JSON v1, shared CRUD `/api/registry/:kod*`, halaman `/registry/:kod`.
 - Inbox notifikasi: `notifications` / `notification_recipients`; `/api/notifications*`; SSE `InboxChanged` wakeup (`AuthUser`).
 - `validate_public_url` / `_opt` untuk lampiran https (http loopback hanya dev).
 - Portal CMS: `portal_settings`, `portal_social_links`, `cms_pages`; admin pages + public `/halaman/:slug`.
 - `GET /sitemap.xml`, `GET /robots.txt`, `GET /api/portal/settings`.
 - `validate_slug` untuk slug CMS (tolak reserved paths).
+
+### Diubah
+- `POST /api/admin/audit/purge` memerlukan `confirm: "PURGE"`.
 
 ## [0.2.0] — 2026-11-23
 

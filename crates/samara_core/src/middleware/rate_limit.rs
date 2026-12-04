@@ -11,17 +11,17 @@ use sqlx::PgPool;
 
 /// In-memory sliding-window rate limiter (kunci bebas: IP, emel, dsb).
 pub struct RateLimiter {
-    buckets:      Mutex<HashMap<String, VecDeque<Instant>>>,
+    buckets: Mutex<HashMap<String, VecDeque<Instant>>>,
     max_requests: usize,
-    window:       Duration,
+    window: Duration,
 }
 
 impl RateLimiter {
     pub fn new(max_requests: usize, window_secs: u64) -> Self {
         Self {
-            buckets:      Mutex::new(HashMap::new()),
+            buckets: Mutex::new(HashMap::new()),
             max_requests,
-            window:       Duration::from_secs(window_secs),
+            window: Duration::from_secs(window_secs),
         }
     }
 
@@ -33,14 +33,22 @@ impl RateLimiter {
         // Pembersihan berkala — buang bucket kosong
         buckets.retain(|_, q| {
             while let Some(&front) = q.front() {
-                if now.duration_since(front) > self.window { q.pop_front(); } else { break; }
+                if now.duration_since(front) > self.window {
+                    q.pop_front();
+                } else {
+                    break;
+                }
             }
             !q.is_empty()
         });
 
         let q = buckets.entry(key.to_owned()).or_default();
-        if q.len() >= self.max_requests { false }
-        else { q.push_back(now); true }
+        if q.len() >= self.max_requests {
+            false
+        } else {
+            q.push_back(now);
+            true
+        }
     }
 
     pub async fn check_shared(
@@ -82,13 +90,11 @@ impl RateLimiter {
             return Ok(false);
         }
 
-        sqlx::query(
-            "INSERT INTO request_rate_limits (namespace, key_hash) VALUES ($1, $2)",
-        )
-        .bind(namespace)
-        .bind(key_hash)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("INSERT INTO request_rate_limits (namespace, key_hash) VALUES ($1, $2)")
+            .bind(namespace)
+            .bind(key_hash)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -106,11 +112,10 @@ impl RateLimiter {
                 {
                     tracing::warn!("Gagal bersihkan rekod rate-limit: {e}");
                 }
-                if let Err(e) = sqlx::query(
-                    "DELETE FROM captcha_used_nonces WHERE expires_at <= NOW()",
-                )
-                .execute(&pool)
-                .await
+                if let Err(e) =
+                    sqlx::query("DELETE FROM captcha_used_nonces WHERE expires_at <= NOW()")
+                        .execute(&pool)
+                        .await
                 {
                     tracing::warn!("Gagal bersihkan nonce CAPTCHA: {e}");
                 }

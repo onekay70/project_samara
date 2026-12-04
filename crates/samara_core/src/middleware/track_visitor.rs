@@ -21,10 +21,7 @@ pub async fn track_visitor(
     let path = req.uri().path().to_string();
 
     // Abaikan aset statik & API (jimat DB write)
-    if !path.starts_with("/static")
-        && !path.starts_with("/api/")
-        && !path.contains('.')
-    {
+    if !path.starts_with("/static") && !path.starts_with("/api/") && !path.contains('.') {
         // Ambil atau cipta session_key
         let key: String = match session.get::<String>("visitor_key").await.ok().flatten() {
             Some(k) => k,

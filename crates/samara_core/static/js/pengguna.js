@@ -234,7 +234,7 @@ function bukaModalCreate() {
   hintEmel.style.display   = 'none';
   lblPw.textContent        = 'Kata Laluan Sementara *';
   inputPw.required         = true;
-  hintPw.textContent       = 'Minimum 8 aksara. Pengguna digalakkan tukar selepas login.';
+  hintPw.textContent       = 'Minimum 12 aksara + huruf besar, kecil, digit & simbol. Digalakkan tukar selepas login.';
   btnSimpan.textContent    = 'Simpan Pengguna';
 
   modal.classList.add('show');
@@ -444,7 +444,7 @@ function bukaModalCreate() {
   hintEmel.style.display   = 'none';
   lblPw.textContent        = 'Kata Laluan Sementara *';
   inputPw.required         = true;
-  hintPw.textContent       = 'Minimum 8 aksara. Pengguna digalakkan tukar selepas login.';
+  hintPw.textContent       = 'Minimum 12 aksara + huruf besar, kecil, digit & simbol. Digalakkan tukar selepas login.';
   btnSimpan.textContent    = 'Simpan Pengguna';
 
   // Default: tiada pilihan — admin pilih sendiri

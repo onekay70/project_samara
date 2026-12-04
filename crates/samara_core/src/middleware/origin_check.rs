@@ -30,7 +30,10 @@ pub struct OriginPolicy {
 impl OriginPolicy {
     /// `allowed` — senarai asal penuh, cth. `https://samara.gov.my`.
     pub fn new<I, S>(allowed: I) -> Arc<Self>
-    where I: IntoIterator<Item = S>, S: AsRef<str> {
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
         Arc::new(Self {
             allowed: allowed.into_iter().map(|s| normalize(s.as_ref())).collect(),
         })
@@ -39,8 +42,12 @@ impl OriginPolicy {
     /// Adakah asal ini dibenarkan untuk permintaan ke `host` ini?
     pub fn allows(&self, origin: &str, host: Option<&str>) -> bool {
         let origin = normalize(origin);
-        if origin == "null" || origin.is_empty() { return false; }
-        if self.allowed.contains(&origin) { return true; }
+        if origin == "null" || origin.is_empty() {
+            return false;
+        }
+        if self.allowed.contains(&origin) {
+            return true;
+        }
         // Asal yang sama dengan hos yang diminta (http/https sama-sama diterima
         // kerana skema sebenar mungkin ditamatkan oleh reverse proxy).
         match (authority(&origin), host) {
@@ -56,13 +63,20 @@ fn normalize(s: &str) -> String {
 
 /// `https://host:port` → `host:port`
 fn authority(origin: &str) -> Option<String> {
-    let rest = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://"))?;
-    if rest.is_empty() || rest.contains('/') { return None; }
+    let rest = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))?;
+    if rest.is_empty() || rest.contains('/') {
+        return None;
+    }
     Some(rest.to_string())
 }
 
 fn is_unsafe(m: &Method) -> bool {
-    matches!(*m, Method::POST | Method::PUT | Method::PATCH | Method::DELETE)
+    matches!(
+        *m,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    )
 }
 
 fn header_str<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -89,8 +103,11 @@ pub async fn origin_check(
         if !ok {
             tracing::warn!(
                 "CSRF: permintaan {} {} ditolak (Origin={:?}, Sec-Fetch-Site={:?}, Host={:?})",
-                req.method(), req.uri().path(),
-                header_str(h, "origin"), header_str(h, "sec-fetch-site"), host
+                req.method(),
+                req.uri().path(),
+                header_str(h, "origin"),
+                header_str(h, "sec-fetch-site"),
+                host
             );
             return Err(AppError::Forbidden);
         }
@@ -102,7 +119,9 @@ pub async fn origin_check(
 mod tests {
     use super::*;
 
-    fn p() -> Arc<OriginPolicy> { OriginPolicy::new(["https://samara.gov.my"]) }
+    fn p() -> Arc<OriginPolicy> {
+        OriginPolicy::new(["https://samara.gov.my"])
+    }
 
     #[test]
     fn same_host_allowed() {

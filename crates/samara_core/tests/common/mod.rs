@@ -29,23 +29,32 @@ pub const STRONG_PW: &str = "Ujian#Kukuh2026!";
 
 /// Had kadar. `generous()` = tidak mengganggu ujian lain.
 pub struct Limits {
-    pub login:       (usize, u64),
-    pub daftar:      (usize, u64),
-    pub forgot:      (usize, u64),
+    pub login: (usize, u64),
+    pub daftar: (usize, u64),
+    pub forgot: (usize, u64),
     pub forgot_email: (usize, u64),
-    pub change_pw:   (usize, u64),
+    pub change_pw: (usize, u64),
 }
 
 impl Limits {
     pub fn generous() -> Self {
         let g = (10_000, 60);
-        Self { login: g, daftar: g, forgot: g, forgot_email: g, change_pw: g }
+        Self {
+            login: g,
+            daftar: g,
+            forgot: g,
+            forgot_email: g,
+            change_pw: g,
+        }
     }
     /// Had sebenar seperti dalam `main.rs`.
     pub fn production() -> Self {
         Self {
-            login: (10, 60), daftar: (5, 60), forgot: (5, 600),
-            forgot_email: (3, 3600), change_pw: (5, 600),
+            login: (10, 60),
+            daftar: (5, 60),
+            forgot: (5, 600),
+            forgot_email: (3, 3600),
+            change_pw: (5, 600),
         }
     }
 }
@@ -58,7 +67,9 @@ pub struct TestApp {
 }
 
 impl TestApp {
-    pub fn new(db: PgPool) -> Self { Self::with_limits(db, Limits::generous()) }
+    pub fn new(db: PgPool) -> Self {
+        Self::with_limits(db, Limits::generous())
+    }
 
     pub fn with_limits(db: PgPool, l: Limits) -> Self {
         Self::with_extra(db, l, Router::new(), ModuleFlags::empty())
@@ -77,11 +88,12 @@ impl TestApp {
 
         let state = AppState {
             db: db.clone(),
-            login_limiter:        Arc::new(RateLimiter::new(l.login.0, l.login.1)),
-            daftar_limiter:       Arc::new(RateLimiter::new(l.daftar.0, l.daftar.1)),
-            forgot_limiter:       Arc::new(RateLimiter::new(l.forgot.0, l.forgot.1)),
+            login_limiter: Arc::new(RateLimiter::new(l.login.0, l.login.1)),
+            daftar_limiter: Arc::new(RateLimiter::new(l.daftar.0, l.daftar.1)),
+            forgot_limiter: Arc::new(RateLimiter::new(l.forgot.0, l.forgot.1)),
             forgot_email_limiter: Arc::new(RateLimiter::new(l.forgot_email.0, l.forgot_email.1)),
-            change_pw_limiter:    Arc::new(RateLimiter::new(l.change_pw.0, l.change_pw.1)),
+            change_pw_limiter: Arc::new(RateLimiter::new(l.change_pw.0, l.change_pw.1)),
+            captcha_limiter: Arc::new(RateLimiter::new(10_000, 60)),
             mailer: Mailer::from_sender(mail_tx),
             notif_tx,
             captcha_secret: secret.clone(),
@@ -96,12 +108,19 @@ impl TestApp {
             session_cookie: DEFAULT_SESSION_COOKIE.into(),
         };
         let router = build_app(state, &cfg, extra).expect("build_app");
-        Self { router, db, secret, mail_rx }
+        Self {
+            router,
+            db,
+            secret,
+            mail_rx,
+        }
     }
 
     /// Simulasi restart server: aplikasi baharu (memori kosong: CAPTCHA, had kadar)
     /// di atas DB yang sama. Sesi hanya akan kekal jika disimpan dalam DB.
-    pub fn restart(&self) -> TestApp { Self::with_limits(self.db.clone(), Limits::generous()) }
+    pub fn restart(&self) -> TestApp {
+        Self::with_limits(self.db.clone(), Limits::generous())
+    }
 
     /// Klien baharu (cookie jar kosong) dari IP ujian.
     pub fn client(&self) -> Client {
@@ -113,7 +132,9 @@ impl TestApp {
     }
 
     /// Emel terakhir yang dihantar (jika ada).
-    pub fn take_mail(&mut self) -> Option<MailJob> { self.mail_rx.try_recv().ok() }
+    pub fn take_mail(&mut self) -> Option<MailJob> {
+        self.mail_rx.try_recv().ok()
+    }
 
     /// Cipta pengguna terus dalam DB dengan role tertentu.
     pub async fn make_user(&self, emel: &str, pw: &str, role: &str, must_change: bool) -> Uuid {
@@ -124,7 +145,11 @@ impl TestApp {
             .bind(format!("Pengguna {emel}")).bind(emel).bind(hash).bind(must_change)
             .fetch_one(&self.db).await.unwrap();
         sqlx::query("INSERT INTO user_roles (user_id, role_kod) VALUES ($1, $2)")
-            .bind(id).bind(role).execute(&self.db).await.unwrap();
+            .bind(id)
+            .bind(role)
+            .execute(&self.db)
+            .await
+            .unwrap();
         id
     }
 
@@ -139,34 +164,45 @@ impl TestApp {
     pub async fn logged_in(&self, emel: &str, role: &str) -> Client {
         self.make_user(emel, STRONG_PW, role, false).await;
         let (c, r) = self.login_as(emel, STRONG_PW).await;
-        assert_eq!(r.status, StatusCode::OK, "log masuk ujian gagal: {}", r.json);
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "log masuk ujian gagal: {}",
+            r.json
+        );
         c
     }
 }
 
 pub struct Resp {
-    pub status:  StatusCode,
+    pub status: StatusCode,
     pub headers: HeaderMap,
-    pub json:    Value,
-    pub text:    String,
+    pub json: Value,
+    pub text: String,
 }
 
 impl Resp {
-    pub fn ralat(&self) -> &str { self.json["ralat"].as_str().unwrap_or("") }
+    pub fn ralat(&self) -> &str {
+        self.json["ralat"].as_str().unwrap_or("")
+    }
 }
 
 pub struct Client {
-    router:  Router,
+    router: Router,
     cookies: HashMap<String, String>,
     pub addr: SocketAddr,
 }
 
 impl Client {
     /// Nilai cookie semasa (cth. `samara.sid`).
-    pub fn cookie(&self, name: &str) -> Option<String> { self.cookies.get(name).cloned() }
+    pub fn cookie(&self, name: &str) -> Option<String> {
+        self.cookies.get(name).cloned()
+    }
 
     /// Hala klien ini (dengan cookie sedia ada) ke aplikasi lain — cth. selepas restart.
-    pub fn attach(&mut self, app: &TestApp) { self.router = app.router.clone(); }
+    pub fn attach(&mut self, app: &TestApp) {
+        self.router = app.router.clone();
+    }
 
     pub async fn send(&mut self, method: Method, path: &str, body: Option<Value>) -> Resp {
         self.send_with(method, path, body, &[]).await
@@ -174,17 +210,30 @@ impl Client {
 
     /// Seperti `send` tetapi dengan header tambahan (cth. `Origin`).
     pub async fn send_with(
-        &mut self, method: Method, path: &str, body: Option<Value>, extra: &[(&str, &str)],
+        &mut self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+        extra: &[(&str, &str)],
     ) -> Resp {
         let mut b = Request::builder().method(method).uri(path);
-        for (k, v) in extra { b = b.header(*k, *v); }
+        for (k, v) in extra {
+            b = b.header(*k, *v);
+        }
         if !self.cookies.is_empty() {
-            let c = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ");
+            let c = self
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ");
             b = b.header(header::COOKIE, c);
         }
         let req = match body {
-            Some(v) => b.header(header::CONTENT_TYPE, "application/json")
-                        .body(Body::from(v.to_string())).unwrap(),
+            Some(v) => b
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(v.to_string()))
+                .unwrap(),
             None => b.body(Body::empty()).unwrap(),
         };
         let mut req = req;
@@ -197,17 +246,28 @@ impl Client {
             let s = v.to_str().unwrap();
             let first = s.split(';').next().unwrap();
             if let Some((k, val)) = first.split_once('=') {
-                if val.is_empty() { self.cookies.remove(k); } else { self.cookies.insert(k.into(), val.into()); }
+                if val.is_empty() {
+                    self.cookies.remove(k);
+                } else {
+                    self.cookies.insert(k.into(), val.into());
+                }
             }
         }
 
         let bytes = body.collect().await.unwrap().to_bytes();
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let json = serde_json::from_str(&text).unwrap_or(Value::Null);
-        Resp { status: parts.status, headers: parts.headers, json, text }
+        Resp {
+            status: parts.status,
+            headers: parts.headers,
+            json,
+            text,
+        }
     }
 
-    pub async fn get(&mut self, path: &str) -> Resp { self.send(Method::GET, path, None).await }
+    pub async fn get(&mut self, path: &str) -> Resp {
+        self.send(Method::GET, path, None).await
+    }
     pub async fn post(&mut self, path: &str, body: Value) -> Resp {
         self.send(Method::POST, path, Some(body)).await
     }
@@ -223,31 +283,55 @@ impl Client {
         self.post("/api/auth/register", body).await
     }
 
-    /// Ambil cabaran CAPTCHA dan selesaikan (soalan "a + b = ?").
+    /// Ambil cabaran CAPTCHA dan selesaikan (soalan "a + b" / "a − b").
     pub async fn captcha(&mut self) -> (String, u32) {
         let r = self.get("/api/auth/captcha").await;
         let token = r.json["token"].as_str().expect("token").to_string();
         let q = r.json["question"].as_str().expect("question");
-        let nums: Vec<u32> = q.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
-        (token, nums[0] + nums[1])
+        let nums: Vec<u32> = q
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        assert!(
+            nums.len() >= 2,
+            "CAPTCHA soalan dijangka 2 nombor, dapat {:?}: {q}",
+            nums
+        );
+        let answer = if q.contains('−') || q.contains('-') {
+            nums[0].saturating_sub(nums[1])
+        } else {
+            nums[0] + nums[1]
+        };
+        (token, answer)
     }
 
     /// Log masuk dengan CAPTCHA yang betul.
     pub async fn login(&mut self, emel: &str, pw: &str) -> Resp {
         let (token, answer) = self.captcha().await;
-        self.post("/api/auth/login", json!({
-            "emel": emel, "kata_laluan": pw,
-            "captcha_token": token, "captcha_answer": answer,
-        })).await
+        self.post(
+            "/api/auth/login",
+            json!({
+                "emel": emel, "kata_laluan": pw,
+                "captcha_token": token, "captcha_answer": answer,
+            }),
+        )
+        .await
     }
 }
 
 /// Ekstrak kata laluan sementara daripada badan emel (HTML, `&` di-escape).
 pub fn extract_password(mail: &MailJob) -> String {
     let marker = "font-weight:700\">";
-    let start = mail.body_html.find(marker).expect("penanda kata laluan dalam emel") + marker.len();
+    let start = mail
+        .body_html
+        .find(marker)
+        .expect("penanda kata laluan dalam emel")
+        + marker.len();
     let end = mail.body_html[start..].find('<').expect("penutup") + start;
     mail.body_html[start..end]
-        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-        .replace("&quot;", "\"").replace("&#39;", "'")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
 }

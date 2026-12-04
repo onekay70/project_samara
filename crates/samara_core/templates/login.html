@@ -65,6 +65,11 @@
         <input id="kata_laluan" type="password" name="kata_laluan" required placeholder="••••••••" />
       </div>
       <div class="field">
+        <label for="totp_code">Kod MFA (jika diaktifkan)</label>
+        <input id="totp_code" type="text" name="totp_code" inputmode="numeric" maxlength="8"
+               placeholder="6 digit — kosongkan jika tiada MFA" autocomplete="one-time-code" />
+      </div>
+      <div class="field">
         <label>Pengesahan Keselamatan</label>
         <div style="display:flex; gap:10px; align-items:center;">
           <input id="captcha-answer" name="captcha-answer" type="number" required
@@ -147,6 +152,7 @@ form.addEventListener('submit', async (e) => {
       body: JSON.stringify({
         emel:           fd.get('emel'),
         kata_laluan:    fd.get('kata_laluan'),
+        totp_code:      (fd.get('totp_code') || '').toString().trim() || null,
         captcha_token:  cTok.value || null,
         captcha_answer: captchaAnswer ? parseInt(captchaAnswer, 10) : null,
       }),

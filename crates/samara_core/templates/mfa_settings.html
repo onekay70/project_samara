@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MFA TOTP · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">MFA TOTP</div>
+      </div>
+    </div>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:720px;">
+    <h1>Pengesahan Dua Faktor (TOTP)</h1>
+    <p class="muted">Untuk Super Admin. Gunakan aplikasi authenticator (Google Authenticator, Authy, dll.).</p>
+    <div class="card" id="status-box" style="margin:16px 0;padding:16px;">Memuat…</div>
+    <div class="card" id="setup-box" style="padding:16px;display:none;">
+      <h2 style="margin-top:0;">Daftar MFA</h2>
+      <ol>
+        <li>Tekan <strong>Jana secret</strong>.</li>
+        <li>Imbas QR / masukkan secret ke authenticator.</li>
+        <li>Masukkan kod 6 digit untuk sahkan.</li>
+      </ol>
+      <button type="button" class="btn btn-primary" id="btn-setup">Jana secret</button>
+      <pre id="secret-out" style="margin-top:12px;white-space:pre-wrap;word-break:break-all;"></pre>
+      <div class="field" style="margin-top:12px;">
+        <label for="confirm-code">Kod pengesahan</label>
+        <input id="confirm-code" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="123456" />
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-confirm">Aktifkan MFA</button>
+    </div>
+    <div class="card" id="disable-box" style="padding:16px;display:none;margin-top:16px;">
+      <h2 style="margin-top:0;">Nyahaktif MFA</h2>
+      <div class="field">
+        <label for="disable-code">Kod semasa</label>
+        <input id="disable-code" class="input" type="text" inputmode="numeric" maxlength="8" />
+      </div>
+      <button type="button" class="btn btn-ghost" id="btn-disable">Nyahaktif</button>
+    </div>
+    <p id="msg" class="muted" style="margin-top:12px;"></p>
+  </main>
+</div>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script>
+(() => {
+  const statusBox = document.getElementById('status-box');
+  const setupBox = document.getElementById('setup-box');
+  const disableBox = document.getElementById('disable-box');
+  const secretOut = document.getElementById('secret-out');
+  const msg = document.getElementById('msg');
+
+  async function j(path, opts) {
+    const r = await fetch(path, { credentials: 'same-origin', ...opts });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  async function load() {
+    const { ok, data } = await j('/api/auth/mfa/totp/status');
+    if (!ok) {
+      statusBox.textContent = 'Gagal muat status MFA (Super Admin sahaja).';
+      return;
+    }
+    const on = !!data.totp_enabled;
+    statusBox.innerHTML = `<p><strong>Status:</strong> ${on ? 'AKTIF' : 'tidak aktif'}</p>`;
+    setupBox.style.display = on ? 'none' : 'block';
+    disableBox.style.display = on ? 'block' : 'none';
+  }
+
+  document.getElementById('btn-setup')?.addEventListener('click', async () => {
+    msg.textContent = 'Menjana…';
+    const { ok, data } = await j('/api/auth/mfa/totp/setup', { method: 'POST' });
+    if (!ok) { msg.textContent = data.ralat || 'Gagal jana.'; return; }
+    secretOut.textContent = `Secret: ${data.secret}\nURI: ${data.otpauth_url}`;
+    msg.textContent = data.mesej || 'Secret dijana. Sahkan dengan kod.';
+  });
+
+  document.getElementById('btn-confirm')?.addEventListener('click', async () => {
+    const code = document.getElementById('confirm-code').value.trim();
+    const { ok, data } = await j('/api/auth/mfa/totp/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    msg.textContent = ok ? 'MFA diaktifkan.' : (data.ralat || 'Gagal.');
+    if (ok) load();
+  });
+
+  document.getElementById('btn-disable')?.addEventListener('click', async () => {
+    const code = document.getElementById('disable-code').value.trim();
+    const { ok, data } = await j('/api/auth/mfa/totp/disable', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    msg.textContent = ok ? 'MFA dinyahaktif.' : (data.ralat || 'Gagal.');
+    if (ok) load();
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

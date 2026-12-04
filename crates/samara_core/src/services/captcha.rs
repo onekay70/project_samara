@@ -19,13 +19,17 @@ pub struct CaptchaStore {
 }
 
 impl CaptchaStore {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Tanda nonce sebagai digunakan. Pulangkan `false` jika sudah pernah digunakan.
     fn consume(&self, nonce: &str, expiry: i64, now: i64) -> bool {
         let mut used = self.used.lock().expect("captcha store poisoned");
         used.retain(|_, exp| *exp > now);
-        if used.contains_key(nonce) { return false; }
+        if used.contains_key(nonce) {
+            return false;
+        }
         used.insert(nonce.to_owned(), expiry);
         true
     }
@@ -44,23 +48,34 @@ fn sign(secret: &[u8], nonce: &str, expiry: i64, jawapan: u32) -> String {
 /// mengira semula HMAC menggunakan jawapan yang dihantar pengguna.
 pub fn generate(secret: &[u8]) -> (String, String) {
     let mut rng = rand::thread_rng();
-    let a: u32 = rng.gen_range(1..20);
-    let b: u32 = rng.gen_range(1..20);
-    let jawapan = a + b;
+    // Fasa B: julat lebih besar + tolak kadang-kadang (masih mental-math).
+    let a: u32 = rng.gen_range(10..90);
+    let b: u32 = rng.gen_range(10..90);
+    let (jawapan, soalan) = if rng.gen_bool(0.45) && a > b {
+        (a - b, format!("{a} − {b} = ?"))
+    } else {
+        (a + b, format!("{a} + {b} = ?"))
+    };
     let expiry = chrono::Utc::now().timestamp() + TTL_SECS;
 
     let nonce_bytes: [u8; 16] = rng.gen();
     let nonce = hex::encode(nonce_bytes);
     let sig = sign(secret, &nonce, expiry, jawapan);
 
-    (format!("{nonce}.{expiry}.{sig}"), format!("{a} + {b} = ?"))
+    (format!("{nonce}.{expiry}.{sig}"), soalan)
 }
 
 /// Sahkan jawapan pengguna terhadap token. Token SEKALI GUNA: sebaik sahaja
 /// ia dikemukakan (walaupun jawapan salah) ia tidak boleh digunakan semula,
 /// supaya jawapan tidak boleh diteka berulang kali dengan token yang sama.
 pub fn verify(secret: &[u8], store: &CaptchaStore, token: &str, jawapan: u32) -> bool {
-    verify_at(secret, store, token, jawapan, chrono::Utc::now().timestamp())
+    verify_at(
+        secret,
+        store,
+        token,
+        jawapan,
+        chrono::Utc::now().timestamp(),
+    )
 }
 
 pub async fn verify_db(
@@ -109,18 +124,29 @@ pub async fn verify_db(
 
 fn verify_at(secret: &[u8], store: &CaptchaStore, token: &str, jawapan: u32, now: i64) -> bool {
     let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 { return false; }
+    if parts.len() != 3 {
+        return false;
+    }
 
     let nonce = parts[0];
-    let expiry: i64 = match parts[1].parse() { Ok(v) => v, Err(_) => return false };
+    let expiry: i64 = match parts[1].parse() {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
     let sig = parts[2];
 
     // Nonce mesti hex 32 aksara; expiry mesti dalam tetingkap sah (elak spam stor)
-    if nonce.len() != 32 || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) { return false; }
-    if now > expiry || expiry > now + TTL_SECS + 5 { return false; }
+    if nonce.len() != 32 || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
+    if now > expiry || expiry > now + TTL_SECS + 5 {
+        return false;
+    }
 
     // Guna nonce dahulu (sekali guna), kemudian semak tandatangan
-    if !store.consume(nonce, expiry, now) { return false; }
+    if !store.consume(nonce, expiry, now) {
+        return false;
+    }
 
     let want = sign(secret, nonce, expiry, jawapan);
     want.as_bytes().ct_eq(sig.as_bytes()).into()
@@ -138,7 +164,11 @@ mod tests {
             .split(|c: char| !c.is_ascii_digit())
             .filter_map(|s| s.parse().ok())
             .collect();
-        nums[0] + nums[1]
+        if q.contains('−') || q.contains('-') {
+            nums[0].saturating_sub(nums[1])
+        } else {
+            nums[0] + nums[1]
+        }
     }
 
     #[test]

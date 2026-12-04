@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tetapan Emel · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Tetapan Emel</div>
+      </div>
+    </div>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:720px;">
+    <h1>Tetapan Emel (SMTP)</h1>
+    <p class="muted">Konfigurasi dibaca daripada persekitaran (.env). Ubah fail dan restart aplikasi untuk kemaskini.</p>
+    <div class="card" id="status-box" style="margin:16px 0;padding:16px;">Memuat…</div>
+    <div class="card" style="padding:16px;">
+      <h2 style="margin-top:0;">Ujian hantar</h2>
+      <div class="field">
+        <label for="to">Emel penerima</label>
+        <input id="to" class="input" type="email" placeholder="anda@contoh.gov.my" />
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-test">Hantar ujian</button>
+      <p id="msg" class="muted" style="margin-top:12px;"></p>
+    </div>
+  </main>
+</div>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script>
+(() => {
+  const box = document.getElementById('status-box');
+  const msg = document.getElementById('msg');
+  async function load() {
+    const r = await fetch('/api/admin/mail/settings', { credentials: 'same-origin' });
+    if (!r.ok) { box.textContent = 'Gagal muat status.'; return; }
+    const d = await r.json();
+    box.innerHTML = `
+      <p><strong>Mod:</strong> ${d.dev_mode ? 'DEV (log konsol)' : 'SMTP aktif'}</p>
+      <p><strong>Host:</strong> ${d.smtp_host || '—'} : ${d.smtp_port || '—'}</p>
+      <p><strong>User:</strong> ${d.smtp_user || '—'}</p>
+      <p><strong>Password:</strong> ${d.smtp_pass_set ? 'ditetapkan' : 'tiada'}</p>
+      <p><strong>From:</strong> ${d.smtp_from || '—'}</p>
+      <p class="muted">${d.nota || ''}</p>`;
+  }
+  document.getElementById('btn-test')?.addEventListener('click', async () => {
+    msg.textContent = 'Menghantar…';
+    const r = await fetch('/api/admin/mail/test', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: document.getElementById('to').value.trim() }),
+    });
+    const j = await r.json().catch(() => ({}));
+    msg.textContent = r.ok ? (j.mesej || 'OK') : (j.ralat || 'Gagal');
+  });
+  load();
+})();
+</script>
+</body>
+</html>

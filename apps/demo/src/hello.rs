@@ -1,12 +1,7 @@
 //! Modul domain contoh: halaman + API ringkas, dilindungi gate modul.
 //! UI ikut shell standard enjin (theme.css / topbar / sidebar).
 
-use axum::{
-    extract::State,
-    response::Html,
-    routing::get,
-    Json, Router,
-};
+use axum::{extract::State, response::Html, routing::get, Json, Router};
 use serde_json::{json, Value};
 
 use samara_core::{
@@ -107,18 +102,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/hello", get(api_hello))
 }
 
-async fn page(
-    State(s): State<AppState>,
-    PageUser(_): PageUser,
-) -> Result<Html<String>, AppError> {
+async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<String>, AppError> {
     modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
 
-async fn api_hello(
-    State(s): State<AppState>,
-    user: AuthUser,
-) -> Result<Json<Value>, AppError> {
+async fn api_hello(State(s): State<AppState>, user: AuthUser) -> Result<Json<Value>, AppError> {
     modules::ensure_enabled(&s, KOD).await?;
     Ok(Json(json!({
         "mesej": "Assalamualaikum dari modul Hello",

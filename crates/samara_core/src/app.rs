@@ -8,10 +8,7 @@ use axum::{
     Router,
 };
 use tower_http::{
-    cors::CorsLayer,
-    services::ServeDir,
-    set_header::SetResponseHeaderLayer,
-    trace::TraceLayer,
+    cors::CorsLayer, services::ServeDir, set_header::SetResponseHeaderLayer, trace::TraceLayer,
 };
 use tower_sessions::{cookie::SameSite, Expiry, SessionManagerLayer};
 
@@ -26,6 +23,9 @@ use crate::{
 /// Content-Security-Policy peringkat 1.
 /// Template sedia ada menggunakan skrip/gaya inline, jadi 'unsafe-inline'
 /// masih dibenarkan buat masa ini — semua sumber lain dihadkan kepada 'self'.
+///
+/// Langkah 1 Fasa B: dalam mod HTTPS, tambah `upgrade-insecure-requests`.
+/// Nonce penuh (buang unsafe-inline) ditangguh — memecahkan skrip inline sedia ada.
 pub const CSP: &str = "default-src 'self'; \
     script-src 'self' 'unsafe-inline'; \
     style-src 'self' 'unsafe-inline'; \
@@ -36,6 +36,37 @@ pub const CSP: &str = "default-src 'self'; \
     base-uri 'self'; \
     form-action 'self'; \
     frame-ancestors 'none'";
+
+/// Bina CSP mengikut mod secure (langkah 1).
+pub fn csp_header_value(secure: bool) -> HeaderValue {
+    const CSP_SECURE: &str = "default-src 'self'; \
+    script-src 'self' 'unsafe-inline'; \
+    style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data:; \
+    font-src 'self' data:; \
+    connect-src 'self'; \
+    object-src 'none'; \
+    base-uri 'self'; \
+    form-action 'self'; \
+    frame-ancestors 'none'; \
+    upgrade-insecure-requests";
+    HeaderValue::from_static(if secure { CSP_SECURE } else { CSP })
+}
+
+/// Jana nonce CSP (hex, 16 bait) — helper langkah 1 untuk migrasi
+/// skrip inline → `script-src 'nonce-…'` pada fasa kemudian.
+pub fn generate_csp_nonce() -> String {
+    use rand::RngCore;
+    let mut buf = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut buf);
+    hex::encode(buf)
+}
+
+/// Bina arahan `script-src` dengan nonce (belum diguna di header global —
+/// template masih `'unsafe-inline'`).
+pub fn script_src_with_nonce(nonce: &str) -> String {
+    format!("script-src 'self' 'nonce-{nonce}'")
+}
 
 /// Had saiz body permintaan (JSON sahaja — 64 KB lebih daripada cukup).
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -75,7 +106,12 @@ impl Default for AppConfig {
 /// Baca env boolean (`true`/`1`/`yes`).
 pub fn env_flag(name: &str) -> bool {
     std::env::var(name)
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -94,8 +130,8 @@ pub fn build_app(
     cfg: &AppConfig,
     extra: Router<AppState>,
 ) -> anyhow::Result<Router> {
-    use anyhow::Context;
     use crate::middleware::{enforce_pw_change, track_visitor};
+    use anyhow::Context;
 
     // ---- Sesi (cookie) ----
     let session_layer = SessionManagerLayer::new(PgSessionStore::new(state.db.clone()))
@@ -109,7 +145,11 @@ pub fn build_app(
 
     // ---- CORS ----
     let cors = CorsLayer::new()
-        .allow_origin(cfg.allowed_origin.parse::<HeaderValue>().context("ALLOWED_ORIGIN tidak sah")?)
+        .allow_origin(
+            cfg.allowed_origin
+                .parse::<HeaderValue>()
+                .context("ALLOWED_ORIGIN tidak sah")?,
+        )
         .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::PATCH])
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::COOKIE])
         .allow_credentials(true);
@@ -118,19 +158,24 @@ pub fn build_app(
     let security = tower::ServiceBuilder::new()
         .layer(SetResponseHeaderLayer::overriding(
             header::X_FRAME_OPTIONS,
-            HeaderValue::from_static("DENY")))
+            HeaderValue::from_static("DENY"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             header::X_CONTENT_TYPE_OPTIONS,
-            HeaderValue::from_static("nosniff")))
+            HeaderValue::from_static("nosniff"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             header::REFERRER_POLICY,
-            HeaderValue::from_static("strict-origin-when-cross-origin")))
+            HeaderValue::from_static("strict-origin-when-cross-origin"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             header::HeaderName::from_static("permissions-policy"),
-            HeaderValue::from_static("geolocation=(), microphone=(), camera=()")))
+            HeaderValue::from_static("geolocation=(), microphone=(), camera=()"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(CSP)));
+            csp_header_value(cfg.secure),
+        ));
 
     // HSTS hanya bermakna (dan selamat) di atas HTTPS
     let hsts = SetResponseHeaderLayer::if_not_present(
@@ -146,12 +191,21 @@ pub fn build_app(
 
     Ok(routes::core_routes(&state)
         .merge(extra)
-        .layer(axum::middleware::from_fn_with_state(state.clone(), track_visitor))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), enforce_pw_change))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            track_visitor,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            enforce_pw_change,
+        ))
         .with_state(state)
         .nest_service("/static", ServeDir::new(STATIC_DIR))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(axum::middleware::from_fn_with_state(origin_policy, origin_check))
+        .layer(axum::middleware::from_fn_with_state(
+            origin_policy,
+            origin_check,
+        ))
         .layer(session_layer)
         .layer(cors)
         .layer(security)
@@ -168,10 +222,12 @@ pub async fn seed_super_admin(
     emel: &str,
     password: Option<String>,
 ) -> anyhow::Result<()> {
-    let (bil,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.kod = ur.role_kod
-                        WHERE '*' = ANY(r.kebenaran)")
-            .fetch_one(db).await?;
+    let (bil,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.kod = ur.role_kod
+                        WHERE '*' = ANY(r.kebenaran)",
+    )
+    .fetch_one(db)
+    .await?;
 
     if bil == 0 {
         let (pw, generated) = match password {
@@ -187,24 +243,34 @@ pub async fn seed_super_admin(
                        'AKTIF', TRUE)
                RETURNING id"#,
         )
-        .bind(emel).bind(&hash)
-        .fetch_one(db).await?;
+        .bind(emel)
+        .bind(&hash)
+        .fetch_one(db)
+        .await?;
 
         sqlx::query(
             "INSERT INTO user_roles (user_id, role_kod)
              VALUES ($1, 'SUPER_ADMIN')
-             ON CONFLICT DO NOTHING"
+             ON CONFLICT DO NOTHING",
         )
         .bind(user_id)
-        .execute(db).await?;
+        .execute(db)
+        .await?;
 
         if generated {
             // Dipaparkan SEKALI sahaja pada konsol; pengguna wajib tukar semasa login pertama.
-            tracing::warn!("⚠️  Super Admin dicipta → {} | kata laluan sementara: {}  \
-                            (dipaparkan sekali sahaja; wajib ditukar semasa log masuk pertama)", emel, pw);
+            tracing::warn!(
+                "⚠️  Super Admin dicipta → {} | kata laluan sementara: {}  \
+                            (dipaparkan sekali sahaja; wajib ditukar semasa log masuk pertama)",
+                emel,
+                pw
+            );
         } else {
-            tracing::warn!("⚠️  Super Admin dicipta → {} (kata laluan daripada ADMIN_PASSWORD; \
-                            wajib ditukar semasa log masuk pertama)", emel);
+            tracing::warn!(
+                "⚠️  Super Admin dicipta → {} (kata laluan daripada ADMIN_PASSWORD; \
+                            wajib ditukar semasa log masuk pertama)",
+                emel
+            );
         }
     }
 

@@ -17,15 +17,15 @@ pub const SESSION_VERSION: &str = "sv";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct LiveUser {
-    pub id:                      Uuid,
-    pub nama_penuh:              String,
-    pub status:                  String,
+    pub id: Uuid,
+    pub nama_penuh: String,
+    pub status: String,
     pub require_password_change: bool,
-    pub session_version:         i32,
+    pub session_version: i32,
     /// Kod peranan, tahap tertinggi dahulu.
-    pub roles:                   Vec<String>,
+    pub roles: Vec<String>,
     /// Gabungan `kebenaran` semua peranan.
-    pub permissions:             Vec<String>,
+    pub permissions: Vec<String>,
 }
 
 /// Muat pengguna daripada DB berdasarkan sesi. `Ok(None)` = tiada sesi sah
@@ -60,10 +60,10 @@ pub async fn load_live_user(db: &PgPool, session: &Session) -> Result<Option<Liv
 // ---------------------------------------------------------------------
 #[derive(Debug, Clone)]
 pub struct AuthUser {
-    pub id:          Uuid,
-    pub nama_penuh:  String,
-    pub role:        String,        // peranan utama (tahap tertinggi)
-    pub roles:       Vec<String>,
+    pub id: Uuid,
+    pub nama_penuh: String,
+    pub role: String, // peranan utama (tahap tertinggi)
+    pub roles: Vec<String>,
     pub permissions: Vec<String>,
 }
 
@@ -85,7 +85,11 @@ impl AuthUser {
 
     /// Kegunaan dalam handler modul: `user.require("inventori.lulus")?;`
     pub fn require(&self, perm: &str) -> Result<(), AppError> {
-        if self.can(perm) { Ok(()) } else { Err(AppError::Forbidden) }
+        if self.can(perm) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
     }
 
     /// Boleh masuk kawasan pentadbiran?
@@ -96,22 +100,24 @@ impl AuthUser {
 
 #[async_trait]
 impl<S> FromRequestParts<S> for AuthUser
-where S: Send + Sync
+where
+    S: Send + Sync,
 {
     type Rejection = AppError;
 
     /// `LiveUser` diletakkan dalam request extensions oleh middleware
     /// `enforce_pw_change` (yang menyemak DB). Tiada ia = tiada sesi sah.
-    async fn from_request_parts(parts: &mut Parts, _state: &S)
-        -> Result<Self, Self::Rejection>
-    {
-        let u = parts.extensions.get::<LiveUser>().ok_or(AppError::Unauthorized)?;
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let u = parts
+            .extensions
+            .get::<LiveUser>()
+            .ok_or(AppError::Unauthorized)?;
 
         Ok(AuthUser {
-            id:          u.id,
-            nama_penuh:  u.nama_penuh.clone(),
-            role:        u.roles.first().cloned().unwrap_or_default(),
-            roles:       u.roles.clone(),
+            id: u.id,
+            nama_penuh: u.nama_penuh.clone(),
+            role: u.roles.first().cloned().unwrap_or_default(),
+            roles: u.roles.clone(),
             permissions: u.permissions.clone(),
         })
     }
@@ -125,12 +131,11 @@ pub struct AdminUser(pub AuthUser);
 
 #[async_trait]
 impl<S> FromRequestParts<S> for AdminUser
-where S: Send + Sync
+where
+    S: Send + Sync,
 {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &S)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let u = AuthUser::from_request_parts(parts, state).await?;
         if !u.is_admin() {
             return Err(AppError::Forbidden);
@@ -146,15 +151,26 @@ where S: Send + Sync
 pub struct SuperAdmin(pub AuthUser);
 
 #[async_trait]
-impl<S> FromRequestParts<S> for SuperAdmin
-where S: Send + Sync
-{
+impl FromRequestParts<crate::state::AppState> for SuperAdmin {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &S)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &crate::state::AppState,
+    ) -> Result<Self, Self::Rejection> {
         let u = AuthUser::from_request_parts(parts, state).await?;
         if !u.is_super() {
+            crate::services::log_audit(
+                &state.db,
+                Some(u.id),
+                Some(&u.nama_penuh),
+                "FORBIDDEN",
+                "AUTH",
+                Some(parts.uri.path()),
+                Some("Akses Super Admin ditolak"),
+                None,
+                None,
+            )
+            .await;
             return Err(AppError::Forbidden);
         }
         Ok(SuperAdmin(u))
@@ -169,14 +185,13 @@ pub struct PageUser(#[allow(dead_code)] pub AuthUser);
 
 #[async_trait]
 impl<S> FromRequestParts<S> for PageUser
-where S: Send + Sync
+where
+    S: Send + Sync,
 {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &S)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         match AuthUser::from_request_parts(parts, state).await {
-            Ok(u)  => Ok(PageUser(u)),
+            Ok(u) => Ok(PageUser(u)),
             Err(_) => Err(AppError::Redirect("/login".into())),
         }
     }
@@ -193,12 +208,11 @@ pub struct AdminPage(pub AuthUser);
 
 #[async_trait]
 impl<S> FromRequestParts<S> for AdminPage
-where S: Send + Sync
+where
+    S: Send + Sync,
 {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &S)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         match AuthUser::from_request_parts(parts, state).await {
             Ok(u) => {
                 if u.is_admin() {
@@ -219,16 +233,15 @@ where S: Send + Sync
 //  SuperAdminPage — halaman HTML khusus Super Admin
 // =====================================================================
 #[derive(Debug, Clone)]
-pub struct SuperAdminPage(#[allow(dead_code)]pub AuthUser);
+pub struct SuperAdminPage(#[allow(dead_code)] pub AuthUser);
 
 #[async_trait]
 impl<S> FromRequestParts<S> for SuperAdminPage
-where S: Send + Sync
+where
+    S: Send + Sync,
 {
     type Rejection = AppError;
-    async fn from_request_parts(parts: &mut Parts, state: &S)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         match AuthUser::from_request_parts(parts, state).await {
             Ok(u) => {
                 if u.is_super() {

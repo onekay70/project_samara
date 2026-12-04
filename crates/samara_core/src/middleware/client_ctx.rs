@@ -24,9 +24,10 @@ pub struct ClientCtx {
 impl FromRequestParts<AppState> for ClientCtx {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState)
-        -> Result<Self, Self::Rejection>
-    {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let addr = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
@@ -34,7 +35,9 @@ impl FromRequestParts<AppState> for ClientCtx {
             .ok_or_else(|| AppError::Internal("ConnectInfo tiada".into()))?;
 
         let ip = client_ip(&parts.headers, &addr, state.trust_proxy).to_string();
-        let ua = parts.headers.get(header::USER_AGENT)
+        let ua = parts
+            .headers
+            .get(header::USER_AGENT)
             .and_then(|v| v.to_str().ok())
             .map(|s| s.chars().take(300).collect::<String>());
 
@@ -44,9 +47,9 @@ impl FromRequestParts<AppState> for ClientCtx {
 
 /// Rekod tindakan admin ke `audit_trails`.
 pub async fn audit_admin(
-    state:  &AppState,
-    me:     &AuthUser,
-    ctx:    &ClientCtx,
+    state: &AppState,
+    me: &AuthUser,
+    ctx: &ClientCtx,
     action: &str,
     module: &str,
     entity: &str,
@@ -54,9 +57,14 @@ pub async fn audit_admin(
 ) {
     log_audit(
         &state.db,
-        Some(me.id), Some(&me.nama_penuh),
-        action, module,
-        Some(entity), Some(detail),
-        Some(&ctx.ip), ctx.ua.as_deref(),
-    ).await;
+        Some(me.id),
+        Some(&me.nama_penuh),
+        action,
+        module,
+        Some(entity),
+        Some(detail),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
 }

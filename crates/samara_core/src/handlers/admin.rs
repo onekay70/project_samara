@@ -145,9 +145,7 @@ pub async fn create_pengguna(
 
     if nama.len() < 3 { return Err(AppError::BadRequest("Nama terlalu pendek.".into())); }
     if !emel.contains('@') { return Err(AppError::BadRequest("Emel tidak sah.".into())); }
-    if p.kata_laluan.len() < 8 {
-        return Err(AppError::BadRequest("Kata laluan min 8 aksara.".into()));
-    }
+    crate::services::password_meets_policy(&p.kata_laluan)?;
 
     // Sahkan roles
     let roles = validate_roles(&state.db, &p.roles).await?;
@@ -351,9 +349,7 @@ pub async fn update_pengguna(
     // Hash kata laluan jika ada
     let hash_opt = match p.kata_laluan.as_deref() {
         Some(pw) if !pw.trim().is_empty() => {
-            if pw.len() < 8 {
-                return Err(AppError::BadRequest("Kata laluan min 8 aksara.".into()));
-            }
+            crate::services::password_meets_policy(pw)?;
             Some(hash_password_async(pw.to_owned()).await?)
         }
         _ => None,

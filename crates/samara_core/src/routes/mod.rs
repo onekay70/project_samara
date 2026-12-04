@@ -4,7 +4,9 @@ pub mod audit;
 pub mod auth;
 pub mod cms_page;
 pub mod lookup;
+pub mod mail_settings;
 pub mod menu;
+pub mod mfa;
 pub mod modules;
 pub mod notifications;
 pub mod portal;
@@ -43,6 +45,8 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(realtime::router())
         .merge(notifications::router())
         .merge(registry_crud::router())
+        .merge(mail_settings::router())
+        .merge(mfa::router())
         .merge(sys_menu::router())
 }
 

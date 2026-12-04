@@ -19,22 +19,28 @@ use crate::{
 };
 
 // ---- Halaman HTML ----
-pub async fn audit_page(
-    State(s): State<AppState>,
-    AdminPage(_): AdminPage,
-) -> Html<String> {
+pub async fn audit_page(State(s): State<AppState>, AdminPage(_): AdminPage) -> Html<String> {
     html_page(include_str!("../../templates/audit.html"), &s.app_name)
 }
 
-fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 fn csv_response(filename: &str, body: String) -> Response {
     let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_TYPE,
+        "text/csv; charset=utf-8".parse().unwrap(),
+    );
     headers.insert(
         header::CONTENT_DISPOSITION,
-        format!("attachment; filename=\"{filename}\"").parse().unwrap(),
+        format!("attachment; filename=\"{filename}\"")
+            .parse()
+            .unwrap(),
     );
     (headers, body).into_response()
 }
@@ -42,11 +48,13 @@ fn csv_response(filename: &str, body: String) -> Response {
 // ---- GET /api/admin/audit ----
 #[derive(Debug, Deserialize)]
 pub struct AuditQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
     pub module: Option<String>,
     pub action: Option<String>,
-    pub q:      Option<String>,
+    pub q: Option<String>,
 }
 
 pub async fn list_audit(
@@ -55,9 +63,9 @@ pub async fn list_audit(
     Query(q): Query<AuditQuery>,
 ) -> Result<Json<PagedAudit>, AppError> {
     u.require(perms::AUDIT_LIHAT)?;
-    let page     = q.page.max(1);
+    let page = q.page.max(1);
     let per_page = q.per_page.clamp(1, 50);
-    let offset   = (page - 1) * per_page;
+    let offset = (page - 1) * per_page;
 
     let module = q.module.as_deref().filter(|s| !s.is_empty());
     let action = q.action.as_deref().filter(|s| !s.is_empty());
@@ -71,8 +79,11 @@ pub async fn list_audit(
                                   OR detail    ILIKE '%'||$3||'%'
                                   OR COALESCE(entity,'') ILIKE '%'||$3||'%')"#,
     )
-    .bind(module).bind(action).bind(search)
-    .fetch_one(&state.db).await?;
+    .bind(module)
+    .bind(action)
+    .bind(search)
+    .fetch_one(&state.db)
+    .await?;
 
     let data: Vec<AuditTrailView> = sqlx::query_as(
         r#"SELECT id, user_id, user_emel, action, module, entity, detail, ip_address, created_at
@@ -85,11 +96,22 @@ pub async fn list_audit(
            ORDER BY created_at DESC
            LIMIT $4 OFFSET $5"#,
     )
-    .bind(module).bind(action).bind(search).bind(per_page).bind(offset)
-    .fetch_all(&state.db).await?;
+    .bind(module)
+    .bind(action)
+    .bind(search)
+    .bind(per_page)
+    .bind(offset)
+    .fetch_all(&state.db)
+    .await?;
 
     let total_pages = ((total as f64) / (per_page as f64)).ceil() as i64;
-    Ok(Json(PagedAudit { data, total, page, per_page, total_pages }))
+    Ok(Json(PagedAudit {
+        data,
+        total,
+        page,
+        per_page,
+        total_pages,
+    }))
 }
 
 /// GET /api/admin/audit/export.csv
@@ -114,8 +136,11 @@ pub async fn export_audit_csv(
            ORDER BY created_at DESC
            LIMIT 10000"#,
     )
-    .bind(module).bind(action).bind(search)
-    .fetch_all(&state.db).await?;
+    .bind(module)
+    .bind(action)
+    .bind(search)
+    .fetch_all(&state.db)
+    .await?;
 
     let mut out = String::from("created_at,module,action,user_emel,entity,detail,ip_address\n");
     for r in &data {
@@ -136,10 +161,12 @@ pub async fn export_audit_csv(
 // ---- GET /api/admin/mail-logs ----
 #[derive(Debug, Deserialize)]
 pub struct MailQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
     pub status: Option<String>,
-    pub q:      Option<String>,
+    pub q: Option<String>,
 }
 
 pub async fn list_mail_logs(
@@ -148,9 +175,9 @@ pub async fn list_mail_logs(
     Query(q): Query<MailQuery>,
 ) -> Result<Json<PagedMail>, AppError> {
     u.require(perms::AUDIT_LIHAT)?;
-    let page     = q.page.max(1);
+    let page = q.page.max(1);
     let per_page = q.per_page.clamp(1, 100);
-    let offset   = (page - 1) * per_page;
+    let offset = (page - 1) * per_page;
 
     let status = q.status.as_deref().filter(|s| !s.is_empty());
     let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
@@ -162,7 +189,10 @@ pub async fn list_mail_logs(
                                   OR subject   ILIKE '%'||$2||'%'
                                   OR COALESCE(error,'') ILIKE '%'||$2||'%')"#,
     )
-    .bind(status).bind(search).fetch_one(&state.db).await?;
+    .bind(status)
+    .bind(search)
+    .fetch_one(&state.db)
+    .await?;
 
     let data: Vec<MailLogView> = sqlx::query_as(
         r#"SELECT id, recipient, subject, status, error, created_at, sent_at
@@ -174,11 +204,21 @@ pub async fn list_mail_logs(
            ORDER BY created_at DESC
            LIMIT $3 OFFSET $4"#,
     )
-    .bind(status).bind(search).bind(per_page).bind(offset)
-    .fetch_all(&state.db).await?;
+    .bind(status)
+    .bind(search)
+    .bind(per_page)
+    .bind(offset)
+    .fetch_all(&state.db)
+    .await?;
 
     let total_pages = ((total as f64) / (per_page as f64)).ceil() as i64;
-    Ok(Json(PagedMail { data, total, page, per_page, total_pages }))
+    Ok(Json(PagedMail {
+        data,
+        total,
+        page,
+        per_page,
+        total_pages,
+    }))
 }
 
 /// GET /api/admin/mail-logs/export.csv
@@ -201,8 +241,10 @@ pub async fn export_mail_csv(
            ORDER BY created_at DESC
            LIMIT 10000"#,
     )
-    .bind(status).bind(search)
-    .fetch_all(&state.db).await?;
+    .bind(status)
+    .bind(search)
+    .fetch_all(&state.db)
+    .await?;
 
     let mut out = String::from("created_at,recipient,subject,status,error,sent_at\n");
     for r in &data {
@@ -229,26 +271,29 @@ pub async fn ringkas(
     let (audit_24h,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM audit_trails WHERE created_at >= NOW() - INTERVAL '24 hours'",
     )
-    .fetch_one(&state.db).await?;
+    .fetch_one(&state.db)
+    .await?;
 
     let (login_failed_24h,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM audit_trails
            WHERE action = 'LOGIN_FAILED'
              AND created_at >= NOW() - INTERVAL '24 hours'"#,
     )
-    .fetch_one(&state.db).await?;
+    .fetch_one(&state.db)
+    .await?;
 
     let (mail_failed_24h,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM mail_logs
            WHERE status = 'FAILED'
              AND created_at >= NOW() - INTERVAL '24 hours'"#,
     )
-    .fetch_one(&state.db).await?;
+    .fetch_one(&state.db)
+    .await?;
 
-    let (mail_pending,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM mail_logs WHERE status = 'PENDING'",
-    )
-    .fetch_one(&state.db).await?;
+    let (mail_pending,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM mail_logs WHERE status = 'PENDING'")
+            .fetch_one(&state.db)
+            .await?;
 
     Ok(Json(json!({
         "audit_24h": audit_24h,
@@ -265,8 +310,13 @@ pub struct PurgePayload {
     /// `audit` | `mail` | `both`
     #[serde(default = "default_target")]
     pub target: String,
+    /// Mesti tepat `PURGE` untuk elak klik tidak sengaja.
+    #[serde(default)]
+    pub confirm: String,
 }
-fn default_target() -> String { "both".into() }
+fn default_target() -> String {
+    "both".into()
+}
 
 /// POST /api/admin/audit/purge — penahanan (Super Admin).
 pub async fn purge(
@@ -276,10 +326,17 @@ pub async fn purge(
     Json(p): Json<PurgePayload>,
 ) -> Result<Json<Value>, AppError> {
     me.require(perms::AUDIT_LIHAT)?;
+    if p.confirm.trim() != "PURGE" {
+        return Err(AppError::BadRequest(
+            "Sahkan penahanan dengan menghantar confirm: \"PURGE\".".into(),
+        ));
+    }
     let days = p.days.max(30);
     let target = p.target.trim().to_ascii_lowercase();
     if !matches!(target.as_str(), "audit" | "mail" | "both") {
-        return Err(AppError::BadRequest("target mestilah audit, mail, atau both.".into()));
+        return Err(AppError::BadRequest(
+            "target mestilah audit, mail, atau both.".into(),
+        ));
     }
 
     let mut audit_deleted: u64 = 0;
@@ -305,10 +362,15 @@ pub async fn purge(
     }
 
     audit_admin(
-        &state, &me, &ctx, "DELETE", "SYSTEM",
+        &state,
+        &me,
+        &ctx,
+        "DELETE",
+        "SYSTEM",
         "audit/purge",
         &format!("Penahanan {days} hari ({target}): audit={audit_deleted}, mail={mail_deleted}"),
-    ).await;
+    )
+    .await;
 
     Ok(Json(json!({
         "status": "ok",

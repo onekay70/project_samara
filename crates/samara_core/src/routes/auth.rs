@@ -1,7 +1,10 @@
 use axum::{middleware, routing::{get, post}, Router};
 use crate::{
     handlers,
-    middleware::{change_pw_rate_limit, daftar_rate_limit, forgot_rate_limit, login_rate_limit},
+    middleware::{
+        captcha_rate_limit, change_pw_rate_limit, daftar_rate_limit, forgot_rate_limit,
+        login_rate_limit,
+    },
     state::AppState,
 };
 
@@ -26,16 +29,26 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/auth/change-password", post(handlers::auth::change_password))
         .route_layer(middleware::from_fn_with_state(state.clone(), change_pw_rate_limit));
 
+    let captcha = Router::new()
+        .route("/api/auth/captcha", get(handlers::auth::get_captcha))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            captcha_rate_limit,
+        ));
+
     // ==== Lain-lain ====
     let misc = Router::new()
-        .route("/api/auth/captcha", get(handlers::auth::get_captcha))
-        .route("/api/auth/logout",  post(handlers::auth::logout))
-        .route("/api/auth/me",      get(handlers::auth::me))
+        .route("/api/auth/logout", post(handlers::auth::logout))
+        .route("/api/auth/me", get(handlers::auth::me))
         .route(
             "/api/auth/profile",
-            get(handlers::auth::get_profile)
-                .patch(handlers::auth::update_profile),
+            get(handlers::auth::get_profile).patch(handlers::auth::update_profile),
         );
 
-    register.merge(login).merge(forgot).merge(change_pw).merge(misc)
+    register
+        .merge(login)
+        .merge(forgot)
+        .merge(change_pw)
+        .merge(captcha)
+        .merge(misc)
 }

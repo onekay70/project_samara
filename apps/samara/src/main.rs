@@ -310,6 +310,7 @@ async fn main() -> anyhow::Result<()> {
         forgot_limiter: Arc::new(RateLimiter::new(5, 600)),
         forgot_email_limiter: Arc::new(RateLimiter::new(3, 3600)),
         change_pw_limiter: Arc::new(RateLimiter::new(5, 600)),
+        captcha_limiter: Arc::new(RateLimiter::new(30, 60)),
         mailer,
         notif_tx,
         captcha_secret: Arc::new(captcha_secret),

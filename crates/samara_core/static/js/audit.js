@@ -264,12 +264,17 @@ $('btn-purge')?.addEventListener('click', async () => {
   if (!confirm(`Padam rekod lebih tua daripada ${days} hari (${target})? Tindakan ini tidak boleh dibatalkan.`)) {
     return;
   }
+  const typed = window.prompt('Taip PURGE untuk sahkan penahanan:');
+  if (typed !== 'PURGE') {
+    $('purge-msg').textContent = 'Dibatalkan — sahkan dengan menaip PURGE.';
+    return;
+  }
   const msg = $('purge-msg');
   msg.textContent = 'Memproses…';
   const { ok, status, data } = await jfetch('/api/admin/audit/purge', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ days, target }),
+    body: JSON.stringify({ days, target, confirm: 'PURGE' }),
   });
   if (status === 403) {
     msg.textContent = 'Super Admin sahaja.';

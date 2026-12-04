@@ -25,7 +25,7 @@ use crate::{
     services::notifications as notif_svc,
     services::{
         address::{self, AddressInput},
-        captcha_svc, generate_password, log_audit, strength_score,
+        captcha_svc, generate_password, log_audit, password_meets_policy,
         validation::{escape_html, normalize_no_kp, normalize_no_kp_opt},
         MailJob,
     },
@@ -136,6 +136,10 @@ pub struct LoginPayload {
     pub captcha_token: Option<String>,
     #[serde(default)]
     pub captcha_answer: Option<u32>,
+
+    /// Kod TOTP 6 digit — wajib jika MFA diaktifkan.
+    #[serde(default)]
+    pub totp_code: Option<String>,
 }
 
 // ---------------------------------------------------------------------
@@ -502,6 +506,42 @@ pub async fn login(
     let is_admin = crate::services::roles_grant(&state.db, &roles, perms::ADMIN_AKSES).await?;
     let is_pegawai = roles.iter().any(|r| r == roles::PEGAWAI);
 
+    // MFA TOTP (jika diaktifkan) — sebelum sesi dicipta
+    let (totp_enabled, totp_secret): (bool, Option<String>) = sqlx::query_as(
+        "SELECT totp_enabled, totp_secret FROM users WHERE id = $1",
+    )
+    .bind(row.id)
+    .fetch_one(&state.db)
+    .await?;
+    if totp_enabled {
+        let code = p.totp_code.as_deref().unwrap_or("").trim();
+        let Some(secret_store) = totp_secret.as_deref() else {
+            return Err(AppError::Internal("MFA diaktifkan tanpa secret".into()));
+        };
+        let ok_mfa = crate::services::totp::verify_stored(
+            &state.captcha_secret,
+            secret_store,
+            code,
+        );
+        if !ok_mfa {
+            log_audit(
+                &state.db,
+                Some(row.id),
+                Some(&emel),
+                "LOGIN_FAILED",
+                "AUTH",
+                None,
+                Some("Kod MFA TOTP salah / kosong"),
+                Some(&ip),
+                ua.as_deref(),
+            )
+            .await;
+            return Err(AppError::BadRequest(
+                "Kod MFA diperlukan atau tidak sah. Sila masukkan kod dari aplikasi authenticator.".into(),
+            ));
+        }
+    }
+
     // Sesi baharu (cycle id → elak session fixation). Hanya identiti & versi
     // sesi disimpan; roles/status sentiasa dibaca terkini dari DB.
     session.cycle_id().await.map_err(sess_err)?;
@@ -617,16 +657,7 @@ pub async fn change_password(
 ) -> Result<Json<Value>, AppError> {
     let uid = user.id;
 
-    if p.kata_laluan_baharu.len() < 8 {
-        return Err(AppError::BadRequest(
-            "Kata laluan baharu min 8 aksara.".into(),
-        ));
-    }
-    if strength_score(&p.kata_laluan_baharu) < 3 {
-        return Err(AppError::BadRequest(
-            "Kata laluan terlalu lemah. Sila gabung huruf besar, kecil, digit, dan simbol.".into(),
-        ));
-    }
+    password_meets_policy(&p.kata_laluan_baharu)?;
     if p.kata_laluan_baharu == p.kata_laluan_lama {
         return Err(AppError::BadRequest(
             "Kata laluan baharu mesti berbeza daripada kata laluan semasa.".into(),

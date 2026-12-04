@@ -130,11 +130,12 @@ impl TestApp {
 
         let state = AppState {
             db: db.clone(),
-            login_limiter:        Arc::new(RateLimiter::new(g.0, g.1)),
-            daftar_limiter:       Arc::new(RateLimiter::new(g.0, g.1)),
-            forgot_limiter:       Arc::new(RateLimiter::new(g.0, g.1)),
+            login_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
+            daftar_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
+            forgot_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
             forgot_email_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
-            change_pw_limiter:    Arc::new(RateLimiter::new(g.0, g.1)),
+            change_pw_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
+            captcha_limiter: Arc::new(RateLimiter::new(g.0, g.1)),
             mailer: Mailer::from_sender(mail_tx),
             notif_tx,
             captcha_secret: secret,
@@ -265,8 +266,21 @@ impl Client {
         let r = self.get("/api/auth/captcha").await;
         let token = r.json["token"].as_str().expect("token").to_string();
         let q = r.json["question"].as_str().expect("question");
-        let nums: Vec<u32> = q.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
-        (token, nums[0] + nums[1])
+        let nums: Vec<u32> = q
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        assert!(
+            nums.len() >= 2,
+            "CAPTCHA soalan dijangka 2 nombor, dapat {:?}: {q}",
+            nums
+        );
+        let answer = if q.contains('−') || q.contains('-') {
+            nums[0].saturating_sub(nums[1])
+        } else {
+            nums[0] + nums[1]
+        };
+        (token, answer)
     }
 
     pub async fn login(&mut self, emel: &str, pw: &str) -> Resp {

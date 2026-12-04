@@ -26,7 +26,10 @@ pub async fn enforce_pw_change(
     // Hanya sentuh DB jika sesi mempunyai user_id
     let has_user = session
         .get::<uuid::Uuid>(crate::middleware::auth::SESSION_USER_ID)
-        .await.ok().flatten().is_some();
+        .await
+        .ok()
+        .flatten()
+        .is_some();
 
     if has_user {
         match load_live_user(&state.db, &session).await? {
