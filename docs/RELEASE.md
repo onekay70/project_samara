@@ -58,6 +58,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] `/admin/integrasi` — Super Admin; webhook secret tidak dipulangkan mentah
 - [ ] Aduan/dokumen: tolak `javascript:` / URL bukan https (prod)
 
+### Smoke Fasa D — Wizard Modul
+
+- [ ] `/admin/module-wizard` — Super Admin: pratonton SQL + cipta modul
+- [ ] Modul baharu muncul di sidebar; UI `/registry/{kod}` CRUD berfungsi
+- [ ] PEGAWAI dengan `{kod}.lihat` sahaja: baca OK, tulis 403
+- [ ] Kod terpelihara (`admin`, `auth`, …) ditolak
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)

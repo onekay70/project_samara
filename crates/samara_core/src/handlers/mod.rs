@@ -8,6 +8,7 @@ pub mod lookup;
 pub mod mail_settings;
 pub mod menu;
 pub mod mfa;
+pub mod module_wizard;
 pub mod modules;
 pub mod notifications;
 pub mod portal;

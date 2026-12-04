@@ -18,8 +18,8 @@ use crate::{
     services::{
         log_audit,
         module_registry::{
-            authorize_roles, coerce_field_value, fetch_resolved, FieldSpec, FieldType,
-            ResolvedModule,
+            authorize_lihat, authorize_urus, coerce_field_value, fetch_resolved, FieldSpec,
+            FieldType, ResolvedModule,
         },
         modules,
     },
@@ -49,8 +49,12 @@ async fn load_mod(state: &AppState, kod: &str) -> Result<ResolvedModule, AppErro
     fetch_resolved(&state.db, kod).await
 }
 
-fn authorize(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
-    authorize_roles(&user.roles, user.is_super(), &m.role_permissions)
+fn authorize_read(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
+    authorize_lihat(&user.permissions, &user.roles, user.is_super(), m)
+}
+
+fn authorize_write(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
+    authorize_urus(&user.permissions, &user.roles, user.is_super(), m)
 }
 
 fn col_list(fields: &[FieldSpec]) -> String {
@@ -119,7 +123,7 @@ pub async fn page(
     Path(kod): Path<String>,
 ) -> Result<Html<String>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_read(&u, &m)?;
     let html = PAGE
         .replace("{{APP_NAME}}", &s.app_name)
         .replace("{{MODUL_KOD}}", &m.kod)
@@ -134,7 +138,7 @@ pub async fn meta(
     Path(kod): Path<String>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_read(&u, &m)?;
     Ok(Json(json!({
         "kod": m.kod,
         "nama": m.nama,
@@ -150,7 +154,7 @@ pub async fn list(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_read(&u, &m)?;
 
     let page = q.page.max(1);
     let pp = q.per_page.clamp(1, 50);
@@ -251,7 +255,7 @@ pub async fn get_one(
     Path((kod, id)): Path<(String, Uuid)>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_read(&u, &m)?;
     let cols = col_list(&m.fields);
     let sql = format!(
         "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
@@ -273,7 +277,7 @@ pub async fn create(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_write(&u, &m)?;
     let obj = body
         .as_object()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
@@ -333,7 +337,7 @@ pub async fn update(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_write(&u, &m)?;
     let obj = body
         .as_object()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
@@ -393,7 +397,7 @@ pub async fn soft_delete(
     Path((kod, id)): Path<(String, Uuid)>,
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
-    authorize(&u, &m)?;
+    authorize_write(&u, &m)?;
 
     let sql = format!(
         "UPDATE {} SET deleted_at = NOW(), updated_at = NOW()

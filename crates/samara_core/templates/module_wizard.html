@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wizard Modul · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+<style>
+  .wz-field { display:grid; grid-template-columns: 1.2fr 1fr 0.6fr 0.6fr 1.4fr auto; gap:8px; align-items:end; margin-bottom:8px; }
+  @media (max-width:900px){ .wz-field { grid-template-columns: 1fr 1fr; } }
+  .wz-field label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  #sql-out { max-height:280px; overflow:auto; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Wizard Modul</div>
+      </div>
+    </div>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:960px;">
+    <div class="page-head">
+      <h1>Wizard Module Registry</h1>
+      <p>Cipta modul CRUD ringkas (jadual + menu + kebenaran) tanpa terminal. Super Admin sahaja.</p>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
+      <h2 style="margin-top:0;">1. Maklumat modul</h2>
+      <div class="field">
+        <label for="kod">Kod (snake_case)</label>
+        <input id="kod" class="input" placeholder="cth. daftar_aset" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="nama">Nama paparan</label>
+        <input id="nama" class="input" placeholder="Daftar Aset" />
+      </div>
+      <div class="field">
+        <label for="keterangan">Keterangan</label>
+        <input id="keterangan" class="input" placeholder="Rekod ringkas jabatan" />
+      </div>
+      <div class="field">
+        <label for="menu_icon">Ikon menu</label>
+        <input id="menu_icon" class="input" value="📋" />
+      </div>
+      <div class="field">
+        <label for="roles">Peranan (pisah koma)</label>
+        <input id="roles" class="input" value="PEGAWAI,SUPER_ADMIN" />
+        <div class="hint">Peranan ini dapat `{kod}.lihat` + `{kod}.urus` dan nampak menu.</div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <h2 style="margin:0;">2. Medan</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-add-field">+ Medan</button>
+      </div>
+      <div id="fields" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
+      <h2 style="margin-top:0;">3. Pratonton &amp; cipta</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" id="btn-preview">Pratonton SQL</button>
+        <button type="button" class="btn btn-primary" id="btn-create">Cipta modul</button>
+        <a class="btn btn-ghost" href="/admin/modules">Senarai modul</a>
+      </div>
+      <p id="msg" class="muted" style="margin-top:12px;"></p>
+      <pre id="sql-out" class="card" style="display:none;padding:12px;margin-top:12px;"></pre>
+    </div>
+  </main>
+</div>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script>
+(() => {
+  const fieldsEl = document.getElementById('fields');
+  const msg = document.getElementById('msg');
+  const sqlOut = document.getElementById('sql-out');
+
+  function fieldRow(f = {}) {
+    const wrap = document.createElement('div');
+    wrap.className = 'wz-field';
+    wrap.innerHTML = `
+      <div><label>Nama</label><input class="input f-name" value="${f.name || ''}" placeholder="tajuk" /></div>
+      <div><label>Jenis</label>
+        <select class="input f-type">
+          ${['text','integer','decimal','boolean','date','select'].map(t =>
+            `<option value="${t}" ${f.type===t?'selected':''}>${t}</option>`).join('')}
+        </select>
+      </div>
+      <div><label>Wajib</label><input type="checkbox" class="f-req" ${f.required?'checked':''} /></div>
+      <div><label>Cari</label><input type="checkbox" class="f-search" ${f.searchable?'checked':''} /></div>
+      <div><label>Options (select, | )</label><input class="input f-opts" value="${(f.options||[]).join('|')}" placeholder="BARU|SELESAI" /></div>
+      <div><button type="button" class="btn btn-ghost btn-sm f-del">Buang</button></div>`;
+    wrap.querySelector('.f-del').onclick = () => wrap.remove();
+    return wrap;
+  }
+
+  function addField(f) { fieldsEl.appendChild(fieldRow(f)); }
+  document.getElementById('btn-add-field').onclick = () => addField({ type: 'text', required: true, searchable: true });
+  addField({ name: 'tajuk', type: 'text', required: true, searchable: true });
+  addField({ name: 'status', type: 'select', required: true, searchable: true, options: ['BARU','SELESAI'] });
+
+  function buildSpec() {
+    const roles = document.getElementById('roles').value.split(',').map(s => s.trim()).filter(Boolean);
+    const fields = [...fieldsEl.querySelectorAll('.wz-field')].map(row => {
+      const type = row.querySelector('.f-type').value;
+      const o = {
+        name: row.querySelector('.f-name').value.trim(),
+        type,
+        required: row.querySelector('.f-req').checked,
+        searchable: row.querySelector('.f-search').checked,
+      };
+      if (type === 'select') {
+        o.options = row.querySelector('.f-opts').value.split('|').map(s => s.trim()).filter(Boolean);
+      }
+      return o;
+    });
+    return {
+      kod: document.getElementById('kod').value.trim(),
+      nama: document.getElementById('nama').value.trim(),
+      keterangan: document.getElementById('keterangan').value.trim(),
+      menu_icon: document.getElementById('menu_icon').value.trim() || '📋',
+      roles,
+      sort_order: 900,
+      fields,
+    };
+  }
+
+  async function post(path, body) {
+    const r = await fetch(path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  document.getElementById('btn-preview').onclick = async () => {
+    msg.textContent = 'Mempratinjau…';
+    sqlOut.style.display = 'none';
+    const { ok, data } = await post('/api/admin/module-wizard/preview', buildSpec());
+    if (!ok) { msg.textContent = data.ralat || 'Gagal pratonton.'; return; }
+    msg.textContent = `OK — jadual ${data.table_name}, kebenaran ${data.perm_lihat} / ${data.perm_urus}`;
+    sqlOut.style.display = 'block';
+    sqlOut.textContent = data.sql || '';
+  };
+
+  document.getElementById('btn-create').onclick = async () => {
+    if (!confirm('Cipta modul ini sekarang? Jadual baharu akan ditambah ke pangkalan data.')) return;
+    msg.textContent = 'Mencipta…';
+    const { ok, data } = await post('/api/admin/module-wizard/create', buildSpec());
+    if (!ok) { msg.textContent = data.ralat || 'Gagal cipta.'; return; }
+    msg.innerHTML = `${data.mesej || 'OK'} — <a href="${data.ui_url}">Buka ${data.ui_url}</a>`;
+    sqlOut.style.display = 'none';
+  };
+})();
+</script>
+</body>
+</html>

@@ -128,6 +128,9 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
     if !is_valid_ident(&spec.kod) {
         return Err("kod modul mesti [a-z][a-z0-9_]{0,31} (huruf kecil, digit, underscore)".into());
     }
+    if is_reserved_kod(&spec.kod) {
+        return Err(format!("kod `{}` terpelihara sistem", spec.kod));
+    }
     if spec.nama.trim().is_empty() {
         return Err("nama modul wajib".into());
     }
@@ -308,9 +311,48 @@ UPDATE sys_menus SET
     sort_order = {sort},
     is_active = TRUE
 WHERE url = '{menu_url}';
+
+-- Kebenaran CRUD registry (lihat = baca, urus = tulis)
+UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.lihat')
+WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
+  AND NOT ('{kod}.lihat' = ANY(kebenaran));
+
+UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.urus')
+WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
+  AND NOT ('{kod}.urus' = ANY(kebenaran));
 "#,
         sort = spec.sort_order,
     ))
+}
+
+/// Kod terpelihara — tidak boleh didaftarkan sebagai modul registry.
+pub fn is_reserved_kod(kod: &str) -> bool {
+    matches!(
+        kod,
+        "admin"
+            | "auth"
+            | "users"
+            | "system"
+            | "mail"
+            | "audit"
+            | "modules"
+            | "registry"
+            | "portal"
+            | "health"
+            | "static"
+            | "api"
+            | "docs"
+            | "login"
+            | "daftar"
+    )
+}
+
+pub fn perm_lihat(kod: &str) -> String {
+    format!("{kod}.lihat")
+}
+
+pub fn perm_urus(kod: &str) -> String {
+    format!("{kod}.urus")
 }
 
 /// Pecahan OpenAPI untuk CRUD registry generik (+ tag).
@@ -458,6 +500,48 @@ pub fn authorize_roles(
         return Ok(());
     }
     Err(AppError::Forbidden)
+}
+
+/// Baca: `{kod}.lihat` / `{kod}.urus`, atau legacy role gate (modul lama).
+pub fn authorize_lihat(
+    permissions: &[String],
+    user_roles: &[String],
+    is_super: bool,
+    m: &ResolvedModule,
+) -> Result<(), AppError> {
+    if is_super || permissions.iter().any(|p| p == "*") {
+        return Ok(());
+    }
+    let lihat = perm_lihat(&m.kod);
+    let urus = perm_urus(&m.kod);
+    if permissions.iter().any(|p| p == &lihat || p == &urus) {
+        return Ok(());
+    }
+    // Legacy: tiada kebenaran spesifik pada pengguna → ikut senarai peranan modul
+    authorize_roles(user_roles, false, &m.role_permissions)
+}
+
+/// Tulis: `{kod}.urus`. Jika pengguna sudah ada `{kod}.lihat` tetapi tiada urus → FORBIDDEN
+/// (jangan fall back ke role gate). Legacy role gate hanya jika tiada kedua-dua kebenaran.
+pub fn authorize_urus(
+    permissions: &[String],
+    user_roles: &[String],
+    is_super: bool,
+    m: &ResolvedModule,
+) -> Result<(), AppError> {
+    if is_super || permissions.iter().any(|p| p == "*") {
+        return Ok(());
+    }
+    let lihat = perm_lihat(&m.kod);
+    let urus = perm_urus(&m.kod);
+    if permissions.iter().any(|p| p == &urus) {
+        return Ok(());
+    }
+    let has_mod_perm = permissions.iter().any(|p| p == &lihat || p == &urus);
+    if has_mod_perm {
+        return Err(AppError::Forbidden);
+    }
+    authorize_roles(user_roles, false, &m.role_permissions)
 }
 
 /// Ekstrak & sahkan nilai medan dari JSON body.
