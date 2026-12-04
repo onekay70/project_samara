@@ -121,6 +121,7 @@ Offsite: tetapkan `BACKUP_OFFSITE_REMOTE` (cth. `s3://bucket/samara` atau `nas:b
 
 - Jangan commit `.env`. Produksi: Docker secrets / systemd `EnvironmentFile` mode 600 / cloud secret manager.
 - Corak **`NAME_FILE`**: baca fail dahulu (cth. `CAPTCHA_SECRET_FILE=/run/secrets/captcha`), kemudian env. Contoh compose: `docker-compose.secrets.example.yml`.
+- **Mini-PC / staging lokal (hardened):** lihat [`SECRETS_LOCAL.md`](SECRETS_LOCAL.md) + `scripts/setup-local-secrets.ps1` (folder `secrets/` + ACL Windows).
 - Boot fail-closed bila `SESSION_SECURE=true` tanpa `CAPTCHA_SECRET` (≥16) atau `INTEGRATION_SECRET_KEY` (≥32); `ADMIN_PASSWORD` <12 ditolak.
 - Medan registry `sensitive`: kunci `FIELD_ENCRYPTION_KEY` (≥32) atau fallback `INTEGRATION_SECRET_KEY` / CAPTCHA.
 - Log: `LOG_JSON=true` atau `RUST_LOG_FORMAT=json` untuk SIEM.

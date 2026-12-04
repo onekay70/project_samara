@@ -39,7 +39,7 @@ Paket: [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md).
 
 ## Residual risk (akui)
 
-1. Tiada Vault/KMS pusat — kunci masih fail/env/`*_FILE` (bukan HSM); putar manual. **Had utama untuk kematangan ≥95%.**
+1. Tiada Vault/KMS pusat — kunci masih fail/env/`*_FILE` (bukan HSM); putar manual. Interim lokal: [`SECRETS_LOCAL.md`](SECRETS_LOCAL.md). **Had utama untuk kematangan ≥95%.**
 2. Offsite backup bergantung ops (rclone/AWS/SCP dikonfigur jabatan) — bukan SaaS terurus.
 3. E2E SoD/MFA penuh masih nipis — ada smoke jabatan + SoD preset + admin axe; MFA end-to-end & SoD pelulus berasingan masih UAT manual.
 4. Enkripsi medan opt-in per `sensitive`; klasifikasi sahaja tidak auto-encrypt semua lajur.
