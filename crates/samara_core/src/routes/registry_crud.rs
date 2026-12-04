@@ -14,6 +14,10 @@ pub fn router() -> Router<AppState> {
             get(handlers::registry_crud::letter_page),
         )
         .route(
+            "/api/registry/:kod/surat/:id/verify",
+            get(handlers::registry_crud::letter_verify),
+        )
+        .route(
             "/api/registry/:kod/meta",
             get(handlers::registry_crud::meta),
         )

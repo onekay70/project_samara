@@ -235,7 +235,8 @@
   function openModal(row, opener) {
     modalOpener = opener || document.activeElement;
     editId = row?.id || null;
-    $('modal-title').textContent = editId ? 'Kemaskini rekod' : 'Rekod baharu';
+    const t = (k, fb) => (window.samaraI18n?.t?.(k) || fb);
+    $('modal-title').textContent = editId ? t('reg.modal_edit', 'Kemaskini rekod') : t('reg.modal_new', 'Rekod baharu');
     $('modal-sub').textContent = kod;
     alertEl.className = 'alert';
     alertEl.textContent = '';

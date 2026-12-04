@@ -40,6 +40,13 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 1. `/admin/audit` → Penahanan automatik: tetapkan hari ≥30, simpan, “Jalankan sekarang”.
 2. Manual purge masih perlukan `confirm: PURGE`.
 
+## Senario 5 — Fasa M (bilingual / e-surat / a11y)
+
+1. `/login` + registry/wizard/audit/pengguna: butang BM/EN → chrome bertukar (bukan sel jadual JS).
+2. Skip-link pada Letterhead, Dashboard admin, Emel, MFA, Lookup.
+3. Surat: **Kod sah** 16 hex; `GET /api/registry/{kod}/surat/{id}/verify?sig=…` → `valid:true`; sig palsu → `valid:false`.
+4. **Luar skop M:** penapis senarai ikut `users.jabatan` (medan profil/letterhead sahaja); SSO/OIDC.
+
 ## Senario 4 — Fasa L (ops)
 
 1. Modul dengan **Larang padam** / preset Permohonan: DELETE → 403; tiada butang Padam.
@@ -57,6 +64,8 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | `allow_delete=false` halang padam | Ya |
 | Surat papar klasifikasi + retensi | Ya |
 | Audit CSV tarikh + `id` | Ya |
+| BM/EN chrome rasmi (login/registry/audit) | Ya |
+| Kod sah surat + verify API | Ya |
 | Lampiran auth + magic-bytes | Ya |
 | Skip-link / fokus / Esc | Ya |
 | HTTPS staging (jika dalam skop) | Ya / N/A |

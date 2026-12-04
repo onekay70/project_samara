@@ -50,6 +50,10 @@
     <div class="fail">No. Fail: <span id="fail-no">{{FAIL_NO}}</span></div>
     <div id="tarikh"></div>
   </div>
+  <div class="meta-row" id="sig-row">
+    <div>Kod sah: <code id="surat-sig">{{SURAT_SIG}}</code></div>
+    <div><a id="btn-verify" href="/api/registry/{{MODUL_KOD}}/surat/{{REKOD_ID}}/verify?sig={{SURAT_SIG}}">Sahkan kod</a></div>
+  </div>
   <div class="meta-row" id="gov-row">
     <div id="klasifikasi">{{KLASIFIKASI}}</div>
     <div id="retensi">{{RETENSI}}</div>

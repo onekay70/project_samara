@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
@@ -25,7 +26,7 @@
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main class="container" style="max-width:720px;">
+  <main id="main-content" class="container" style="max-width:720px;" tabindex="-1">
     <h1>Pengesahan Dua Faktor (TOTP)</h1>
     <p class="muted">Untuk Super Admin. Gunakan aplikasi authenticator (Google Authenticator, Authy, dll.).</p>
     <div class="card" id="status-box" style="margin:16px 0;padding:16px;">Memuat…</div>
@@ -56,6 +57,7 @@
   </main>
 </div>
 <script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
 <script src="/static/js/roles.js"></script>
 <script src="/static/js/user-menu.js"></script>
 <script src="/static/js/sidebar.js"></script>

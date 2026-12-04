@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
-<a class="skip-link" href="#main-content">Langkau ke kandungan</a>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -55,8 +55,8 @@
   <main id="main-content" class="container" style="max-width:100%;" tabindex="-1">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
-        <h1>Audit &amp; Log Sistem</h1>
-        <p>Jejak aktiviti pengguna, log emel, eksport CSV dan penahanan rekod lama.</p>
+        <h1 data-i18n="audit.title">Audit &amp; Log Sistem</h1>
+        <p data-i18n="audit.sub">Jejak aktiviti pengguna, log emel, eksport CSV dan penahanan rekod lama.</p>
       </div>
       <div class="tabs">
         <button class="tab active" data-tab="audit">Audit Trail</button>
@@ -108,7 +108,7 @@
           <input id="audit-from" class="search-input" type="date" style="width:auto;" title="Dari tarikh" />
           <label class="sr-only" for="audit-to">Hingga tarikh</label>
           <input id="audit-to" class="search-input" type="date" style="width:auto;" title="Hingga tarikh" />
-          <a class="btn btn-secondary btn-sm" id="btn-export-audit" href="/api/admin/audit/export.csv">Eksport CSV</a>
+          <a class="btn btn-secondary btn-sm" id="btn-export-audit" href="/api/admin/audit/export.csv" data-i18n="audit.export">Eksport CSV</a>
         </div>
       </div>
 

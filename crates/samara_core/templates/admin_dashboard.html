@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -53,7 +54,7 @@
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
 
-  <main class="container" style="max-width:100%;">
+  <main id="main-content" class="container" style="max-width:100%;" tabindex="-1">
     <div class="page-head">
       <h1>Selamat datang, <span id="user-nama">—</span></h1>
       <p>Ringkasan status sistem {{APP_NAME}}.</p>

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body data-registry-kod="{{MODUL_KOD}}">
-<a class="skip-link" href="#main-content">Langkau ke kandungan</a>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -56,21 +56,21 @@
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1 id="reg-title">{{MODUL_NAMA}}</h1>
-        <p id="reg-sub">Modul registry — CRUD bersama (carian, paginasi, soft-delete).</p>
+        <p id="reg-sub" data-i18n="reg.sub">Modul registry — CRUD bersama (carian, paginasi, soft-delete).</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;" role="group" aria-label="Tindakan modul">
-        <a class="btn btn-ghost" id="btn-csv" href="#" aria-label="Muat turun CSV">CSV</a>
-        <a class="btn btn-ghost" id="btn-cetak" href="#" aria-label="Halaman cetak senarai">Cetak</a>
-        <button type="button" class="btn btn-primary" id="btn-baru">+ Rekod baharu</button>
+        <a class="btn btn-ghost" id="btn-csv" href="#" data-i18n="common.csv" aria-label="Muat turun CSV">CSV</a>
+        <a class="btn btn-ghost" id="btn-cetak" href="#" data-i18n="common.print" aria-label="Halaman cetak senarai">Cetak</a>
+        <button type="button" class="btn btn-primary" id="btn-baru" data-i18n="common.new">+ Rekod baharu</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px;">
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;" role="search">
         <label class="sr-only" for="cari">Cari rekod</label>
-        <input type="search" id="cari" class="input" placeholder="Cari…" style="min-width:220px;" aria-controls="reg-table" />
-        <button type="button" class="btn btn-secondary" id="btn-cari">Cari</button>
-        <span class="muted" aria-live="polite">Jumlah: <strong id="jumlah">0</strong></span>
+        <input type="search" id="cari" class="input" data-i18n-placeholder="reg.search" placeholder="Cari…" style="min-width:220px;" aria-controls="reg-table" />
+        <button type="button" class="btn btn-secondary" id="btn-cari" data-i18n="common.search">Cari</button>
+        <span class="muted" aria-live="polite"><span data-i18n="reg.total">Jumlah:</span> <strong id="jumlah">0</strong></span>
       </div>
       <div class="table-wrap">
         <table class="table" id="reg-table" aria-labelledby="reg-title">
@@ -93,8 +93,8 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-sub">
     <div class="modal-head">
       <div>
-        <h2 id="modal-title">Rekod baharu</h2>
-        <p id="modal-sub" class="muted">Isi medan modul.</p>
+        <h2 id="modal-title" data-i18n="reg.modal_new">Rekod baharu</h2>
+        <p id="modal-sub" class="muted" data-i18n="reg.modal_sub">Isi medan modul.</p>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" data-close aria-label="Tutup dialog">✕</button>
     </div>
@@ -103,8 +103,8 @@
       <form id="form-reg" class="form-grid"></form>
     </div>
     <div class="modal-foot">
-      <button class="btn btn-secondary" data-close>Batal</button>
-      <button class="btn btn-primary" id="btn-simpan">Simpan</button>
+      <button class="btn btn-secondary" data-close data-i18n="common.cancel">Batal</button>
+      <button class="btn btn-primary" id="btn-simpan" data-i18n="common.save">Simpan</button>
     </div>
   </div>
 </div>

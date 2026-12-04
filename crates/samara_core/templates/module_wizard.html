@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#wz-main">Langkau ke kandungan</a>
+<a class="skip-link" href="#wz-main" data-i18n="a11y.skip">Langkau ke kandungan</a>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
@@ -34,8 +34,8 @@
   <aside class="sidebar" id="sidebar"></aside>
   <main id="wz-main" class="container" style="max-width:960px;" tabindex="-1">
     <div class="page-head">
-      <h1>Wizard Module Registry</h1>
-      <p>Cipta modul CRUD ringkas (jadual + menu + kebenaran) tanpa terminal. Super Admin sahaja.</p>
+      <h1 data-i18n="wz.title">Wizard Module Registry</h1>
+      <p data-i18n="wz.sub">Cipta modul CRUD ringkas (jadual + menu + kebenaran) tanpa terminal. Super Admin sahaja.</p>
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:16px;">
@@ -118,8 +118,8 @@ BATAL:</textarea>
     <div class="card" style="padding:16px;margin-bottom:16px;">
       <h2 style="margin-top:0;">4. Pratonton &amp; cipta</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-ghost" id="btn-preview">Pratonton SQL</button>
-        <button type="button" class="btn btn-primary" id="btn-create">Cipta modul</button>
+        <button type="button" class="btn btn-ghost" id="btn-preview" data-i18n="wz.preview">Pratonton SQL</button>
+        <button type="button" class="btn btn-primary" id="btn-create" data-i18n="wz.create">Cipta modul</button>
         <a class="btn btn-ghost" href="/admin/modules">Senarai modul</a>
       </div>
       <p id="msg" class="muted" style="margin-top:12px;"></p>
@@ -128,6 +128,7 @@ BATAL:</textarea>
   </main>
 </div>
 <script src="/static/js/theme.js"></script>
+<script src="/static/js/i18n.js"></script>
 <script src="/static/js/roles.js"></script>
 <script src="/static/js/user-menu.js"></script>
 <script src="/static/js/sidebar.js"></script>

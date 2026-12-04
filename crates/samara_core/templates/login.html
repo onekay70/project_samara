@@ -50,30 +50,31 @@
 
 <div class="auth-wrap">
   <div class="auth-card">
-    <h1>Log Masuk</h1>
-    <p class="sub">Masukkan kredensial untuk mengakses sistem.</p>
+    <h1 data-i18n="login.title">Log Masuk</h1>
+    <p class="sub" data-i18n="login.sub">Masukkan kredensial untuk mengakses sistem.</p>
 
     <div id="alert" class="alert"></div>
 
     <form id="borang-login" autocomplete="off">
       <div class="field">
-        <label for="emel">Emel</label>
+        <label for="emel" data-i18n="login.email">Emel</label>
         <input id="emel" type="email" name="emel" required placeholder="nama@contoh.com" />
       </div>
       <div class="field">
-        <label for="kata_laluan">Kata Laluan</label>
+        <label for="kata_laluan" data-i18n="login.password">Kata Laluan</label>
         <input id="kata_laluan" type="password" name="kata_laluan" required placeholder="••••••••" />
       </div>
       <div class="field">
-        <label for="totp_code">Kod MFA (jika diaktifkan)</label>
+        <label for="totp_code" data-i18n="login.mfa">Kod MFA (jika diaktifkan)</label>
         <input id="totp_code" type="text" name="totp_code" inputmode="numeric" maxlength="8"
+               data-i18n-placeholder="login.mfa_ph"
                placeholder="6 digit — kosongkan jika tiada MFA" autocomplete="one-time-code" />
       </div>
       <div class="field">
-        <label>Pengesahan Keselamatan</label>
+        <label data-i18n="login.captcha">Pengesahan Keselamatan</label>
         <div style="display:flex; gap:10px; align-items:center;">
           <input id="captcha-answer" name="captcha-answer" type="number" required
-                min="0" max="999" step="1" placeholder="Jawapan" style="flex:1;" />
+                min="0" max="999" step="1" data-i18n-placeholder="login.captcha_ph" placeholder="Jawapan" style="flex:1;" />
           <div id="captcha-q"
               style="font-family:var(--mono); background:var(--surface-2);
                       padding:10px 14px; border-radius:8px; border:1px solid var(--border);
@@ -83,13 +84,13 @@
         </div>
         <input type="hidden" name="captcha_token" id="captcha-token" />
       </div>
-      <button type="submit" class="btn btn-primary" id="btn-login">Log Masuk</button>
+      <button type="submit" class="btn btn-primary" id="btn-login" data-i18n="login.submit">Log Masuk</button>
     </form>
 
     <div class="auth-footer">
-      <a href="/lupa-kata-laluan">Lupa kata laluan?</a>
+      <a href="/lupa-kata-laluan" data-i18n="login.forgot">Lupa kata laluan?</a>
       &nbsp;·&nbsp;
-      <a href="/daftar">Daftar akaun</a>
+      <a href="/daftar" data-i18n="login.register">Daftar akaun</a>
     </div>
   </div>
 </div>

@@ -114,6 +114,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Drill backup→restore + putar rahsia (lihat `DEPLOY.md`)
 - [ ] Smoke HTTPS (di bawah) ditandakan untuk staging
 
+### Smoke Fasa M — bilingual + e-surat hash
+
+- [ ] BM/EN: login + chrome registry/wizard/audit/pengguna
+- [ ] Skip-link: letterhead, dashboard, emel, MFA, lookup
+- [ ] Surat papar Kod sah; verify `?sig=` → valid true/false
+- [ ] Jabatan list-scope & SSO masih luar skop (lihat `UAT_GOV.md`)
+
 ### Smoke harden lampiran + a11y
 
 - [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)

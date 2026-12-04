@@ -61,6 +61,34 @@ const DICT = {
     'common.search':     'Cari...',
     'common.loading':    'Memuatkan...',
     'common.no_data':    'Tiada rekod.',
+    'common.new':        '+ Rekod baharu',
+    'common.csv':        'CSV',
+    'common.print':      'Cetak',
+
+    'a11y.skip':         'Langkau ke kandungan',
+    'nav.notifications': 'Notifikasi',
+
+    'login.mfa':         'Kod MFA (jika diaktifkan)',
+    'login.mfa_ph':      '6 digit — kosongkan jika tiada MFA',
+
+    'reg.sub':           'Modul registry — CRUD bersama (carian, paginasi, soft-delete).',
+    'reg.search':        'Cari…',
+    'reg.total':         'Jumlah:',
+    'reg.modal_new':     'Rekod baharu',
+    'reg.modal_edit':    'Kemaskini rekod',
+    'reg.modal_sub':     'Isi medan modul.',
+
+    'wz.title':          'Wizard Module Registry',
+    'wz.sub':            'Cipta modul CRUD ringkas (jadual + menu + kebenaran) tanpa terminal. Super Admin sahaja.',
+    'wz.preview':        'Pratonton SQL',
+    'wz.create':         'Cipta modul',
+
+    'audit.title':       'Audit & Log Sistem',
+    'audit.sub':         'Jejak aktiviti pengguna, log emel, eksport CSV dan penahanan rekod lama.',
+    'audit.export':      'Eksport CSV',
+
+    'user.title':        'Senarai Pengguna',
+    'user.sub':          'Urus akaun pegawai dan pentadbir.',
   },
   en: {
     'nav.home':         'Home',
@@ -107,6 +135,34 @@ const DICT = {
     'common.search':     'Search...',
     'common.loading':    'Loading...',
     'common.no_data':    'No records.',
+    'common.new':        '+ New record',
+    'common.csv':        'CSV',
+    'common.print':      'Print',
+
+    'a11y.skip':         'Skip to content',
+    'nav.notifications': 'Notifications',
+
+    'login.mfa':         'MFA code (if enabled)',
+    'login.mfa_ph':      '6 digits — leave blank if no MFA',
+
+    'reg.sub':           'Registry module — shared CRUD (search, pagination, soft-delete).',
+    'reg.search':        'Search…',
+    'reg.total':         'Total:',
+    'reg.modal_new':     'New record',
+    'reg.modal_edit':    'Edit record',
+    'reg.modal_sub':     'Fill in module fields.',
+
+    'wz.title':          'Module Registry Wizard',
+    'wz.sub':            'Create a simple CRUD module (table + menu + permissions) without a terminal. Super Admin only.',
+    'wz.preview':        'Preview SQL',
+    'wz.create':         'Create module',
+
+    'audit.title':       'Audit & System Logs',
+    'audit.sub':         'User activity trail, mail logs, CSV export and retention.',
+    'audit.export':      'Export CSV',
+
+    'user.title':        'Users',
+    'user.sub':          'Manage officer and administrator accounts.',
   },
 };
 

@@ -19,7 +19,7 @@ use crate::{
     middleware::{AuthUser, ClientCtx, PageUser},
     services::{
         csv::safe_cell as csv_cell,
-        letterhead::{self, fail_number, to_public_json},
+        letterhead::{self, fail_number, surat_sig, surat_sig_ok, to_public_json},
         log_audit,
         module_registry::{
             FieldSpec, FieldType, ResolvedModule, assert_sod_actor, assert_workflow_transition,
@@ -197,6 +197,7 @@ pub async fn letter_page(
     let sign = pub_lh["sign_label"].as_str().unwrap_or("Disahkan oleh");
     let prefix = pub_lh["rujukan_prefix"].as_str().unwrap_or("SAMARA");
     let fail = fail_number(prefix, &m.kod, id);
+    let sig = surat_sig(s.captcha_secret.as_ref(), &fail, id, &m.kod);
     let autoprint = matches!(q.print.as_deref(), Some("1") | Some("true") | Some("yes"));
     let (klas, retensi) = match &m.governance {
         Some(g) => {
@@ -224,10 +225,44 @@ pub async fn letter_page(
         .replace("{{ALAMAT}}", &escape_html(alamat))
         .replace("{{SIGN_LABEL}}", &escape_html(sign))
         .replace("{{FAIL_NO}}", &escape_html(&fail))
+        .replace("{{SURAT_SIG}}", &escape_html(&sig))
         .replace("{{KLASIFIKASI}}", &escape_html(&klas))
         .replace("{{RETENSI}}", &escape_html(&retensi))
         .replace("{{AUTOPRINT}}", if autoprint { "1" } else { "0" });
     Ok(Html(html))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VerifyQuery {
+    pub sig: Option<String>,
+}
+
+/// GET /api/registry/:kod/surat/:id/verify?sig=…
+pub async fn letter_verify(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((kod, id)): Path<(String, Uuid)>,
+    Query(q): Query<VerifyQuery>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+    let lh = letterhead::load(&s.db).await?;
+    let prefix = if lh.rujukan_prefix.trim().is_empty() {
+        "SAMARA"
+    } else {
+        lh.rujukan_prefix.trim()
+    };
+    let fail = fail_number(prefix, &m.kod, id);
+    let expect = surat_sig(s.captcha_secret.as_ref(), &fail, id, &m.kod);
+    let provided = q.sig.as_deref().unwrap_or("");
+    let valid = surat_sig_ok(s.captcha_secret.as_ref(), &fail, id, &m.kod, provided);
+    Ok(Json(json!({
+        "valid": valid,
+        "fail_no": fail,
+        "kod": m.kod,
+        "id": id,
+        "sig": expect,
+    })))
 }
 
 #[derive(Debug, Deserialize)]
