@@ -119,7 +119,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] BM/EN: login + chrome registry/wizard/audit/pengguna
 - [ ] Skip-link: letterhead, dashboard, emel, MFA, lookup
 - [ ] Surat papar Kod sah; verify `?sig=` → valid true/false
-- [ ] Jabatan list-scope & SSO masih luar skop (lihat `UAT_GOV.md`)
+
+### Smoke Fasa N — skop jabatan + SSO readiness
+
+- [ ] Pegawai Unit A tidak nampak / tidak boleh ubah rekod Unit B (404)
+- [ ] Tiada jabatan → hanya rekod sendiri; Super nampak semua
+- [ ] `GET /api/auth/me` pulangkan `jabatan`
+- [ ] `.env.example` ada `OIDC_*` dikomen; `DEPLOY.md` seksyen SSO readiness
 
 ### Smoke harden lampiran + a11y
 

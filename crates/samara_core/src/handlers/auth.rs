@@ -621,6 +621,7 @@ pub async fn me(u: AuthUser) -> Json<Value> {
         "role":       u.role,                                // role utama
         "roles":      u.roles,
         "permissions": u.permissions,
+        "jabatan":    u.jabatan,
     }))
 }
 

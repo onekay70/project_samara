@@ -8,6 +8,7 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Fasa N** — skop registry ikut `users.jabatan`; SSO/OIDC readiness (docs + env stubs).
 - **Fasa M** — bilingual lite (chrome rasmi), e-surat Kod sah (HMAC) + verify API, skip-link baki admin.
 - **Fasa L (Gov Readiness)** — `governance.allow_delete`; audit CSV `from`/`to` + `id`; runbook backup/restore & putar rahsia; skip-link admin.
 - **Fasa K (Gov Gate)** — `governance` (SoD, klasifikasi, retensi, `{kod}.lulus`); surat papar klasifikasi/retensi; SOP UAT [`docs/UAT_GOV.md`](docs/UAT_GOV.md).

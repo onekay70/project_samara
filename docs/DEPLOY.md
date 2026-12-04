@@ -106,3 +106,14 @@ Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + 
 
 - Polisi DB: `/admin/audit` → Penahanan automatik (`system_retention`); loop ~6 jam bila diaktifkan.
 - Manual: `POST /api/admin/audit/purge` dengan `confirm: "PURGE"` (min 30 hari) kekal tersedia.
+
+### Skop jabatan (Fasa N)
+
+- Medan `users.jabatan` (profil) menapis rekod registry: Super (`*`) nampak semua; unit sama nampak rekod pencipta seunit; **tiada jabatan** → rekod sendiri sahaja.
+- Letterhead `org_letterhead.jabatan` ialah teks kop surat — **bukan** skop akses.
+
+### SSO / OIDC readiness (Fasa N — belum aktif)
+
+- Log masuk kata laluan + CAPTCHA kekal lalai.
+- Placeholder env: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_SCOPES` (lihat `.env.example`).
+- Integrasi IdP kemudian: map claims → `users` / `user_roles` (+ pilihan `jabatan`); jangan aktifkan sehingga library + UAT jabatan siap.

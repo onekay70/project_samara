@@ -80,6 +80,36 @@ fn authorize_write(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> 
     authorize_urus(&user.permissions, &user.roles, user.is_super(), m)
 }
 
+/// Jabatan aktor (dipangkas); `None` = tiada unit → skop rekod sendiri.
+fn actor_jabatan(u: &AuthUser) -> Option<String> {
+    u.jabatan
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Skop jabatan (Fasa N). Super bypass. Tiada jabatan → `created_by = self`.
+fn push_jabatan_scope(qb: &mut QueryBuilder<Postgres>, u: &AuthUser) {
+    if u.is_super() {
+        return;
+    }
+    match actor_jabatan(u) {
+        None => {
+            qb.push(" AND created_by = ");
+            qb.push_bind(u.id);
+        }
+        Some(j) => {
+            qb.push(
+                " AND EXISTS (SELECT 1 FROM users cu WHERE cu.id = created_by \
+                 AND NULLIF(BTRIM(cu.jabatan), '') = ",
+            );
+            qb.push_bind(j);
+            qb.push(")");
+        }
+    }
+}
+
 fn col_list(fields: &[FieldSpec]) -> String {
     let mut cols = String::from("id");
     for f in fields {
@@ -189,6 +219,23 @@ pub async fn letter_page(
 ) -> Result<Html<String>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
+    // Skop jabatan — surat hanya untuk rekod yang boleh dibaca
+    {
+        let mut scope_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+            "SELECT 1 FROM {} WHERE id = ",
+            m.table_name
+        ));
+        scope_qb.push_bind(id);
+        scope_qb.push(" AND deleted_at IS NULL");
+        push_jabatan_scope(&mut scope_qb, &u);
+        let hit: Option<(i32,)> = scope_qb
+            .build_query_as()
+            .fetch_optional(&s.db)
+            .await?;
+        if hit.is_none() {
+            return Err(AppError::NotFound);
+        }
+    }
     let lh = letterhead::load(&s.db).await?;
     let pub_lh = to_public_json(&lh, &s.app_name);
     let org = pub_lh["org_name"].as_str().unwrap_or(&s.app_name);
@@ -246,6 +293,22 @@ pub async fn letter_verify(
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
+    {
+        let mut scope_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+            "SELECT 1 FROM {} WHERE id = ",
+            m.table_name
+        ));
+        scope_qb.push_bind(id);
+        scope_qb.push(" AND deleted_at IS NULL");
+        push_jabatan_scope(&mut scope_qb, &u);
+        let hit: Option<(i32,)> = scope_qb
+            .build_query_as()
+            .fetch_optional(&s.db)
+            .await?;
+        if hit.is_none() {
+            return Err(AppError::NotFound);
+        }
+    }
     let lh = letterhead::load(&s.db).await?;
     let prefix = if lh.rujukan_prefix.trim().is_empty() {
         "SAMARA"
@@ -306,6 +369,7 @@ pub async fn export_csv(
             list_qb.push(")");
         }
     }
+    push_jabatan_scope(&mut list_qb, &u);
     list_qb.push(" ORDER BY updated_at DESC LIMIT 5000");
 
     let rows = list_qb.build().fetch_all(&s.db).await?;
@@ -518,6 +582,7 @@ pub async fn list(
             count_qb.push(")");
         }
     }
+    push_jabatan_scope(&mut count_qb, &u);
     let (total,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
 
     let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -551,6 +616,7 @@ pub async fn list(
             list_qb.push(")");
         }
     }
+    push_jabatan_scope(&mut list_qb, &u);
     list_qb.push(" ORDER BY updated_at DESC LIMIT ");
     list_qb.push_bind(pp);
     list_qb.push(" OFFSET ");
@@ -579,12 +645,15 @@ pub async fn get_one(
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
     let cols = col_list(&m.fields);
-    let sql = format!(
-        "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT {cols} FROM {} WHERE id = ",
         m.table_name
-    );
-    let row = sqlx::query(&sql)
-        .bind(id)
+    ));
+    qb.push_bind(id);
+    qb.push(" AND deleted_at IS NULL");
+    push_jabatan_scope(&mut qb, &u);
+    let row = qb
+        .build()
         .fetch_optional(&s.db)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -675,6 +744,25 @@ pub async fn update(
 
     let mut tx = s.db.begin().await?;
 
+    // Skop jabatan: kunci baris dalam skop (atau 404)
+    {
+        let mut lock_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+            "SELECT 1 FROM {} WHERE id = ",
+            m.table_name
+        ));
+        lock_qb.push_bind(id);
+        lock_qb.push(" AND deleted_at IS NULL");
+        push_jabatan_scope(&mut lock_qb, &u);
+        lock_qb.push(" FOR UPDATE");
+        let hit: Option<(i32,)> = lock_qb
+            .build_query_as()
+            .fetch_optional(&mut *tx)
+            .await?;
+        if hit.is_none() {
+            return Err(AppError::NotFound);
+        }
+    }
+
     // Workflow + tadbir urus (SoD / lulus) jika medan status diubah
     if let Some(ref wf) = m.workflow {
         if let Some(new_raw) = obj.get(&wf.field) {
@@ -689,7 +777,7 @@ pub async fn update(
                 .as_str()
                 .ok_or_else(|| AppError::BadRequest("status tidak sah".into()))?;
             let sql_cur = format!(
-                "SELECT {}, created_by FROM {} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+                "SELECT {}, created_by FROM {} WHERE id = $1 AND deleted_at IS NULL",
                 wf.field, m.table_name
             );
             let cur: Option<(Option<String>, Option<Uuid>)> = sqlx::query_as(&sql_cur)
@@ -808,7 +896,9 @@ pub async fn update(
     }
     qb.push(" WHERE id = ");
     qb.push_bind(id);
-    qb.push(" AND deleted_at IS NULL RETURNING ");
+    qb.push(" AND deleted_at IS NULL");
+    push_jabatan_scope(&mut qb, &u);
+    qb.push(" RETURNING ");
     qb.push(col_list(&m.fields).as_str());
 
     let row = qb
@@ -883,14 +973,16 @@ pub async fn soft_delete(
         }
     }
 
-    let sql = format!(
-        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW()
-         WHERE id = $1 AND deleted_at IS NULL
-         RETURNING id",
+    let mut del_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW() WHERE id = ",
         m.table_name
-    );
-    let row = sqlx::query(&sql)
-        .bind(id)
+    ));
+    del_qb.push_bind(id);
+    del_qb.push(" AND deleted_at IS NULL");
+    push_jabatan_scope(&mut del_qb, &u);
+    del_qb.push(" RETURNING id");
+    let row = del_qb
+        .build()
         .fetch_optional(&s.db)
         .await?
         .ok_or(AppError::NotFound)?;

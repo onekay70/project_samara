@@ -185,6 +185,16 @@ impl TestApp {
         .await
         .unwrap();
     }
+
+    /// Tetapkan `users.jabatan` (skop Fasa N). `None` / kosong = tiada unit.
+    pub async fn set_jabatan(&self, emel: &str, jabatan: Option<&str>) {
+        sqlx::query("UPDATE users SET jabatan = $1 WHERE emel = $2")
+            .bind(jabatan)
+            .bind(emel)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
 }
 
 pub struct Resp {

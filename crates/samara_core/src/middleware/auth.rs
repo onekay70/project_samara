@@ -22,6 +22,8 @@ pub struct LiveUser {
     pub status: String,
     pub require_password_change: bool,
     pub session_version: i32,
+    /// Unit/bahagian (skop rekod registry).
+    pub jabatan: Option<String>,
     /// Kod peranan, tahap tertinggi dahulu.
     pub roles: Vec<String>,
     /// Gabungan `kebenaran` semua peranan.
@@ -38,7 +40,7 @@ pub async fn load_live_user(db: &PgPool, session: &Session) -> Result<Option<Liv
 
     let row: Option<LiveUser> = sqlx::query_as(
         r#"SELECT u.id, u.nama_penuh, u.status, u.require_password_change,
-                  u.session_version,
+                  u.session_version, u.jabatan,
                   COALESCE((SELECT array_agg(ur.role_kod::text ORDER BY r.tahap DESC, ur.role_kod)
                               FROM user_roles ur JOIN roles r ON r.kod = ur.role_kod
                              WHERE ur.user_id = u.id), ARRAY[]::text[]) AS roles,
@@ -65,6 +67,8 @@ pub struct AuthUser {
     pub role: String, // peranan utama (tahap tertinggi)
     pub roles: Vec<String>,
     pub permissions: Vec<String>,
+    /// Unit/bahagian untuk skop rekod (Fasa N).
+    pub jabatan: Option<String>,
 }
 
 impl AuthUser {
@@ -119,6 +123,7 @@ where
             role: u.roles.first().cloned().unwrap_or_default(),
             roles: u.roles.clone(),
             permissions: u.permissions.clone(),
+            jabatan: u.jabatan.clone(),
         })
     }
 }

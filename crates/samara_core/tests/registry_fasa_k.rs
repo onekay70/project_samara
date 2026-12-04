@@ -41,6 +41,9 @@ async fn sod_and_lulus_gate(db: PgPool) {
     let mut sa = app.logged_in("fk-sa@ujian.test", "SUPER_ADMIN").await;
     let mut peg_a = app.logged_in("fk-a@ujian.test", "PEGAWAI").await;
     let mut peg_b = app.logged_in("fk-b@ujian.test", "PEGAWAI").await;
+    // SoD peer perlu unit sama (Fasa N skop jabatan)
+    app.set_jabatan("fk-a@ujian.test", Some("Unit Ujian")).await;
+    app.set_jabatan("fk-b@ujian.test", Some("Unit Ujian")).await;
 
     let created = sa
         .post("/api/admin/module-wizard/create", gov_spec())

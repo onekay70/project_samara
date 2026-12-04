@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa N: skop rekod registry ikut `users.jabatan` (super bypass; tiada jabatan → sendiri); `jabatan` pada `/api/auth/me`; SSO readiness docs + `OIDC_*` stubs.
 - Fasa M: bilingual lite BM/EN (login + chrome registry/wizard/audit/pengguna); e-surat `Kod sah` HMAC + `GET …/surat/:id/verify`; skip-link letterhead/dashboard/emel/MFA/lookup.
 - Fasa L (Gov Readiness): `governance.allow_delete` (larang padam); audit list/CSV `from`/`to` + lajur `id`; drill backup/restore + putar rahsia dalam `DEPLOY.md`; skip-link pengguna/audit/modules + focus trap modal pengguna.
 - Fasa K (Gov Gate): `governance` (SoD, klasifikasi, retensi); kelulusan ketat `{kod}.lulus` (bukan `.urus`); `.lulus` tidak auto-grant; cipta paksa status awal; surat papar klasifikasi/retensi; `docs/UAT_GOV.md`.
