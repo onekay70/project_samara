@@ -84,6 +84,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] `GET /api/registry/{kod}/export.csv` muat turun CSV
 - [ ] `/registry/{kod}/surat/{id}` cetak surat ringkas
 
+### Smoke Fasa H — letterhead + preset + PDF
+
+- [ ] `/admin/letterhead` — simpan org/jabatan/alamat/prefix
+- [ ] Surat rekod papar letterhead + No. Fail `PREFIX/MODUL/TAHUN/…`
+- [ ] `/registry/{kod}/surat/{id}?print=1` auto dialog Cetak/PDF
+- [ ] Wizard: 3 preset; **Cipta terus** dari Permohonan berjaya
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)

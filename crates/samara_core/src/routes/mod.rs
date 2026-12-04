@@ -3,6 +3,7 @@ pub mod announcement;
 pub mod audit;
 pub mod auth;
 pub mod cms_page;
+pub mod letterhead;
 pub mod lookup;
 pub mod mail_settings;
 pub mod menu;
@@ -41,6 +42,7 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(cms_page::router())
         .merge(seo::router())
         .merge(lookup::router())
+        .merge(letterhead::router())
         .merge(menu::router())
         .merge(modules::router())
         .merge(module_wizard::router())

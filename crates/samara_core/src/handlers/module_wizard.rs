@@ -1,6 +1,7 @@
 //! Wizard Module Registry — Super Admin cipta modul CRUD dari spek JSON (tanpa CLI).
 
 use axum::{Json, extract::State, response::Html};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
@@ -8,9 +9,12 @@ use crate::{
     error::AppError,
     middleware::{ClientCtx, SuperAdmin, SuperAdminPage, audit_admin},
     models::perms,
-    services::module_registry::{
-        ModuleJsonSpec, generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist,
-        table_name_for, validate_spec,
+    services::{
+        module_presets,
+        module_registry::{
+            ModuleJsonSpec, generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist,
+            table_name_for, validate_spec,
+        },
     },
     state::AppState,
 };
@@ -20,6 +24,41 @@ const PAGE: &str = include_str!("../../templates/module_wizard.html");
 /// GET /admin/module-wizard
 pub async fn page(State(s): State<AppState>, SuperAdminPage(_): SuperAdminPage) -> Html<String> {
     html_page(PAGE, &s.app_name)
+}
+
+/// GET /api/admin/module-wizard/presets — template modul siap-pakai.
+pub async fn presets(SuperAdmin(me): SuperAdmin) -> Result<Json<Value>, AppError> {
+    me.require(perms::MODUL_URUS)?;
+    Ok(Json(module_presets::list_json()))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateFromPreset {
+    pub preset_id: String,
+    /// Override kod (opsyen); jika kosong guna kod preset.
+    pub kod: Option<String>,
+    pub nama: Option<String>,
+}
+
+/// POST /api/admin/module-wizard/create-from-preset — one-click dari template.
+pub async fn create_from_preset(
+    State(s): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    ctx: ClientCtx,
+    Json(body): Json<CreateFromPreset>,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::MODUL_URUS)?;
+    let mut spec = module_presets::get_validated(body.preset_id.trim())
+        .map_err(AppError::BadRequest)?;
+    if let Some(kod) = body.kod.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        spec.kod = kod.to_string();
+    }
+    if let Some(nama) = body.nama.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        spec.nama = nama.to_string();
+    }
+    // Semula validate selepas override kod/nama.
+    let spec = validate_spec(spec).map_err(AppError::BadRequest)?;
+    create_inner(&s, &me, &ctx, spec).await
 }
 
 /// POST /api/admin/module-wizard/preview — sahkan spek + pulangkan DDL (tidak laksana).
@@ -52,7 +91,15 @@ pub async fn create(
 ) -> Result<Json<Value>, AppError> {
     me.require(perms::MODUL_URUS)?;
     let spec = validate_spec(raw).map_err(AppError::BadRequest)?;
+    create_inner(&s, &me, &ctx, spec).await
+}
 
+async fn create_inner(
+    s: &AppState,
+    me: &crate::middleware::AuthUser,
+    ctx: &ClientCtx,
+    spec: ModuleJsonSpec,
+) -> Result<Json<Value>, AppError> {
     let exists: Option<(String,)> = sqlx::query_as("SELECT kod FROM app_modules WHERE kod = $1")
         .bind(&spec.kod)
         .fetch_optional(&s.db)
@@ -73,9 +120,9 @@ pub async fn create(
     s.modules.set(&spec.kod, true);
 
     audit_admin(
-        &s,
-        &me,
-        &ctx,
+        s,
+        me,
+        ctx,
         "CREATE",
         "SYSTEM",
         &format!("module_registry/{}", spec.kod),
@@ -94,6 +141,7 @@ pub async fn create(
         "ui_url": format!("/registry/{}", spec.kod),
         "print_url": format!("/registry/{}/cetak", spec.kod),
         "export_url": format!("/api/registry/{}/export.csv", spec.kod),
+        "letter_hint": format!("/registry/{}/surat/{{id}}?print=1", spec.kod),
         "perm_lihat": perm_lihat(&spec.kod),
         "perm_urus": perm_urus(&spec.kod),
         "checklist": checklist,

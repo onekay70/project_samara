@@ -1,5 +1,6 @@
 pub mod announcement;
 pub mod audit;
+pub mod letterhead;
 pub mod lookup;
 pub mod menu;
 pub mod notification;
@@ -10,6 +11,7 @@ pub mod visitor;
 
 pub use announcement::*;
 pub use audit::*;
+pub use letterhead::*;
 pub use lookup::*;
 pub use menu::*;
 pub use notification::*;

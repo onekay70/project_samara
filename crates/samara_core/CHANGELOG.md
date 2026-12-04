@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa H: letterhead rasmi (`org_letterhead`, `/admin/letterhead`); nombor fail + mode PDF (`?print=1`) pada surat; preset wizard (Aduan/Permohonan/Inventori) + `create-from-preset`.
 - Fasa G: lookup `daerah`/`mukim` (cascade); eksport CSV `/api/registry/:kod/export.csv`; surat rekod `/registry/:kod/surat/:id`.
 - Fasa F: lookup hierarki `bandar` + `lookup_parent`; halaman cetak `/registry/:kod/cetak`; checklist post-scaffold pada create + `GET …/checklist`.
 - Fasa E: medan registry `textarea` / `url` / `lookup` (negeri); `workflow` status + transisi dalam spek/config; wizard UI + enforce pada create/update.

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ms" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Letterhead Surat · {{APP_NAME}}</title>
+<link rel="stylesheet" href="/static/css/theme.css" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">PS</div>
+      <div>
+        <div class="brand-name">{{APP_NAME}}</div>
+        <div class="brand-sub">Letterhead Surat</div>
+      </div>
+    </div>
+    <nav class="topnav" id="topnav">
+      <div class="theme-switch"></div>
+      <div class="user-menu"></div>
+    </nav>
+  </div>
+</header>
+<div class="layout-admin">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main class="container" style="max-width:720px;">
+    <div class="page-head">
+      <h1>Letterhead Surat Rasmi</h1>
+      <p>Digunakan pada halaman surat modul (`/registry/…/surat/…`). Kosongkan nama organisasi untuk guna nama aplikasi.</p>
+    </div>
+    <div class="card" style="padding:20px;">
+      <div id="alert" class="alert"></div>
+      <form id="form-lh">
+        <div class="field">
+          <label for="org_name">Nama organisasi</label>
+          <input id="org_name" name="org_name" class="input" maxlength="200" placeholder="cth. Jabatan XXX" />
+        </div>
+        <div class="field">
+          <label for="jabatan">Jabatan / Bahagian</label>
+          <input id="jabatan" name="jabatan" class="input" maxlength="200" />
+        </div>
+        <div class="field">
+          <label for="alamat">Alamat</label>
+          <textarea id="alamat" name="alamat" class="input" rows="3" maxlength="500"></textarea>
+        </div>
+        <div class="field">
+          <label for="rujukan_prefix">Awalan nombor fail</label>
+          <input id="rujukan_prefix" name="rujukan_prefix" class="input" maxlength="32" placeholder="SAMARA" />
+          <div class="hint">Format: PREFIX/MODUL/TAHUN/8-UUID — contoh SAMARA/ADUAN/2026/A1B2C3D4</div>
+        </div>
+        <div class="field">
+          <label for="sign_label">Label tandatangan</label>
+          <input id="sign_label" name="sign_label" class="input" maxlength="80" placeholder="Disahkan oleh" />
+        </div>
+        <button type="submit" class="btn btn-primary">Simpan</button>
+      </form>
+    </div>
+  </main>
+</div>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/roles.js"></script>
+<script src="/static/js/user-menu.js"></script>
+<script src="/static/js/sidebar.js"></script>
+<script>
+(() => {
+  const form = document.getElementById('form-lh');
+  const alertEl = document.getElementById('alert');
+  async function load() {
+    const r = await fetch('/api/admin/letterhead', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    form.org_name.value = d.org_name || '';
+    form.jabatan.value = d.jabatan || '';
+    form.alamat.value = d.alamat || '';
+    form.rujukan_prefix.value = d.rujukan_prefix || 'SAMARA';
+    form.sign_label.value = d.sign_label || 'Disahkan oleh';
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      org_name: form.org_name.value,
+      jabatan: form.jabatan.value,
+      alamat: form.alamat.value,
+      rujukan_prefix: form.rujukan_prefix.value.trim() || 'SAMARA',
+      sign_label: form.sign_label.value.trim() || 'Disahkan oleh',
+    };
+    const r = await fetch('/api/admin/letterhead', {
+      method: 'PATCH', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      alertEl.className = 'alert show alert-error';
+      alertEl.textContent = d.ralat || 'Gagal simpan.';
+      return;
+    }
+    alertEl.className = 'alert show alert-ok';
+    alertEl.textContent = 'Letterhead disimpan.';
+  });
+  load();
+})();
+</script>
+</body>
+</html>

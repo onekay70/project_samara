@@ -18,12 +18,14 @@ use crate::{
     middleware::{AuthUser, ClientCtx, PageUser},
     services::{
         csv::safe_cell as csv_cell,
+        letterhead::{self, fail_number, to_public_json},
         log_audit,
         module_registry::{
             FieldSpec, FieldType, ResolvedModule, assert_workflow_transition, authorize_lihat,
             authorize_urus, coerce_field_value, fetch_resolved, validate_lookup_refs,
         },
         modules,
+        validation::escape_html,
     },
     state::AppState,
 };
@@ -169,19 +171,41 @@ pub async fn print_page(
     Ok(Html(html))
 }
 
-/// Surat ringkas satu rekod `/registry/:kod/surat/:id`.
+#[derive(Debug, Deserialize)]
+pub struct LetterQuery {
+    /// `print=1` → auto buka dialog cetak/PDF selepas muat.
+    pub print: Option<String>,
+}
+
+/// Surat rasmi satu rekod `/registry/:kod/surat/:id` (?print=1 untuk mode PDF).
 pub async fn letter_page(
     State(s): State<AppState>,
     PageUser(u): PageUser,
     Path((kod, id)): Path<(String, Uuid)>,
+    Query(q): Query<LetterQuery>,
 ) -> Result<Html<String>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
+    let lh = letterhead::load(&s.db).await?;
+    let pub_lh = to_public_json(&lh, &s.app_name);
+    let org = pub_lh["org_name"].as_str().unwrap_or(&s.app_name);
+    let jabatan = pub_lh["jabatan"].as_str().unwrap_or("");
+    let alamat = pub_lh["alamat"].as_str().unwrap_or("");
+    let sign = pub_lh["sign_label"].as_str().unwrap_or("Disahkan oleh");
+    let prefix = pub_lh["rujukan_prefix"].as_str().unwrap_or("SAMARA");
+    let fail = fail_number(prefix, &m.kod, id);
+    let autoprint = matches!(q.print.as_deref(), Some("1") | Some("true") | Some("yes"));
     let html = LETTER_PAGE
-        .replace("{{APP_NAME}}", &s.app_name)
-        .replace("{{MODUL_KOD}}", &m.kod)
-        .replace("{{MODUL_NAMA}}", &m.nama)
-        .replace("{{REKOD_ID}}", &id.to_string());
+        .replace("{{APP_NAME}}", &escape_html(&s.app_name))
+        .replace("{{MODUL_KOD}}", &escape_html(&m.kod))
+        .replace("{{MODUL_NAMA}}", &escape_html(&m.nama))
+        .replace("{{REKOD_ID}}", &id.to_string())
+        .replace("{{ORG_NAME}}", &escape_html(org))
+        .replace("{{JABATAN}}", &escape_html(jabatan))
+        .replace("{{ALAMAT}}", &escape_html(alamat))
+        .replace("{{SIGN_LABEL}}", &escape_html(sign))
+        .replace("{{FAIL_NO}}", &escape_html(&fail))
+        .replace("{{AUTOPRINT}}", if autoprint { "1" } else { "0" });
     Ok(Html(html))
 }
 

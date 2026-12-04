@@ -248,6 +248,7 @@
       tr.innerHTML = cells
         + `<td style="text-align:right">
             <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener">Surat</a>
+            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}?print=1" target="_blank" rel="noopener">PDF</a>
             <button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>
           </td>`;

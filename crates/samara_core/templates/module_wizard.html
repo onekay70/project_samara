@@ -38,6 +38,12 @@
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:16px;">
+      <h2 style="margin-top:0;">0. Template siap-pakai</h2>
+      <p class="muted" style="margin-top:0;">Pilih untuk isi borang, atau cipta terus (one-click).</p>
+      <div id="presets" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    </div>
+
+    <div class="card" style="padding:16px;margin-bottom:16px;">
       <h2 style="margin-top:0;">1. Maklumat modul</h2>
       <div class="field">
         <label for="kod">Kod (snake_case)</label>
@@ -133,9 +139,76 @@ BATAL:</textarea>
 
   function addField(f) { fieldsEl.appendChild(fieldRow(f)); }
   document.getElementById('btn-add-field').onclick = () => addField({ type: 'text', required: true, searchable: true });
+
+  function clearFields() { fieldsEl.innerHTML = ''; }
+
+  function applySpec(spec) {
+    document.getElementById('kod').value = spec.kod || '';
+    document.getElementById('nama').value = spec.nama || '';
+    document.getElementById('keterangan').value = spec.keterangan || '';
+    document.getElementById('menu_icon').value = spec.menu_icon || '📋';
+    document.getElementById('roles').value = (spec.roles || ['PEGAWAI','SUPER_ADMIN']).join(',');
+    clearFields();
+    (spec.fields || []).forEach(addField);
+    const wf = spec.workflow;
+    const en = document.getElementById('wf-enable');
+    if (wf) {
+      en.checked = true;
+      document.getElementById('wf-field').value = wf.field || 'status';
+      document.getElementById('wf-initial').value = wf.initial || 'BARU';
+      document.getElementById('wf-transitions').value = (wf.transitions || []).map(t =>
+        `${t.from}: ${(t.to || []).join('|')}`).join('\n');
+    } else {
+      en.checked = false;
+    }
+  }
+
   addField({ name: 'tajuk', type: 'text', required: true, searchable: true });
   addField({ name: 'catatan', type: 'textarea', required: false, searchable: true });
   addField({ name: 'status', type: 'select', required: true, searchable: true, options: ['BARU','DALAM_PROSES','SELESAI','BATAL'] });
+
+  (async () => {
+    const box = document.getElementById('presets');
+    const r = await fetch('/api/admin/module-wizard/presets', { credentials: 'same-origin' });
+    if (!r.ok) { box.textContent = 'Gagal muat preset.'; return; }
+    const data = await r.json();
+    box.innerHTML = (data.presets || []).map(p => `
+      <div style="border:1px solid var(--border,#ddd);border-radius:8px;padding:10px 12px;min-width:200px;max-width:260px;">
+        <strong>${p.tajuk}</strong>
+        <div class="muted" style="font-size:12px;margin:6px 0 10px;">${p.ringkas || ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost btn-sm" data-fill="${p.id}">Isi borang</button>
+          <button type="button" class="btn btn-primary btn-sm" data-create="${p.id}">Cipta terus</button>
+        </div>
+      </div>`).join('');
+    const byId = Object.fromEntries((data.presets || []).map(p => [p.id, p]));
+    box.addEventListener('click', async (ev) => {
+      const fill = ev.target.closest('[data-fill]');
+      const create = ev.target.closest('[data-create]');
+      if (fill) {
+        const p = byId[fill.dataset.fill];
+        if (p?.spec) applySpec(p.spec);
+        msg.textContent = `Preset «${p.tajuk}» dimuatkan — semak lalu cipta.`;
+      }
+      if (create) {
+        const id = create.dataset.create;
+        const p = byId[id];
+        if (!confirm(`Cipta modul dari preset «${p?.tajuk || id}» sekarang?`)) return;
+        msg.textContent = 'Mencipta dari preset…';
+        const res = await post('/api/admin/module-wizard/create-from-preset', { preset_id: id });
+        if (!res.ok) { msg.textContent = res.data.ralat || 'Gagal cipta.'; return; }
+        const items = (res.data.checklist && res.data.checklist.items) || [];
+        const list = items.map(i => `<li>${i.ok ? '✅' : '❌'} ${i.label}</li>`).join('');
+        msg.innerHTML = `${res.data.mesej || 'OK'}
+          <div style="margin-top:8px;">
+            <a href="${res.data.ui_url}">UI</a> ·
+            <a href="${res.data.print_url}">Cetak</a> ·
+            <a href="${res.data.export_url}">CSV</a>
+          </div>
+          <ul style="margin:8px 0 0;padding-left:18px;">${list}</ul>`;
+      }
+    });
+  })();
 
   function buildSpec() {
     const roles = document.getElementById('roles').value.split(',').map(s => s.trim()).filter(Boolean);

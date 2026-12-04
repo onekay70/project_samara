@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth;
 pub mod cms_page;
 pub mod health;
+pub mod letterhead;
 pub mod lookup;
 pub mod mail_settings;
 pub mod menu;
