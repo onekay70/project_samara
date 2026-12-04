@@ -121,7 +121,7 @@ BATAL:</textarea>
         <input class="input f-extra" value="${f.type==='lookup'
           ? ((f.lookup||'negeri') + (f.lookup_parent ? '|' + f.lookup_parent : ''))
           : (f.options||[]).join('|')}"
-               placeholder="negeri · bandar|negeri_kod · BARU|SELESAI" />
+               placeholder="negeri · bandar|negeri_kod · daerah|bandar_kod · mukim|daerah_kod" />
       </div>
       <div><label>Wajib</label><input type="checkbox" class="f-req" ${f.required?'checked':''} /></div>
       <div><label>Cari</label><input type="checkbox" class="f-search" ${f.searchable?'checked':''} /></div>
@@ -211,7 +211,11 @@ BATAL:</textarea>
     const items = (data.checklist && data.checklist.items) || [];
     const list = items.map(i => `<li>${i.ok ? '✅' : '❌'} ${i.label}</li>`).join('');
     msg.innerHTML = `${data.mesej || 'OK'}
-      <div style="margin-top:8px;"><a href="${data.ui_url}">UI</a> · <a href="${data.print_url}">Cetak</a></div>
+      <div style="margin-top:8px;">
+        <a href="${data.ui_url}">UI</a> ·
+        <a href="${data.print_url}">Cetak</a> ·
+        <a href="${data.export_url}">CSV</a>
+      </div>
       <ul style="margin:8px 0 0;padding-left:18px;">${list}</ul>`;
     sqlOut.style.display = 'none';
   };

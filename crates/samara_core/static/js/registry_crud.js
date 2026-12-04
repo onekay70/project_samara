@@ -40,6 +40,14 @@
       if (!parentVal) return null;
       return '/api/lookup/bandar/' + encodeURIComponent(parentVal);
     }
+    if (src === 'daerah') {
+      if (!parentVal) return null;
+      return '/api/lookup/daerah/' + encodeURIComponent(parentVal);
+    }
+    if (src === 'mukim') {
+      if (!parentVal) return null;
+      return '/api/lookup/mukim/' + encodeURIComponent(parentVal);
+    }
     return null;
   }
 
@@ -133,7 +141,9 @@
       const parent = form.elements[f.lookup_parent];
       if (!child || !parent) return;
       parent.addEventListener('change', () => {
-        loadLookupOptions(child, f, parent.value, '');
+        loadLookupOptions(child, f, parent.value, '').then(() => {
+          child.dispatchEvent(new Event('change'));
+        });
       });
     });
   }
@@ -187,6 +197,10 @@
       + '<th style="text-align:right">Tindakan</th>';
     const cetak = $('btn-cetak');
     if (cetak) cetak.href = '/registry/' + encodeURIComponent(kod) + '/cetak';
+    const csv = $('btn-csv');
+    if (csv) {
+      csv.href = '/api/registry/' + encodeURIComponent(kod) + '/export.csv';
+    }
   }
 
   async function load(p) {
@@ -233,6 +247,7 @@
       }).join('');
       tr.innerHTML = cells
         + `<td style="text-align:right">
+            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener">Surat</a>
             <button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>
           </td>`;

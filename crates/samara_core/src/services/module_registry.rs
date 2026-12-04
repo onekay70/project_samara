@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -225,7 +225,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                     "negeri" => {
                         f.lookup_parent = None;
                     }
-                    "bandar" => {
+                    "bandar" | "daerah" | "mukim" => {
                         let parent = f
                             .lookup_parent
                             .get_or_insert_with(String::new)
@@ -233,7 +233,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                             .to_ascii_lowercase();
                         if parent.is_empty() || !is_valid_ident(&parent) {
                             return Err(format!(
-                                "lookup `{}` (bandar) perlukan lookup_parent (cth. negeri_kod)",
+                                "lookup `{}` ({src}) perlukan lookup_parent (cth. medan induk)",
                                 f.name
                             ));
                         }
@@ -241,7 +241,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                     }
                     _ => {
                         return Err(format!(
-                            "lookup `{}`: sumber `{src}` belum disokong (guna negeri|bandar)",
+                            "lookup `{}`: sumber `{src}` belum disokong (guna negeri|bandar|daerah|mukim)",
                             f.name
                         ));
                     }
@@ -709,7 +709,7 @@ pub fn authorize_urus(
     authorize_roles(user_roles, false, &m.role_permissions)
 }
 
-/// Sahkan nilai lookup bandar sepadan dengan negeri induk (jika kedua-dua dihantar).
+/// Sahkan nilai lookup hierarki sepadan dengan induk (bandar/daerah/mukim).
 pub async fn validate_lookup_refs(
     db: &PgPool,
     fields: &[FieldSpec],
@@ -719,19 +719,22 @@ pub async fn validate_lookup_refs(
         if f.field_type != FieldType::Lookup {
             continue;
         }
-        let Some("bandar") = f.lookup.as_deref() else {
+        let Some(src) = f.lookup.as_deref() else {
             continue;
         };
+        if matches!(src, "negeri" | "") {
+            continue;
+        }
         let Some(parent_name) = f.lookup_parent.as_deref() else {
             continue;
         };
-        let bandar = match obj.get(&f.name) {
+        let child = match obj.get(&f.name) {
             None | Some(Value::Null) => continue,
             Some(Value::String(s)) if s.trim().is_empty() => continue,
             Some(Value::String(s)) => s.trim().to_string(),
             Some(other) => other.to_string(),
         };
-        let negeri = match obj.get(parent_name) {
+        let parent = match obj.get(parent_name) {
             Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
             _ => {
                 return Err(AppError::BadRequest(format!(
@@ -740,16 +743,39 @@ pub async fn validate_lookup_refs(
                 )));
             }
         };
-        let ok: Option<(String,)> = sqlx::query_as(
-            "SELECT kod FROM ref_bandar WHERE kod = $1 AND negeri_kod = $2 AND is_active = TRUE",
-        )
-        .bind(&bandar)
-        .bind(&negeri)
-        .fetch_optional(db)
-        .await?;
+        let ok: Option<(String,)> = match src {
+            "bandar" => {
+                sqlx::query_as(
+                    "SELECT kod FROM ref_bandar WHERE kod = $1 AND negeri_kod = $2 AND is_active = TRUE",
+                )
+                .bind(&child)
+                .bind(&parent)
+                .fetch_optional(db)
+                .await?
+            }
+            "daerah" => {
+                sqlx::query_as(
+                    "SELECT kod FROM ref_daerah WHERE kod = $1 AND bandar_kod = $2 AND is_active = TRUE",
+                )
+                .bind(&child)
+                .bind(&parent)
+                .fetch_optional(db)
+                .await?
+            }
+            "mukim" => {
+                sqlx::query_as(
+                    "SELECT kod FROM ref_mukim WHERE kod = $1 AND daerah_kod = $2 AND is_active = TRUE",
+                )
+                .bind(&child)
+                .bind(&parent)
+                .fetch_optional(db)
+                .await?
+            }
+            _ => None,
+        };
         if ok.is_none() {
             return Err(AppError::BadRequest(format!(
-                "bandar `{bandar}` bukan di bawah negeri `{negeri}` / tidak aktif"
+                "{src} `{child}` bukan di bawah induk `{parent}` / tidak aktif"
             )));
         }
     }
@@ -813,11 +839,18 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
     }));
 
     let print_url = format!("/registry/{kod}/cetak");
+    let export_url = format!("/api/registry/{kod}/export.csv");
     items.push(json!({
         "id": "print_url",
         "ok": true,
         "label": format!("halaman cetak {print_url}"),
         "url": print_url
+    }));
+    items.push(json!({
+        "id": "export_csv",
+        "ok": true,
+        "label": format!("eksport CSV {export_url}"),
+        "url": export_url
     }));
     items.push(json!({
         "id": "ui_url",
@@ -925,7 +958,7 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
                         return Err(AppError::BadRequest(format!(
                             "`{}` bukan integer",
                             field.name
-                        )))
+                        )));
                     }
                 };
                 Ok(json!(n))
@@ -938,7 +971,7 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
                         return Err(AppError::BadRequest(format!(
                             "`{}` bukan decimal",
                             field.name
-                        )))
+                        )));
                     }
                 };
                 if s.parse::<f64>().is_err() {
@@ -961,7 +994,7 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
                         return Err(AppError::BadRequest(format!(
                             "`{}` bukan boolean",
                             field.name
-                        )))
+                        )));
                     }
                 };
                 Ok(Value::Bool(b))

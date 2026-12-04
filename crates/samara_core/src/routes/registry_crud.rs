@@ -1,4 +1,4 @@
-use axum::{routing::get, Router};
+use axum::{Router, routing::get};
 
 use crate::{handlers, state::AppState};
 
@@ -10,8 +10,16 @@ pub fn router() -> Router<AppState> {
             get(handlers::registry_crud::print_page),
         )
         .route(
+            "/registry/:kod/surat/:id",
+            get(handlers::registry_crud::letter_page),
+        )
+        .route(
             "/api/registry/:kod/meta",
             get(handlers::registry_crud::meta),
+        )
+        .route(
+            "/api/registry/:kod/export.csv",
+            get(handlers::registry_crud::export_csv),
         )
         .route(
             "/api/registry/:kod",

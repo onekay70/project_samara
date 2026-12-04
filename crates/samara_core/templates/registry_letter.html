@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Surat · {{MODUL_NAMA}} · {{APP_NAME}}</title>
+<style>
+  body { font-family: Georgia, "Times New Roman", serif; margin: 32px auto; max-width: 720px; color: #111; line-height: 1.45; }
+  .toolbar { margin-bottom: 20px; display:flex; gap:8px; flex-wrap:wrap; }
+  .toolbar a, .toolbar button {
+    font-family: system-ui, sans-serif; font-size: 14px; padding: 8px 12px;
+    border: 1px solid #ccc; background: #f7f7f7; border-radius: 6px; cursor: pointer; text-decoration: none; color: #111;
+  }
+  .letterhead { border-bottom: 2px solid #222; padding-bottom: 12px; margin-bottom: 20px; }
+  .letterhead .org { font-size: 1.15rem; font-weight: 700; }
+  .letterhead .sub { color: #444; font-size: 0.92rem; }
+  h1 { font-size: 1.2rem; margin: 0 0 16px; }
+  dl { display: grid; grid-template-columns: 180px 1fr; gap: 8px 16px; margin: 0; }
+  dt { font-weight: 700; color: #333; }
+  dd { margin: 0; }
+  .foot { margin-top: 48px; font-size: 0.9rem; color: #444; }
+  .sign { margin-top: 56px; }
+  .sign .line { margin-top: 64px; border-top: 1px solid #333; width: 240px; padding-top: 6px; }
+  @media print { .toolbar { display: none !important; } body { margin: 0; max-width: none; } }
+</style>
+</head>
+<body data-registry-kod="{{MODUL_KOD}}" data-rekod-id="{{REKOD_ID}}">
+  <div class="toolbar">
+    <button type="button" id="btn-print">Cetak / PDF</button>
+    <a id="back" href="/registry/{{MODUL_KOD}}">← Senarai</a>
+  </div>
+  <div class="letterhead">
+    <div class="org">{{APP_NAME}}</div>
+    <div class="sub" id="sub">Surat rekod modul</div>
+  </div>
+  <h1 id="title">{{MODUL_NAMA}}</h1>
+  <dl id="fields"><dt>Status</dt><dd>Memuat…</dd></dl>
+  <div class="sign">
+    <div>Disahkan oleh:</div>
+    <div class="line">Nama / Jawatan</div>
+  </div>
+  <p class="foot" id="meta"></p>
+<script>
+(() => {
+  const kod = document.body.dataset.registryKod;
+  const id = document.body.dataset.rekodId;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.getElementById('btn-print')?.addEventListener('click', () => window.print());
+  (async () => {
+    const meta = await fetch('/api/registry/' + encodeURIComponent(kod) + '/meta', { credentials: 'same-origin' }).then(r => r.json());
+    const row = await fetch('/api/registry/' + encodeURIComponent(kod) + '/' + encodeURIComponent(id), { credentials: 'same-origin' }).then(r => {
+      if (!r.ok) throw new Error('Rekod tidak dijumpai');
+      return r.json();
+    });
+    document.getElementById('title').textContent = meta.nama || kod;
+    document.getElementById('sub').textContent = `Surat ringkas · ${meta.nama || kod}`;
+    const dl = document.getElementById('fields');
+    dl.innerHTML = (meta.fields || []).map(f => {
+      let v = row[f.name];
+      if (f.type === 'boolean') v = v ? 'Ya' : 'Tidak';
+      return `<dt>${esc(f.name)}</dt><dd>${esc(v ?? '—')}</dd>`;
+    }).join('');
+    document.getElementById('meta').textContent =
+      `Rujukan: ${id} · Dijana ${new Date().toLocaleString('ms-MY')}`;
+  })().catch(e => {
+    document.getElementById('fields').innerHTML = `<dt>Ralat</dt><dd>${esc(e.message || e)}</dd>`;
+  });
+})();
+</script>
+</body>
+</html>

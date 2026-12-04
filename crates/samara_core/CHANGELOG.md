@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa G: lookup `daerah`/`mukim` (cascade); eksport CSV `/api/registry/:kod/export.csv`; surat rekod `/registry/:kod/surat/:id`.
 - Fasa F: lookup hierarki `bandar` + `lookup_parent`; halaman cetak `/registry/:kod/cetak`; checklist post-scaffold pada create + `GET …/checklist`.
 - Fasa E: medan registry `textarea` / `url` / `lookup` (negeri); `workflow` status + transisi dalam spek/config; wizard UI + enforce pada create/update.
 - Fasa D: Wizard Module Registry (`/admin/module-wizard`) — preview DDL + cipta runtime; RBAC `{kod}.lihat` / `{kod}.urus` (legacy role gate kekal); menu Super Admin.

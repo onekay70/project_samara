@@ -78,6 +78,12 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] CRUD: bandar mesti sepadan negeri; `/registry/{kod}/cetak` boleh dicetak
 - [ ] `GET /api/admin/module-wizard/{kod}/checklist` hijau
 
+### Smoke Fasa G — cascade penuh + CSV + surat
+
+- [ ] Wizard: `daerah|bandar_kod`, `mukim|daerah_kod`
+- [ ] `GET /api/registry/{kod}/export.csv` muat turun CSV
+- [ ] `/registry/{kod}/surat/{id}` cetak surat ringkas
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)

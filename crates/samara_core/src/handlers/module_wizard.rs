@@ -1,16 +1,16 @@
 //! Wizard Module Registry — Super Admin cipta modul CRUD dari spek JSON (tanpa CLI).
 
-use axum::{extract::State, response::Html, Json};
-use serde_json::{json, Value};
+use axum::{Json, extract::State, response::Html};
+use serde_json::{Value, json};
 
 use crate::{
     app::html_page,
     error::AppError,
-    middleware::{audit_admin, ClientCtx, SuperAdmin, SuperAdminPage},
+    middleware::{ClientCtx, SuperAdmin, SuperAdminPage, audit_admin},
     models::perms,
     services::module_registry::{
-        generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist, table_name_for,
-        validate_spec, ModuleJsonSpec,
+        ModuleJsonSpec, generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist,
+        table_name_for, validate_spec,
     },
     state::AppState,
 };
@@ -93,6 +93,7 @@ pub async fn create(
         "menu_url": format!("/registry/{}", spec.kod),
         "ui_url": format!("/registry/{}", spec.kod),
         "print_url": format!("/registry/{}/cetak", spec.kod),
+        "export_url": format!("/api/registry/{}/export.csv", spec.kod),
         "perm_lihat": perm_lihat(&spec.kod),
         "perm_urus": perm_urus(&spec.kod),
         "checklist": checklist,

@@ -2,13 +2,14 @@
 //! Satu set handler/router — tiada handler berasingan per modul.
 
 use axum::{
-    extract::{Path, Query, State},
-    response::Html,
     Json,
+    extract::{Path, Query, State},
+    http::{HeaderMap, header},
+    response::{Html, IntoResponse, Response},
 };
 use chrono::NaiveDate;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
@@ -16,10 +17,11 @@ use crate::{
     error::AppError,
     middleware::{AuthUser, ClientCtx, PageUser},
     services::{
+        csv::safe_cell as csv_cell,
         log_audit,
         module_registry::{
-            assert_workflow_transition, authorize_lihat, authorize_urus, coerce_field_value,
-            fetch_resolved, validate_lookup_refs, FieldSpec, FieldType, ResolvedModule,
+            FieldSpec, FieldType, ResolvedModule, assert_workflow_transition, authorize_lihat,
+            authorize_urus, coerce_field_value, fetch_resolved, validate_lookup_refs,
         },
         modules,
     },
@@ -28,6 +30,22 @@ use crate::{
 
 const PAGE: &str = include_str!("../../templates/registry_crud.html");
 const PRINT_PAGE: &str = include_str!("../../templates/registry_print.html");
+const LETTER_PAGE: &str = include_str!("../../templates/registry_letter.html");
+
+fn csv_response(filename: &str, body: String) -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CONTENT_TYPE,
+        "text/csv; charset=utf-8".parse().unwrap(),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        format!("attachment; filename=\"{filename}\"")
+            .parse()
+            .unwrap(),
+    );
+    (headers, body).into_response()
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
@@ -149,6 +167,104 @@ pub async fn print_page(
         .replace("{{MODUL_KOD}}", &m.kod)
         .replace("{{MODUL_NAMA}}", &m.nama);
     Ok(Html(html))
+}
+
+/// Surat ringkas satu rekod `/registry/:kod/surat/:id`.
+pub async fn letter_page(
+    State(s): State<AppState>,
+    PageUser(u): PageUser,
+    Path((kod, id)): Path<(String, Uuid)>,
+) -> Result<Html<String>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+    let html = LETTER_PAGE
+        .replace("{{APP_NAME}}", &s.app_name)
+        .replace("{{MODUL_KOD}}", &m.kod)
+        .replace("{{MODUL_NAMA}}", &m.nama)
+        .replace("{{REKOD_ID}}", &id.to_string());
+    Ok(Html(html))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ExportQuery {
+    pub q: Option<String>,
+}
+
+/// GET /api/registry/:kod/export.csv
+pub async fn export_csv(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(kod): Path<String>,
+    Query(q): Query<ExportQuery>,
+) -> Result<Response, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+
+    let searchable: Vec<&FieldSpec> = m.fields.iter().filter(|f| f.searchable).collect();
+    let needle =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+    let cols = col_list(&m.fields);
+    let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT {cols} FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    if let Some(ref n) = needle {
+        if !searchable.is_empty() {
+            list_qb.push(" AND (");
+            for (i, f) in searchable.iter().enumerate() {
+                if i > 0 {
+                    list_qb.push(" OR ");
+                }
+                list_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
+                list_qb.push_bind(n.clone());
+                list_qb.push(" || '%'");
+            }
+            list_qb.push(")");
+        }
+    }
+    list_qb.push(" ORDER BY updated_at DESC LIMIT 5000");
+
+    let rows = list_qb.build().fetch_all(&s.db).await?;
+    let mut out = String::from("\u{FEFF}"); // BOM Excel
+    let mut header = vec!["id".to_string()];
+    for f in &m.fields {
+        header.push(f.name.clone());
+    }
+    header.extend(["created_at".into(), "updated_at".into()]);
+    out.push_str(&header.join(","));
+    out.push('\n');
+
+    for row in rows {
+        let v = row_to_json(&row, &m.fields)?;
+        let mut cells = Vec::with_capacity(header.len());
+        cells.push(csv_cell(v["id"].as_str().unwrap_or("")));
+        for f in &m.fields {
+            let cell = match v.get(&f.name) {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::Bool(b)) => {
+                    if *b {
+                        "Ya".into()
+                    } else {
+                        "Tidak".into()
+                    }
+                }
+                Some(Value::Number(n)) => n.to_string(),
+                Some(Value::String(s)) => s.clone(),
+                Some(other) => other.to_string(),
+            };
+            cells.push(csv_cell(&cell));
+        }
+        cells.push(csv_cell(v["created_at"].as_str().unwrap_or("")));
+        cells.push(csv_cell(v["updated_at"].as_str().unwrap_or("")));
+        out.push_str(&cells.join(","));
+        out.push('\n');
+    }
+
+    Ok(csv_response(&format!("{}_export.csv", m.kod), out))
 }
 
 /// Meta skema untuk UI (`fields` + nama).
@@ -412,7 +528,7 @@ pub async fn update(
     // Merge nilai sedia ada untuk semakan lookup hierarki (induk mungkin tidak dihantar)
     let needs_merge = m.fields.iter().any(|f| {
         f.field_type == FieldType::Lookup
-            && f.lookup.as_deref() == Some("bandar")
+            && matches!(f.lookup.as_deref(), Some("bandar" | "daerah" | "mukim"))
             && obj.contains_key(&f.name)
             && f.lookup_parent
                 .as_ref()
