@@ -15,7 +15,8 @@
   let perPage = 10;
   let editId = null;
   let fields = [];
-  const cache = new Map();
+  const rowCache = new Map();
+  const lookupCache = new Map();
 
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -32,7 +33,42 @@
     setTimeout(() => t.remove(), 3000);
   }
 
-  function fieldInput(f, value) {
+  function lookupUrl(f, parentVal) {
+    const src = f.lookup || 'negeri';
+    if (src === 'negeri') return '/api/lookup/negeri';
+    if (src === 'bandar') {
+      if (!parentVal) return null;
+      return '/api/lookup/bandar/' + encodeURIComponent(parentVal);
+    }
+    return null;
+  }
+
+  async function loadLookupOptions(el, f, parentVal, selected) {
+    const url = lookupUrl(f, parentVal);
+    el.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = url ? '— pilih —' : '— pilih induk dulu —';
+    el.appendChild(ph);
+    if (!url) return;
+    const cacheKey = url;
+    let rows = lookupCache.get(cacheKey);
+    if (!rows) {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      rows = r.ok ? await r.json() : [];
+      lookupCache.set(cacheKey, rows || []);
+      rows = lookupCache.get(cacheKey);
+    }
+    (rows || []).forEach((row) => {
+      const opt = document.createElement('option');
+      opt.value = row.kod;
+      opt.textContent = `${row.nama} (${row.kod})`;
+      el.appendChild(opt);
+    });
+    if (selected != null && selected !== '') el.value = String(selected);
+  }
+
+  function fieldInput(f, value, row) {
     const wrap = document.createElement('div');
     wrap.className = 'field';
     const lab = document.createElement('label');
@@ -56,27 +92,11 @@
     } else if (f.type === 'lookup') {
       el = document.createElement('select');
       el.dataset.lookup = f.lookup || 'negeri';
-      const ph = document.createElement('option');
-      ph.value = '';
-      ph.textContent = '— pilih —';
-      el.appendChild(ph);
-      const key = el.dataset.lookup;
-      const fill = (rows) => {
-        rows.forEach((r) => {
-          const opt = document.createElement('option');
-          opt.value = r.kod;
-          opt.textContent = `${r.nama} (${r.kod})`;
-          el.appendChild(opt);
-        });
-        if (value != null) el.value = String(value);
-      };
-      if (cache.has(key)) fill(cache.get(key));
-      else {
-        fetch('/api/lookup/' + encodeURIComponent(key), { credentials: 'same-origin' })
-          .then((r) => r.json())
-          .then((rows) => { cache.set(key, rows || []); fill(cache.get(key)); })
-          .catch(() => {});
-      }
+      if (f.lookup_parent) el.dataset.lookupParent = f.lookup_parent;
+      const parentVal = f.lookup_parent && row ? row[f.lookup_parent] : (
+        f.lookup_parent ? form?.elements?.[f.lookup_parent]?.value : null
+      );
+      loadLookupOptions(el, f, parentVal, value);
     } else if (f.type === 'textarea') {
       el = document.createElement('textarea');
       el.rows = 4;
@@ -106,11 +126,24 @@
     return wrap;
   }
 
+  function wireLookupParents() {
+    fields.forEach((f) => {
+      if (f.type !== 'lookup' || !f.lookup_parent) return;
+      const child = form.elements[f.name];
+      const parent = form.elements[f.lookup_parent];
+      if (!child || !parent) return;
+      parent.addEventListener('change', () => {
+        loadLookupOptions(child, f, parent.value, '');
+      });
+    });
+  }
+
   function buildForm(row) {
     form.textContent = '';
     fields.forEach((f) => {
-      form.appendChild(fieldInput(f, row ? row[f.name] : undefined));
+      form.appendChild(fieldInput(f, row ? row[f.name] : undefined, row));
     });
+    wireLookupParents();
   }
 
   function openModal(row) {
@@ -152,6 +185,8 @@
     $('reg-title').textContent = d.nama || kod;
     head.innerHTML = fields.map((f) => `<th>${esc(f.name)}</th>`).join('')
       + '<th style="text-align:right">Tindakan</th>';
+    const cetak = $('btn-cetak');
+    if (cetak) cetak.href = '/registry/' + encodeURIComponent(kod) + '/cetak';
   }
 
   async function load(p) {
@@ -187,9 +222,9 @@
       return;
     }
     body.textContent = '';
-    cache.clear();
+    rowCache.clear();
     d.data.forEach((row) => {
-      cache.set(row.id, row);
+      rowCache.set(row.id, row);
       const tr = document.createElement('tr');
       const cells = fields.map((f) => {
         let v = row[f.name];
@@ -215,7 +250,7 @@
     const edit = e.target.closest('[data-edit]');
     const del = e.target.closest('[data-del]');
     if (edit) {
-      const row = cache.get(edit.getAttribute('data-edit'));
+      const row = rowCache.get(edit.getAttribute('data-edit'));
       if (row) openModal(row);
     }
     if (del) {

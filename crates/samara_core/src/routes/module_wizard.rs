@@ -16,4 +16,8 @@ pub fn router() -> Router<AppState> {
             "/api/admin/module-wizard/create",
             post(handlers::module_wizard::create),
         )
+        .route(
+            "/api/admin/module-wizard/:kod/checklist",
+            get(handlers::module_wizard::checklist),
+        )
 }

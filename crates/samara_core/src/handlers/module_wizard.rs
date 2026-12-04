@@ -9,8 +9,8 @@ use crate::{
     middleware::{audit_admin, ClientCtx, SuperAdmin, SuperAdminPage},
     models::perms,
     services::module_registry::{
-        generate_migration_sql, perm_lihat, perm_urus, table_name_for, validate_spec,
-        ModuleJsonSpec,
+        generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist, table_name_for,
+        validate_spec, ModuleJsonSpec,
     },
     state::AppState,
 };
@@ -83,6 +83,8 @@ pub async fn create(
     )
     .await;
 
+    let checklist = post_scaffold_checklist(&s.db, &spec.kod).await;
+
     Ok(Json(json!({
         "status": "ok",
         "kod": spec.kod,
@@ -90,8 +92,21 @@ pub async fn create(
         "table_name": table_name_for(&spec.kod),
         "menu_url": format!("/registry/{}", spec.kod),
         "ui_url": format!("/registry/{}", spec.kod),
+        "print_url": format!("/registry/{}/cetak", spec.kod),
         "perm_lihat": perm_lihat(&spec.kod),
         "perm_urus": perm_urus(&spec.kod),
-        "mesej": "Modul dicipta. Sidebar/menu mungkin perlu muat semula; kebenaran lihat/urus ditambah pada peranan dipilih.",
+        "checklist": checklist,
+        "mesej": "Modul dicipta. Semak checklist; muat semula sidebar jika menu belum nampak.",
     })))
+}
+
+/// GET /api/admin/module-wizard/:kod/checklist
+pub async fn checklist(
+    State(s): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    axum::extract::Path(kod): axum::extract::Path<String>,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::MODUL_URUS)?;
+    let kod = kod.trim().to_ascii_lowercase();
+    Ok(Json(post_scaffold_checklist(&s.db, &kod).await))
 }

@@ -118,8 +118,10 @@ BATAL:</textarea>
         </select>
       </div>
       <div><label>Lookup / options</label>
-        <input class="input f-extra" value="${f.type==='lookup' ? (f.lookup||'negeri') : (f.options||[]).join('|')}"
-               placeholder="negeri ATAU BARU|SELESAI" />
+        <input class="input f-extra" value="${f.type==='lookup'
+          ? ((f.lookup||'negeri') + (f.lookup_parent ? '|' + f.lookup_parent : ''))
+          : (f.options||[]).join('|')}"
+               placeholder="negeri · bandar|negeri_kod · BARU|SELESAI" />
       </div>
       <div><label>Wajib</label><input type="checkbox" class="f-req" ${f.required?'checked':''} /></div>
       <div><label>Cari</label><input type="checkbox" class="f-search" ${f.searchable?'checked':''} /></div>
@@ -150,7 +152,9 @@ BATAL:</textarea>
         o.options = extra.split('|').map(s => s.trim()).filter(Boolean);
       }
       if (type === 'lookup') {
-        o.lookup = extra || 'negeri';
+        const parts = (extra || 'negeri').split('|').map(s => s.trim()).filter(Boolean);
+        o.lookup = parts[0] || 'negeri';
+        if (parts[1]) o.lookup_parent = parts[1];
       }
       return o;
     });
@@ -204,7 +208,11 @@ BATAL:</textarea>
     msg.textContent = 'Mencipta…';
     const { ok, data } = await post('/api/admin/module-wizard/create', buildSpec());
     if (!ok) { msg.textContent = data.ralat || 'Gagal cipta.'; return; }
-    msg.innerHTML = `${data.mesej || 'OK'} — <a href="${data.ui_url}">Buka ${data.ui_url}</a>`;
+    const items = (data.checklist && data.checklist.items) || [];
+    const list = items.map(i => `<li>${i.ok ? '✅' : '❌'} ${i.label}</li>`).join('');
+    msg.innerHTML = `${data.mesej || 'OK'}
+      <div style="margin-top:8px;"><a href="${data.ui_url}">UI</a> · <a href="${data.print_url}">Cetak</a></div>
+      <ul style="margin:8px 0 0;padding-left:18px;">${list}</ul>`;
     sqlOut.style.display = 'none';
   };
 })();

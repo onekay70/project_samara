@@ -19,7 +19,7 @@ use crate::{
         log_audit,
         module_registry::{
             assert_workflow_transition, authorize_lihat, authorize_urus, coerce_field_value,
-            fetch_resolved, FieldSpec, FieldType, ResolvedModule,
+            fetch_resolved, validate_lookup_refs, FieldSpec, FieldType, ResolvedModule,
         },
         modules,
     },
@@ -27,6 +27,7 @@ use crate::{
 };
 
 const PAGE: &str = include_str!("../../templates/registry_crud.html");
+const PRINT_PAGE: &str = include_str!("../../templates/registry_print.html");
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
@@ -129,6 +130,21 @@ pub async fn page(
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
     let html = PAGE
+        .replace("{{APP_NAME}}", &s.app_name)
+        .replace("{{MODUL_KOD}}", &m.kod)
+        .replace("{{MODUL_NAMA}}", &m.nama);
+    Ok(Html(html))
+}
+
+/// Halaman cetak `/registry/:kod/cetak`.
+pub async fn print_page(
+    State(s): State<AppState>,
+    PageUser(u): PageUser,
+    Path(kod): Path<String>,
+) -> Result<Html<String>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+    let html = PRINT_PAGE
         .replace("{{APP_NAME}}", &s.app_name)
         .replace("{{MODUL_KOD}}", &m.kod)
         .replace("{{MODUL_NAMA}}", &m.nama);
@@ -304,6 +320,8 @@ pub async fn create(
         }
     }
 
+    validate_lookup_refs(&s.db, &m.fields, &obj).await?;
+
     let mut values: Vec<(String, FieldType, Value)> = Vec::new();
     for f in &m.fields {
         let coerced = coerce_field_value(f, obj.get(&f.name))?;
@@ -360,8 +378,9 @@ pub async fn update(
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_write(&u, &m)?;
-    let obj = body
+    let mut obj = body
         .as_object()
+        .cloned()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
 
     // Workflow: semak transisi jika medan status diubah
@@ -390,9 +409,52 @@ pub async fn update(
         }
     }
 
+    // Merge nilai sedia ada untuk semakan lookup hierarki (induk mungkin tidak dihantar)
+    let needs_merge = m.fields.iter().any(|f| {
+        f.field_type == FieldType::Lookup
+            && f.lookup.as_deref() == Some("bandar")
+            && obj.contains_key(&f.name)
+            && f.lookup_parent
+                .as_ref()
+                .is_some_and(|p| !obj.contains_key(p))
+    });
+    if needs_merge {
+        let cols = col_list(&m.fields);
+        let sql = format!(
+            "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+            m.table_name
+        );
+        let row = sqlx::query(&sql)
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let cur = row_to_json(&row, &m.fields)?;
+        if let Some(cur_obj) = cur.as_object() {
+            for f in &m.fields {
+                if let Some(parent) = f.lookup_parent.as_deref() {
+                    if !obj.contains_key(parent) {
+                        if let Some(v) = cur_obj.get(parent) {
+                            obj.insert(parent.to_string(), v.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    validate_lookup_refs(&s.db, &m.fields, &obj).await?;
+
     let mut values: Vec<(String, FieldType, Value)> = Vec::new();
     for f in &m.fields {
         if !obj.contains_key(&f.name) {
+            continue;
+        }
+        // Jangan tulis medan induk yang hanya di-merge untuk validasi
+        if !body
+            .as_object()
+            .map(|o| o.contains_key(&f.name))
+            .unwrap_or(false)
+        {
             continue;
         }
         let coerced = coerce_field_value(f, obj.get(&f.name))?;

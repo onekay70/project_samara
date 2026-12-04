@@ -6,6 +6,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/registry/:kod", get(handlers::registry_crud::page))
         .route(
+            "/registry/:kod/cetak",
+            get(handlers::registry_crud::print_page),
+        )
+        .route(
             "/api/registry/:kod/meta",
             get(handlers::registry_crud::meta),
         )

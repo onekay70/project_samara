@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cetak · {{MODUL_NAMA}} · {{APP_NAME}}</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: Georgia, "Times New Roman", serif; margin: 24px; color: #111; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .meta { color: #444; font-size: 0.9rem; margin-bottom: 16px; }
+  .toolbar { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .toolbar a, .toolbar button {
+    font-family: system-ui, sans-serif; font-size: 14px; padding: 8px 12px;
+    border: 1px solid #ccc; background: #f7f7f7; border-radius: 6px; cursor: pointer; text-decoration: none; color: #111;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  @media print {
+    .toolbar { display: none !important; }
+    body { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body data-registry-kod="{{MODUL_KOD}}">
+  <div class="toolbar no-print">
+    <button type="button" id="btn-print">Cetak</button>
+    <a href="/registry/{{MODUL_KOD}}">← Kembali ke senarai</a>
+  </div>
+  <h1 id="title">{{MODUL_NAMA}}</h1>
+  <p class="meta" id="meta">Memuat rekod…</p>
+  <table>
+    <thead><tr id="head"></tr></thead>
+    <tbody id="body"><tr><td>Memuat…</td></tr></tbody>
+  </table>
+<script>
+(() => {
+  const kod = document.body.dataset.registryKod;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.getElementById('btn-print')?.addEventListener('click', () => window.print());
+
+  (async () => {
+    const meta = await fetch('/api/registry/' + encodeURIComponent(kod) + '/meta', { credentials: 'same-origin' })
+      .then(r => r.json());
+    const fields = meta.fields || [];
+    document.getElementById('title').textContent = meta.nama || kod;
+    document.getElementById('head').innerHTML = fields.map(f => `<th>${esc(f.name)}</th>`).join('');
+
+    const list = await fetch('/api/registry/' + encodeURIComponent(kod) + '?page=1&per_page=200', { credentials: 'same-origin' })
+      .then(r => r.json());
+    document.getElementById('meta').textContent =
+      `${meta.nama || kod} · ${list.total || 0} rekod · dicetak ${new Date().toLocaleString('ms-MY')}`;
+    const body = document.getElementById('body');
+    if (!list.data?.length) {
+      body.innerHTML = `<tr><td colspan="${fields.length || 1}">Tiada rekod.</td></tr>`;
+      return;
+    }
+    body.innerHTML = list.data.map(row =>
+      '<tr>' + fields.map(f => {
+        let v = row[f.name];
+        if (f.type === 'boolean') v = v ? 'Ya' : 'Tidak';
+        return `<td>${esc(v ?? '—')}</td>`;
+      }).join('') + '</tr>'
+    ).join('');
+  })().catch(e => {
+    document.getElementById('body').innerHTML = `<tr><td>${esc(e.message || e)}</td></tr>`;
+  });
+})();
+</script>
+</body>
+</html>

@@ -68,9 +68,12 @@ pub struct FieldSpec {
     pub searchable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
-    /// Sumber lookup awam (`negeri` sahaja buat masa ini).
+    /// Sumber lookup awam (`negeri` | `bandar`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup: Option<String>,
+    /// Nama medan induk untuk lookup hierarki (cth. `negeri_kod` untuk `bandar`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup_parent: Option<String>,
 }
 
 /// Transisi status workflow ringkas.
@@ -210,6 +213,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                     }
                 }
                 f.lookup = None;
+                f.lookup_parent = None;
             }
             FieldType::Lookup => {
                 let src = f
@@ -217,11 +221,30 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                     .get_or_insert_with(|| "negeri".into())
                     .trim()
                     .to_ascii_lowercase();
-                if src != "negeri" {
-                    return Err(format!(
-                        "lookup `{}`: sumber `{}` belum disokong (guna `negeri`)",
-                        f.name, src
-                    ));
+                match src.as_str() {
+                    "negeri" => {
+                        f.lookup_parent = None;
+                    }
+                    "bandar" => {
+                        let parent = f
+                            .lookup_parent
+                            .get_or_insert_with(String::new)
+                            .trim()
+                            .to_ascii_lowercase();
+                        if parent.is_empty() || !is_valid_ident(&parent) {
+                            return Err(format!(
+                                "lookup `{}` (bandar) perlukan lookup_parent (cth. negeri_kod)",
+                                f.name
+                            ));
+                        }
+                        f.lookup_parent = Some(parent);
+                    }
+                    _ => {
+                        return Err(format!(
+                            "lookup `{}`: sumber `{src}` belum disokong (guna negeri|bandar)",
+                            f.name
+                        ));
+                    }
                 }
                 f.lookup = Some(src);
                 f.options = None;
@@ -235,6 +258,26 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                 }
                 f.options = None;
                 f.lookup = None;
+                f.lookup_parent = None;
+            }
+        }
+    }
+
+    // Semak lookup_parent merujuk medan yang wujud
+    let names: std::collections::HashSet<_> = spec.fields.iter().map(|f| f.name.clone()).collect();
+    for f in &spec.fields {
+        if let (FieldType::Lookup, Some(parent)) = (f.field_type, f.lookup_parent.as_deref()) {
+            if parent == f.name {
+                return Err(format!(
+                    "lookup_parent `{}` tidak boleh merujuk diri sendiri",
+                    f.name
+                ));
+            }
+            if !names.contains(parent) {
+                return Err(format!(
+                    "lookup_parent `{}` untuk `{}` tiada dalam senarai medan",
+                    parent, f.name
+                ));
             }
         }
     }
@@ -666,6 +709,127 @@ pub fn authorize_urus(
     authorize_roles(user_roles, false, &m.role_permissions)
 }
 
+/// Sahkan nilai lookup bandar sepadan dengan negeri induk (jika kedua-dua dihantar).
+pub async fn validate_lookup_refs(
+    db: &PgPool,
+    fields: &[FieldSpec],
+    obj: &serde_json::Map<String, Value>,
+) -> Result<(), AppError> {
+    for f in fields {
+        if f.field_type != FieldType::Lookup {
+            continue;
+        }
+        let Some("bandar") = f.lookup.as_deref() else {
+            continue;
+        };
+        let Some(parent_name) = f.lookup_parent.as_deref() else {
+            continue;
+        };
+        let bandar = match obj.get(&f.name) {
+            None | Some(Value::Null) => continue,
+            Some(Value::String(s)) if s.trim().is_empty() => continue,
+            Some(Value::String(s)) => s.trim().to_string(),
+            Some(other) => other.to_string(),
+        };
+        let negeri = match obj.get(parent_name) {
+            Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
+            _ => {
+                return Err(AppError::BadRequest(format!(
+                    "medan `{parent_name}` (induk) wajib sebelum `{}`",
+                    f.name
+                )));
+            }
+        };
+        let ok: Option<(String,)> = sqlx::query_as(
+            "SELECT kod FROM ref_bandar WHERE kod = $1 AND negeri_kod = $2 AND is_active = TRUE",
+        )
+        .bind(&bandar)
+        .bind(&negeri)
+        .fetch_optional(db)
+        .await?;
+        if ok.is_none() {
+            return Err(AppError::BadRequest(format!(
+                "bandar `{bandar}` bukan di bawah negeri `{negeri}` / tidak aktif"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checklist post-scaffold untuk modul registry (ujian smoke DB).
+pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
+    let table = table_name_for(kod);
+    let mut items = Vec::new();
+
+    let app_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM app_modules WHERE kod = $1 AND is_enabled)",
+    )
+    .bind(kod)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    items.push(json!({ "id": "app_modules", "ok": app_ok, "label": "app_modules aktif" }));
+
+    let reg_ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM module_registry WHERE kod = $1)")
+            .bind(kod)
+            .fetch_one(db)
+            .await
+            .unwrap_or(false);
+    items.push(json!({ "id": "module_registry", "ok": reg_ok, "label": "module_registry.fields" }));
+
+    let table_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=$1)",
+    )
+    .bind(&table)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    items.push(json!({ "id": "table", "ok": table_ok, "label": format!("jadual {table}") }));
+
+    let menu_url = format!("/registry/{kod}");
+    let menu_ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sys_menus WHERE url = $1 AND is_active)")
+            .bind(&menu_url)
+            .fetch_one(db)
+            .await
+            .unwrap_or(false);
+    items.push(json!({ "id": "menu", "ok": menu_ok, "label": format!("menu {menu_url}") }));
+
+    let lihat = perm_lihat(kod);
+    let urus = perm_urus(kod);
+    let perm_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM roles WHERE $1 = ANY(kebenaran) AND $2 = ANY(kebenaran))",
+    )
+    .bind(&lihat)
+    .bind(&urus)
+    .fetch_one(db)
+    .await
+    .unwrap_or(false);
+    items.push(json!({
+        "id": "perms",
+        "ok": perm_ok,
+        "label": format!("kebenaran {lihat} + {urus}")
+    }));
+
+    let print_url = format!("/registry/{kod}/cetak");
+    items.push(json!({
+        "id": "print_url",
+        "ok": true,
+        "label": format!("halaman cetak {print_url}"),
+        "url": print_url
+    }));
+    items.push(json!({
+        "id": "ui_url",
+        "ok": true,
+        "label": format!("UI CRUD {menu_url}"),
+        "url": menu_url
+    }));
+
+    let all_ok = items.iter().all(|i| i["ok"].as_bool().unwrap_or(false));
+    json!({ "kod": kod, "ok": all_ok, "items": items })
+}
+
 /// Ekstrak & sahkan nilai medan dari JSON body.
 pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Value, AppError> {
     match raw {
@@ -873,6 +1037,7 @@ mod tests {
                 searchable: false,
                 options: None,
                 lookup: None,
+                lookup_parent: None,
             }],
             workflow: None,
         };

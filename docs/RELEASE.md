@@ -72,6 +72,12 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Patch status luar transisi → 400; dalam transisi → OK
 - [ ] URL `javascript:` ditolak pada medan url
 
+### Smoke Fasa F — geo lookup + cetak + checklist
+
+- [ ] Wizard: lookup `bandar|negeri_kod`; create pulangkan `checklist.ok`
+- [ ] CRUD: bandar mesti sepadan negeri; `/registry/{kod}/cetak` boleh dicetak
+- [ ] `GET /api/admin/module-wizard/{kod}/checklist` hijau
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)
