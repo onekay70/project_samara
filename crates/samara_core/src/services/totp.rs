@@ -34,18 +34,21 @@ fn build_totp(base32: &str, account: &str, issuer: &str) -> Result<TOTP, AppErro
     .map_err(|e| AppError::Internal(format!("bina TOTP: {e}")))
 }
 
-/// Jana secret baharu + otpauth URI.
+/// Jana secret baharu + otpauth URI + QR PNG (base64, tanpa prefix data:).
 pub fn generate_setup(
     app_secret: &[u8],
     account_email: &str,
     issuer: &str,
-) -> Result<(String, String, String), AppError> {
+) -> Result<(String, String, String, String), AppError> {
     let raw = Secret::generate_secret();
     let base32 = raw.to_encoded().to_string();
     let totp = build_totp(&base32, account_email, issuer)?;
     let uri = totp.get_url();
+    let qr_base64 = totp
+        .get_qr_base64()
+        .map_err(|e| AppError::Internal(format!("gagal jana QR TOTP: {e}")))?;
     let stored = encrypt_secret(app_secret, &base32)?;
-    Ok((stored, base32, uri))
+    Ok((stored, base32, uri, qr_base64))
 }
 
 pub fn verify_code(base32: &str, code: &str) -> bool {
@@ -81,8 +84,9 @@ mod tests {
     #[test]
     fn encrypt_roundtrip_and_code() {
         let app = b"ujian-rahsia-captcha-1234567890";
-        let (stored, base32, uri) = generate_setup(app, "sa@test.local", "SAMARA").unwrap();
+        let (stored, base32, uri, qr) = generate_setup(app, "sa@test.local", "SAMARA").unwrap();
         assert!(uri.contains("otpauth://"));
+        assert!(!qr.is_empty());
         assert!(stored.starts_with(crypto::PREFIX));
         let plain = decrypt_secret(app, &stored).unwrap();
         assert_eq!(plain, base32);

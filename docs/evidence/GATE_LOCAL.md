@@ -13,10 +13,11 @@ Tarikh teknikal: **2026-12-05** · Commit kerja berkaitan: lihat `git log` (evid
 | HTTPS lokal (self-signed + proxy `:3443`) | **PASS** | HSTS, CSP, cookie Secure, health/ready — `backups/evidence-https-*.md` |
 | Tandatangan manusia `UAT_GOV.md` | **PASS** | Hazwan · 05/12/2026 |
 | Staging jabatan HTTPS sebenar (`https://samara.trugate.net`) | **PASS** | 2026-12-05 — cookie Secure + HSTS `max-age=31536000`; artefak `backups/evidence-https-20261205-014821.md` |
+| Login + CAPTCHA + MFA (TOTP) atas HTTPS jabatan | **PASS** | Manual 2026-12-05 — Super Admin + Google Authenticator di `samara.trugate.net` |
 
 ## Anggaran skor
 
-Selepas DR + HTTPS lokal/jabatan + UAT smoke B: **Gov readiness ~85%+** (sasaran ≥80% dicapai).  
-Kematangan kekal ~88–92% tanpa KMS.
+Selepas DR + HTTPS jabatan + login/MFA: **Gov readiness ~85–88%** (sasaran ≥80% dicapai).  
+Kematangan kekal ~88–92% tanpa KMS / pen-test.
 
 Artefak mentah dalam `backups/` (gitignore) — jangan commit dump/sijil.

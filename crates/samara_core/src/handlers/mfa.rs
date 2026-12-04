@@ -44,7 +44,8 @@ pub async fn totp_setup(
         .bind(me.id)
         .fetch_one(&s.db)
         .await?;
-    let (stored, base32, uri) = totp::generate_setup(&s.captcha_secret, &emel, &s.app_name)?;
+    let (stored, base32, uri, qr_base64) =
+        totp::generate_setup(&s.captcha_secret, &emel, &s.app_name)?;
 
     sqlx::query(
         "UPDATE users SET totp_secret = $2, totp_enabled = FALSE, updated_at = NOW() WHERE id = $1",
@@ -68,6 +69,7 @@ pub async fn totp_setup(
     Ok(Json(json!({
         "otpauth_url": uri,
         "secret": base32,
+        "qr_base64": qr_base64,
         "mesej": "Imbas QR / masukkan secret, kemudian sahkan dengan kod 6 digit.",
     })))
 }

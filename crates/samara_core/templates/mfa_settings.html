@@ -44,6 +44,11 @@
             <li><span>Masukkan kod 6 digit untuk sahkan.</span></li>
           </ol>
           <button type="button" class="btn btn-primary" id="btn-setup">Jana secret</button>
+          <div id="qr-wrap" hidden style="margin-top:14px;display:none;flex-direction:column;align-items:flex-start;gap:10px;">
+            <img id="qr-img" alt="QR kod MFA TOTP" width="200" height="200"
+                 style="border-radius:12px;border:1px solid var(--border);background:#fff;padding:10px;" />
+            <p class="hint" style="margin:0;max-width:36ch;">Imbas dengan authenticator. Jika imbasan gagal, masukkan secret di bawah secara manual.</p>
+          </div>
           <pre id="secret-out" class="hint" style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12px;display:none;"></pre>
           <div class="field" style="margin-top:16px;">
             <label for="confirm-code">Kod pengesahan</label>
@@ -75,7 +80,19 @@
   const setupBox = document.getElementById('setup-box');
   const disableBox = document.getElementById('disable-box');
   const secretOut = document.getElementById('secret-out');
+  const qrWrap = document.getElementById('qr-wrap');
+  const qrImg = document.getElementById('qr-img');
   const msg = document.getElementById('msg');
+
+  function hideSetupArtifacts() {
+    secretOut.style.display = 'none';
+    secretOut.textContent = '';
+    if (qrWrap) {
+      qrWrap.hidden = true;
+      qrWrap.style.display = 'none';
+    }
+    if (qrImg) qrImg.removeAttribute('src');
+  }
 
   async function j(path, opts) {
     const r = await fetch(path, { credentials: 'same-origin', ...opts });
@@ -95,16 +112,18 @@
       : `<dl class="kv"><dt>Keadaan</dt><dd>tidak aktif</dd></dl>`;
     setupBox.hidden = on;
     disableBox.hidden = !on;
-    if (on) {
-      secretOut.style.display = 'none';
-      secretOut.textContent = '';
-    }
+    if (on) hideSetupArtifacts();
   }
 
   document.getElementById('btn-setup')?.addEventListener('click', async () => {
     msg.textContent = 'Menjana…';
     const { ok, data } = await j('/api/auth/mfa/totp/setup', { method: 'POST' });
     if (!ok) { msg.textContent = data.ralat || 'Gagal jana.'; return; }
+    if (data.qr_base64 && qrImg && qrWrap) {
+      qrImg.src = 'data:image/png;base64,' + data.qr_base64;
+      qrWrap.hidden = false;
+      qrWrap.style.display = 'flex';
+    }
     secretOut.style.display = 'block';
     secretOut.textContent = `Secret: ${data.secret}\nURI: ${data.otpauth_url}`;
     msg.textContent = data.mesej || 'Secret dijana. Sahkan dengan kod.';

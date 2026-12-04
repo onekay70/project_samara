@@ -185,7 +185,7 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] `INTEGRATION_SECRET_KEY` ≥32; `CAPTCHA_SECRET` ≥16 — semasa evidence lokal
 - [x] Cookie sesi ada flag `Secure`; HSTS `max-age` > 0 — `https-evidence.ps1` PASS
 - [x] CSP mengandungi `upgrade-insecure-requests` — PASS (atau nonce)
-- [ ] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin — staging jabatan / MFA enforce
+- [x] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin — `samara.trugate.net` (Google Authenticator, 2026-12-05)
 - [x] Drill backup→restore staging direkod (lihat `DEPLOY.md`) — lokal `samara_drill`
 - [ ] Semak jadual putar rahsia (CAPTCHA / sesi / INTEGRATION / SMTP)
 
