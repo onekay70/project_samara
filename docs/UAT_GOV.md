@@ -40,6 +40,13 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 1. `/admin/audit` → Penahanan automatik: tetapkan hari ≥30, simpan, “Jalankan sekarang”.
 2. Manual purge masih perlukan `confirm: PURGE`.
 
+## Senario 4 — Fasa L (ops)
+
+1. Modul dengan **Larang padam** / preset Permohonan: DELETE → 403; tiada butang Padam.
+2. `/admin/audit`: penapis tarikh + eksport CSV ada lajur `id`.
+3. Skip-link pada Pengguna / Audit / Modul.
+4. Staging: ikut drill backup + putar rahsia dalam `DEPLOY.md` dan Smoke HTTPS dalam `RELEASE.md`.
+
 ## Terima / Tolak
 
 | Kriteria | Terima |
@@ -47,7 +54,9 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | `.lulus` wajib untuk kelulusan (bukan `.urus`) | Ya |
 | SoD halang self-approve | Ya |
 | Cipta tidak boleh bypass status lulus | Ya |
+| `allow_delete=false` halang padam | Ya |
 | Surat papar klasifikasi + retensi | Ya |
+| Audit CSV tarikh + `id` | Ya |
 | Lampiran auth + magic-bytes | Ya |
 | Skip-link / fokus / Esc | Ya |
 | HTTPS staging (jika dalam skop) | Ya / N/A |

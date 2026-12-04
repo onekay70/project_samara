@@ -83,6 +83,7 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 },
                 "governance": {
                     "sod": true,
+                    "allow_delete": false,
                     "classification": "TERHAD",
                     "retention_years": 7,
                     "approve_statuses": ["DILULUSKAN"]

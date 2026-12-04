@@ -94,6 +94,7 @@ BATAL:</textarea>
     <div class="card" style="padding:16px;margin-bottom:16px;">
       <h2 style="margin-top:0;">3b. Tadbir urus (Gov Gate)</h2>
       <label><input type="checkbox" id="gov-sod" /> Pemisahan tugas (SoD) — pelulus ≠ pencipta</label>
+      <label style="display:block;margin-top:8px;"><input type="checkbox" id="gov-no-delete" /> Larang padam rekod (rekod rasmi)</label>
       <div class="field">
         <label for="gov-class">Klasifikasi rekod</label>
         <select id="gov-class" class="input">
@@ -190,6 +191,8 @@ BATAL:</textarea>
     const g = spec.governance || {};
     const sod = document.getElementById('gov-sod');
     if (sod) sod.checked = !!g.sod;
+    const nd = document.getElementById('gov-no-delete');
+    if (nd) nd.checked = g.allow_delete === false;
     const gc = document.getElementById('gov-class');
     if (gc) gc.value = g.classification || '';
     const gr = document.getElementById('gov-retensi');
@@ -291,13 +294,15 @@ BATAL:</textarea>
       };
     }
     const sod = !!document.getElementById('gov-sod')?.checked;
+    const allowDelete = !document.getElementById('gov-no-delete')?.checked;
     const klas = document.getElementById('gov-class')?.value || '';
     const ret = Number(document.getElementById('gov-retensi')?.value || 0);
     const approve = (document.getElementById('gov-approve')?.value || '')
       .split(',').map(s => s.trim()).filter(Boolean);
-    if (sod || klas || ret || approve.length) {
+    if (sod || !allowDelete || klas || ret || approve.length) {
       spec.governance = {
         sod,
+        allow_delete: allowDelete,
         classification: klas || null,
         retention_years: ret >= 1 ? ret : null,
         approve_statuses: approve.length ? approve : null,

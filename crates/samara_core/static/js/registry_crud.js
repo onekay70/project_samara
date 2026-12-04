@@ -16,6 +16,7 @@
   let editId = null;
   let fields = [];
   let modalOpener = null;
+  let allowDelete = true;
   const rowCache = new Map();
   const lookupCache = new Map();
 
@@ -278,12 +279,14 @@
     const d = await r.json();
     fields = d.fields || [];
     $('reg-title').textContent = d.nama || kod;
+    const g = d.governance;
+    allowDelete = !(g && g.allow_delete === false);
     const sub = $('reg-sub');
     if (sub) {
-      const g = d.governance;
-      if (g && (g.sod || g.classification || g.retention_years)) {
+      if (g && (g.sod || g.allow_delete === false || g.classification || g.retention_years)) {
         const bits = [];
         if (g.sod) bits.push('SoD aktif');
+        if (g.allow_delete === false) bits.push('larang padam');
         if (g.classification) bits.push(esc(g.classification));
         if (g.retention_years) bits.push('simpan ' + g.retention_years + ' thn');
         sub.textContent = 'Tadbir urus: ' + bits.join(' · ');
@@ -345,12 +348,15 @@
         }
         return `<td>${esc(v ?? '—')}</td>`;
       }).join('');
+      const delBtn = allowDelete
+        ? `<button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}" aria-label="Padam rekod">Padam</button>`
+        : '';
       tr.innerHTML = cells
         + `<td style="text-align:right">
             <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener" aria-label="Surat rekod">Surat</a>
             <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}?print=1" target="_blank" rel="noopener" aria-label="Cetak PDF rekod">PDF</a>
             <button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}" aria-label="Edit rekod">Edit</button>
-            <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}" aria-label="Padam rekod">Padam</button>
+            ${delBtn}
           </td>`;
       body.appendChild(tr);
     });

@@ -6,6 +6,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     Json,
 };
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -55,6 +56,27 @@ pub struct AuditQuery {
     pub module: Option<String>,
     pub action: Option<String>,
     pub q: Option<String>,
+    /// Tarikh mula inklusif (YYYY-MM-DD, UTC).
+    pub from: Option<String>,
+    /// Tarikh akhir inklusif (YYYY-MM-DD, UTC).
+    pub to: Option<String>,
+}
+
+fn parse_day(label: &str, raw: Option<&str>) -> Result<Option<NaiveDate>, AppError> {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").map(Some).map_err(|_| {
+        AppError::BadRequest(format!("{label} mesti YYYY-MM-DD"))
+    })
+}
+
+fn day_start(d: NaiveDate) -> DateTime<Utc> {
+    DateTime::<Utc>::from_naive_utc_and_offset(d.and_hms_opt(0, 0, 0).unwrap(), Utc)
+}
+
+fn day_end_exclusive(d: NaiveDate) -> DateTime<Utc> {
+    day_start(d.succ_opt().unwrap_or(d))
 }
 
 pub async fn list_audit(
@@ -70,6 +92,17 @@ pub async fn list_audit(
     let module = q.module.as_deref().filter(|s| !s.is_empty());
     let action = q.action.as_deref().filter(|s| !s.is_empty());
     let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let from_d = parse_day("from", q.from.as_deref())?;
+    let to_d = parse_day("to", q.to.as_deref())?;
+    if let (Some(a), Some(b)) = (from_d, to_d) {
+        if a > b {
+            return Err(AppError::BadRequest(
+                "from tidak boleh selepas to".into(),
+            ));
+        }
+    }
+    let from_ts = from_d.map(day_start);
+    let to_ts = to_d.map(day_end_exclusive);
 
     let (total,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM audit_trails
@@ -77,11 +110,15 @@ pub async fn list_audit(
              AND ($2::text IS NULL OR action = $2)
              AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
                                   OR detail    ILIKE '%'||$3||'%'
-                                  OR COALESCE(entity,'') ILIKE '%'||$3||'%')"#,
+                                  OR COALESCE(entity,'') ILIKE '%'||$3||'%')
+             AND ($4::timestamptz IS NULL OR created_at >= $4)
+             AND ($5::timestamptz IS NULL OR created_at < $5)"#,
     )
     .bind(module)
     .bind(action)
     .bind(search)
+    .bind(from_ts)
+    .bind(to_ts)
     .fetch_one(&state.db)
     .await?;
 
@@ -93,12 +130,16 @@ pub async fn list_audit(
              AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
                                   OR detail    ILIKE '%'||$3||'%'
                                   OR COALESCE(entity,'') ILIKE '%'||$3||'%')
+             AND ($4::timestamptz IS NULL OR created_at >= $4)
+             AND ($5::timestamptz IS NULL OR created_at < $5)
            ORDER BY created_at DESC
-           LIMIT $4 OFFSET $5"#,
+           LIMIT $6 OFFSET $7"#,
     )
     .bind(module)
     .bind(action)
     .bind(search)
+    .bind(from_ts)
+    .bind(to_ts)
     .bind(per_page)
     .bind(offset)
     .fetch_all(&state.db)
@@ -124,6 +165,17 @@ pub async fn export_audit_csv(
     let module = q.module.as_deref().filter(|s| !s.is_empty());
     let action = q.action.as_deref().filter(|s| !s.is_empty());
     let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let from_d = parse_day("from", q.from.as_deref())?;
+    let to_d = parse_day("to", q.to.as_deref())?;
+    if let (Some(a), Some(b)) = (from_d, to_d) {
+        if a > b {
+            return Err(AppError::BadRequest(
+                "from tidak boleh selepas to".into(),
+            ));
+        }
+    }
+    let from_ts = from_d.map(day_start);
+    let to_ts = to_d.map(day_end_exclusive);
 
     let data: Vec<AuditTrailView> = sqlx::query_as(
         r#"SELECT id, user_id, user_emel, action, module, entity, detail, ip_address, created_at
@@ -133,19 +185,24 @@ pub async fn export_audit_csv(
              AND ($3::text IS NULL OR user_emel ILIKE '%'||$3||'%'
                                   OR detail    ILIKE '%'||$3||'%'
                                   OR COALESCE(entity,'') ILIKE '%'||$3||'%')
+             AND ($4::timestamptz IS NULL OR created_at >= $4)
+             AND ($5::timestamptz IS NULL OR created_at < $5)
            ORDER BY created_at DESC
            LIMIT 10000"#,
     )
     .bind(module)
     .bind(action)
     .bind(search)
+    .bind(from_ts)
+    .bind(to_ts)
     .fetch_all(&state.db)
     .await?;
 
-    let mut out = String::from("created_at,module,action,user_emel,entity,detail,ip_address\n");
+    let mut out = String::from("id,created_at,module,action,user_emel,entity,detail,ip_address\n");
     for r in &data {
         out.push_str(&format!(
-            "{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{}\n",
+            r.id,
             r.created_at.to_rfc3339(),
             csv_cell(&r.module),
             csv_cell(&r.action),

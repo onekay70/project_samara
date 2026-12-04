@@ -812,6 +812,9 @@ pub async fn soft_delete(
 ) -> Result<Json<Value>, AppError> {
     let m = load_mod(&s, &kod).await?;
     authorize_write(&u, &m)?;
+    if m.governance.as_ref().is_some_and(|g| !g.allow_delete) {
+        return Err(AppError::Forbidden);
+    }
 
     // Ambil nilai medan file sebelum soft-delete untuk bersihkan disk.
     let file_fields: Vec<&FieldSpec> = m

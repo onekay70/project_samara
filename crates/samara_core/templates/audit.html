@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+<a class="skip-link" href="#main-content">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -51,7 +52,7 @@
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
 
-  <main class="container" style="max-width:100%;">
+  <main id="main-content" class="container" style="max-width:100%;" tabindex="-1">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1>Audit &amp; Log Sistem</h1>
@@ -103,6 +104,10 @@
             <option value="REGISTER_FAILED">REGISTER_FAILED</option>
             <option value="LOGOUT">LOGOUT</option>
           </select>
+          <label class="sr-only" for="audit-from">Dari tarikh</label>
+          <input id="audit-from" class="search-input" type="date" style="width:auto;" title="Dari tarikh" />
+          <label class="sr-only" for="audit-to">Hingga tarikh</label>
+          <input id="audit-to" class="search-input" type="date" style="width:auto;" title="Hingga tarikh" />
           <a class="btn btn-secondary btn-sm" id="btn-export-audit" href="/api/admin/audit/export.csv">Eksport CSV</a>
         </div>
       </div>

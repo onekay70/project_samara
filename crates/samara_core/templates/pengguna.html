@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+<a class="skip-link" href="#main-content">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -53,7 +54,7 @@
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
 
-  <main class="container" style="max-width:100%;">
+  <main id="main-content" class="container" style="max-width:100%;" tabindex="-1">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1>Senarai Pengguna</h1>
@@ -102,13 +103,13 @@
 
 <!-- ================= MODAL: Pengguna (Tambah / Kemaskini) ================= -->
 <div class="modal-backdrop" id="modal-pengguna">
-  <div class="modal" role="dialog" aria-modal="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-sub">
     <div class="modal-head">
       <div>
         <h3 id="modal-title">Tambah Pengguna</h3>
         <p id="modal-sub">Cipta akaun baharu.</p>
       </div>
-      <button class="modal-close" data-close>&times;</button>
+      <button class="modal-close" data-close aria-label="Tutup dialog">&times;</button>
     </div>
 
     <div class="modal-body">

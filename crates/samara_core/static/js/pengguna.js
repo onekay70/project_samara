@@ -27,6 +27,14 @@ const modal      = $('modal-pengguna');
 const modalAlert = $('modal-alert');
 const modalTitle = $('modal-title');
 const modalSub   = $('modal-sub');
+let modalOpener  = null;
+
+function focusableIn(root) {
+  if (!root) return [];
+  return Array.from(root.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => el.offsetParent !== null);
+}
 const form       = $('form-pengguna');
 const btnSimpan  = $('btn-simpan');
 const btnTambah  = $('btn-tambah');
@@ -219,91 +227,42 @@ function render(d) {
 // =====================================================================
 //  MODAL — TAMBAH & EDIT
 // =====================================================================
-function bukaModalCreate() {
-  state.mode   = 'create';
-  state.editId = null;
-
-  modalTitle.textContent = 'Tambah Pengguna';
-  modalSub.textContent   = 'Cipta akaun baharu untuk pegawai atau pentadbir sistem.';
-  modalAlert.className   = 'alert';
-
-  form.reset();
-  wrapId.style.display     = 'none';
-  wrapStatus.style.display = 'none';
-  inputEmel.readOnly       = false;
-  hintEmel.style.display   = 'none';
-  lblPw.textContent        = 'Kata Laluan Sementara *';
-  inputPw.required         = true;
-  hintPw.textContent       = 'Minimum 12 aksara + huruf besar, kecil, digit & simbol. Digalakkan tukar selepas login.';
-  btnSimpan.textContent    = 'Simpan Pengguna';
-
-  modal.classList.add('show');
-  setTimeout(() => form.querySelector('input[name="nama_penuh"]')?.focus(), 60);
-}
-
-async function bukaModalEdit(id) {
-  state.mode   = 'edit';
-  state.editId = id;
-
-  modalTitle.textContent = 'Kemaskini Pengguna';
-  modalSub.textContent   = 'Ubah maklumat pengguna. ID dan emel tidak boleh diubah.';
-  modalAlert.className   = 'alert';
-
-  // Ambil data terkini dari server
-  const { ok, data } = await jfetch('/api/admin/pengguna/' + encodeURIComponent(id));
-  if (!ok || !data) {
-    toast('Gagal memuat data pengguna.');
-    return;
-  }
-
-  form.reset();
-  form.nama_penuh.value   = data.nama_penuh   || '';
-  form.emel.value         = data.emel         || '';
-  form.no_telefon.value   = data.no_telefon   || '';
-  form.no_kp.value        = data.no_kp        || '';
-  form.jabatan.value      = data.jabatan      || '';
-  form.role.value         = data.role         || 'PEGAWAI';
-  form.status.value       = data.status       || 'AKTIF';
-  form.id.value           = data.id;
-
-  wrapId.style.display     = '';
-  wrapStatus.style.display = '';
-  inputEmel.readOnly       = true;
-  hintEmel.style.display   = '';
-  lblPw.textContent        = 'Reset Kata Laluan (opsional)';
-  inputPw.required         = false;
-  inputPw.value            = '';
-  hintPw.textContent       = 'Biarkan kosong jika tidak mahu tukar kata laluan.';
-  btnSimpan.textContent    = 'Simpan Perubahan';
-
-  // Halang edit peranan sendiri
-  if (state.currentUser && data.id === state.currentUser.id) {
-    selectRole.disabled = true;
-    selectRole.title    = 'Tidak boleh ubah peranan akaun sendiri';
-  } else {
-    selectRole.disabled = false;
-    selectRole.title    = '';
-  }
-
-  modal.classList.add('show');
-  setTimeout(() => form.nama_penuh.focus(), 60);
-}
-
 function tutupModal() {
   modal.classList.remove('show');
   form.reset();
   modalAlert.className = 'alert';
   state.mode   = 'create';
   state.editId = null;
+  const back = modalOpener && document.contains(modalOpener) ? modalOpener : btnTambah;
+  modalOpener = null;
+  back?.focus();
 }
 
 // Event modal
-btnTambah?.addEventListener('click', bukaModalCreate);
+btnTambah?.addEventListener('click', (e) => bukaModalCreate(e.currentTarget));
 modal?.querySelectorAll('[data-close]').forEach(el =>
   el.addEventListener('click', tutupModal));
 modal?.addEventListener('click', (e) => { if (e.target === modal) tutupModal(); });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && modal?.classList.contains('show')) tutupModal();
+  if (!modal?.classList.contains('show')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    tutupModal();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const panel = modal.querySelector('.modal');
+  const list = focusableIn(panel);
+  if (!list.length) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
 });
 
 // =====================================================================
@@ -386,7 +345,7 @@ btnSimpan?.addEventListener('click', async () => {
 body?.addEventListener('click', async (e) => {
   const editBtn = e.target.closest('button[data-edit]');
   if (editBtn) {
-    bukaModalEdit(editBtn.dataset.edit);
+    bukaModalEdit(editBtn.dataset.edit, editBtn);
     return;
   }
 
@@ -429,9 +388,10 @@ function getRoles() {
     .map(cb => cb.value);
 }
 
-function bukaModalCreate() {
+function bukaModalCreate(opener) {
   state.mode = 'create';
   state.editId = null;
+  modalOpener = opener || document.activeElement;
 
   modalTitle.textContent = 'Tambah Pengguna';
   modalSub.textContent   = 'Cipta akaun baharu untuk pegawai atau pentadbir sistem.';
@@ -454,9 +414,10 @@ function bukaModalCreate() {
   setTimeout(() => form.nama_penuh.focus(), 60);
 }
 
-async function bukaModalEdit(id) {
+async function bukaModalEdit(id, opener) {
   state.mode = 'edit';
   state.editId = id;
+  modalOpener = opener || document.activeElement;
 
   modalTitle.textContent = 'Kemaskini Pengguna';
   modalSub.textContent   = 'Ubah maklumat pengguna. ID dan emel tidak boleh diubah.';
@@ -489,7 +450,10 @@ async function bukaModalEdit(id) {
 
   // Halang SuperAdmin buang role sendiri (client-side hint)
   if (state.currentUser && data.id === state.currentUser.id) {
-    // Peranan yang memberi kebenaran '*' (super) dikunci supaya tidak tercabut dari akaun sendiri\n    form.querySelectorAll('input[name="roles"]').forEach(cb => {\n      if (R.isSuper(cb.value)) cb.disabled = true;\n    });
+    // Peranan yang memberi kebenaran '*' (super) dikunci supaya tidak tercabut dari akaun sendiri
+    form.querySelectorAll('input[name="roles"]').forEach(cb => {
+      if (R.isSuper(cb.value)) cb.disabled = true;
+    });
   } else {
     form.querySelectorAll('input[name="roles"]').forEach(cb => cb.disabled = false);
   }

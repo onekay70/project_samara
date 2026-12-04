@@ -78,6 +78,24 @@ Restore (staging sahaja; jangan overwrite prod tanpa pengesahan):
 
 Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
 
+### Drill backup → restore (staging, suku tahunan)
+
+1. Ambil dump baharu (`pg_dump` custom) + salin folder `UPLOAD_DIR`.
+2. Sediakan DB staging kosong (atau clone) — **jangan** drill pada prod.
+3. `pg_restore --clean --if-exists` ke staging; salin upload folder.
+4. Boot app staging; semak `/health`, `/health/ready`, log masuk Super Admin, 1 modul registry + 1 surat.
+5. Rekod tarikh drill, saiz dump, masa restore, dan isu dalam runbook jabatan.
+
+### Putar rahsia (selepas insiden / berkala)
+
+| Rahsia | Tindakan |
+|---|---|
+| `CAPTCHA_SECRET` | Tukar (≥16); CAPTCHA lama terbatal serta-merta |
+| Cookie/sesi (`SESSION_*` / secret app) | Tukar → semua sesi log keluar |
+| `INTEGRATION_SECRET_KEY` | Tukar (≥32); **re-encrypt** rahsia webhook (`enc:v1:`) / jana semula |
+| SMTP / `ADMIN_*` | Kemaskini env; uji `/admin/emel` |
+| HTTPS | Semak `ALLOWED_ORIGIN=https://…` + `SESSION_SECURE=true` (lihat `RELEASE.md` Smoke HTTPS) |
+
 ### Lampiran registry (Fasa I)
 
 - Folder: `UPLOAD_DIR` (lalai `data/uploads/`) — **bukan** dalam git; kekalkan volume berterusan merentas deploy.

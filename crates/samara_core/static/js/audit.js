@@ -12,7 +12,7 @@ const mPageInfo = $('m-page-info');
 const mPageBtns = $('m-page-btns');
 
 const state = {
-  audit: { page: 1, per_page: 10, q: '', module: '', action: '', loaded: false, abort: null },
+  audit: { page: 1, per_page: 10, q: '', module: '', action: '', from: '', to: '', loaded: false, abort: null },
   mail:  { page: 1, per_page: 10, q: '', status: '', loaded: false, abort: null },
 };
 
@@ -47,6 +47,8 @@ function syncExportAudit() {
   const q = new URLSearchParams({
     q: s.q, module: s.module, action: s.action,
   });
+  if (s.from) q.set('from', s.from);
+  if (s.to) q.set('to', s.to);
   a.href = '/api/admin/audit/export.csv?' + q;
 }
 
@@ -96,6 +98,8 @@ async function muatAudit() {
     page: s.page, per_page: s.per_page,
     q: s.q, module: s.module, action: s.action,
   });
+  if (s.from) p.set('from', s.from);
+  if (s.to) p.set('to', s.to);
 
   try {
     const { ok, status, data } = await jfetch('/api/admin/audit?' + p, {
@@ -241,6 +245,16 @@ $('audit-module')?.addEventListener('change', (e) => {
 });
 $('audit-action')?.addEventListener('change', (e) => {
   state.audit.action = e.target.value;
+  state.audit.page = 1;
+  muatAudit();
+});
+$('audit-from')?.addEventListener('change', (e) => {
+  state.audit.from = e.target.value || '';
+  state.audit.page = 1;
+  muatAudit();
+});
+$('audit-to')?.addEventListener('change', (e) => {
+  state.audit.to = e.target.value || '';
   state.audit.page = 1;
   muatAudit();
 });

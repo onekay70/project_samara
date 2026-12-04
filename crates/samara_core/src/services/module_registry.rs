@@ -112,12 +112,19 @@ pub struct WorkflowSpec {
     pub transitions: Vec<WorkflowTransition>,
 }
 
-/// Tadbir urus rekod (Fasa K — Gov Gate).
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+fn default_true() -> bool {
+    true
+}
+
+/// Tadbir urus rekod (Fasa K/L — Gov Gate).
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GovernanceSpec {
     /// Separation of duties: pelulus ≠ pencipta rekod.
     #[serde(default)]
     pub sod: bool,
+    /// Benarkan soft-delete. `false` = rekod rasmi (larang padam).
+    #[serde(default = "default_true")]
+    pub allow_delete: bool,
     /// Tempoh simpan (tahun); paparan surat / meta.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention_years: Option<u16>,
@@ -127,6 +134,18 @@ pub struct GovernanceSpec {
     /// Status yang memerlukan `{kod}.lulus` (+ SoD jika aktif).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approve_statuses: Option<Vec<String>>,
+}
+
+impl Default for GovernanceSpec {
+    fn default() -> Self {
+        Self {
+            sod: false,
+            allow_delete: true,
+            retention_years: None,
+            classification: None,
+            approve_statuses: None,
+        }
+    }
 }
 
 /// Spesifikasi modul untuk scaffolder / katalog.
@@ -398,6 +417,7 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
             }
         }
         if !gov.sod
+            && gov.allow_delete
             && gov.retention_years.is_none()
             && gov.classification.is_none()
             && gov.approve_statuses.is_none()

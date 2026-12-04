@@ -106,6 +106,14 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Pegawai B lulus → OK; surat papar Klasifikasi / Tempoh simpan
 - [ ] Ikut checklist `docs/UAT_GOV.md`
 
+### Smoke Fasa L — Gov Readiness ops
+
+- [ ] `allow_delete=false` → DELETE registry 403; butang Padam tersembunyi
+- [ ] Audit CSV: penapis `from`/`to` + lajur `id`; eksport SIU OK
+- [ ] Skip-link pada `/admin/pengguna`, `/admin/audit`, `/admin/modules`
+- [ ] Drill backup→restore + putar rahsia (lihat `DEPLOY.md`)
+- [ ] Smoke HTTPS (di bawah) ditandakan untuk staging
+
 ### Smoke harden lampiran + a11y
 
 - [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)
@@ -135,6 +143,8 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Cookie sesi ada flag `Secure`; HSTS `max-age` > 0
 - [ ] CSP mengandungi `upgrade-insecure-requests`
 - [ ] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin
+- [ ] Drill backup→restore staging direkod (lihat `DEPLOY.md`)
+- [ ] Semak jadual putar rahsia (CAPTCHA / sesi / INTEGRATION / SMTP)
 
 Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.
 

@@ -23,7 +23,7 @@ async fn audit_list_ringkas_and_csv(db: PgPool) {
 
     let csv = super_a.get("/api/admin/audit/export.csv?module=AUTH").await;
     assert_eq!(csv.status, StatusCode::OK, "{}", csv.text);
-    assert!(csv.text.contains("created_at,module,action"));
+    assert!(csv.text.contains("id,created_at,module,action"));
     assert!(csv
         .headers
         .get("content-type")
