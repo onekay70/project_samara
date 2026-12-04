@@ -3,7 +3,7 @@ name    = "samara_cli"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "CLI scaffold: samara-cli new <nama> [--module <kod>] [--port <n>]"
+description = "CLI scaffold: app, modul domain, dan JSON module registry"
 
 [[bin]]
 name = "samara-cli"
@@ -11,3 +11,5 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+serde_json = "1"
+samara_core = { path = "../samara_core" }

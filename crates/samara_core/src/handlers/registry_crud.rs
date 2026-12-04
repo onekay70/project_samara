@@ -1,0 +1,474 @@
+//! CRUD bersama untuk modul Module Registry (skema-driven).
+//! Satu set handler/router — tiada handler berasingan per modul.
+
+use axum::{
+    extract::{Path, Query, State},
+    response::Html,
+    Json,
+};
+use chrono::NaiveDate;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use sqlx::{Postgres, QueryBuilder, Row};
+use uuid::Uuid;
+
+use crate::{
+    error::AppError,
+    middleware::{AuthUser, ClientCtx, PageUser},
+    services::{
+        log_audit,
+        module_registry::{
+            authorize_roles, coerce_field_value, fetch_resolved, FieldSpec, FieldType,
+            ResolvedModule,
+        },
+        modules,
+    },
+    state::AppState,
+};
+
+const PAGE: &str = include_str!("../../templates/registry_crud.html");
+
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    pub q: Option<String>,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
+}
+
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    20
+}
+
+async fn load_mod(state: &AppState, kod: &str) -> Result<ResolvedModule, AppError> {
+    modules::ensure_enabled(state, kod).await?;
+    fetch_resolved(&state.db, kod).await
+}
+
+fn authorize(user: &AuthUser, m: &ResolvedModule) -> Result<(), AppError> {
+    authorize_roles(&user.roles, user.is_super(), &m.role_permissions)
+}
+
+fn col_list(fields: &[FieldSpec]) -> String {
+    let mut cols = String::from("id");
+    for f in fields {
+        cols.push_str(", ");
+        if f.field_type == FieldType::Decimal {
+            // Baca NUMERIC sebagai teks (elak kebergantungan bigdecimal).
+            cols.push_str(&format!("{}::text AS {}", f.name, f.name));
+        } else {
+            cols.push_str(&f.name);
+        }
+    }
+    cols.push_str(", created_by, created_at, updated_at, deleted_at");
+    cols
+}
+
+fn row_to_json(row: &sqlx::postgres::PgRow, fields: &[FieldSpec]) -> Result<Value, AppError> {
+    let mut map = Map::new();
+    let id: Uuid = row.try_get("id")?;
+    map.insert("id".into(), json!(id));
+    for f in fields {
+        let v = match f.field_type {
+            FieldType::Text | FieldType::Select => {
+                let s: Option<String> = row.try_get(f.name.as_str())?;
+                json!(s)
+            }
+            FieldType::Integer => {
+                let n: Option<i64> = row.try_get(f.name.as_str())?;
+                json!(n)
+            }
+            FieldType::Decimal => {
+                // NUMERIC → string supaya ketepatan kekal
+                let s: Option<String> = row.try_get(f.name.as_str())?;
+                match s {
+                    Some(s) => Value::String(s),
+                    None => Value::Null,
+                }
+            }
+            FieldType::Boolean => {
+                let b: Option<bool> = row.try_get(f.name.as_str())?;
+                json!(b)
+            }
+            FieldType::Date => {
+                let d: Option<NaiveDate> = row.try_get(f.name.as_str())?;
+                json!(d.map(|x| x.format("%Y-%m-%d").to_string()))
+            }
+        };
+        map.insert(f.name.clone(), v);
+    }
+    let created_by: Option<Uuid> = row.try_get("created_by")?;
+    let created_at: chrono::DateTime<chrono::Utc> = row.try_get("created_at")?;
+    let updated_at: chrono::DateTime<chrono::Utc> = row.try_get("updated_at")?;
+    let deleted_at: Option<chrono::DateTime<chrono::Utc>> = row.try_get("deleted_at")?;
+    map.insert("created_by".into(), json!(created_by));
+    map.insert("created_at".into(), json!(created_at));
+    map.insert("updated_at".into(), json!(updated_at));
+    map.insert("deleted_at".into(), json!(deleted_at));
+    Ok(Value::Object(map))
+}
+
+/// Halaman UI generik `/registry/:kod`.
+pub async fn page(
+    State(s): State<AppState>,
+    PageUser(u): PageUser,
+    Path(kod): Path<String>,
+) -> Result<Html<String>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+    let html = PAGE
+        .replace("{{APP_NAME}}", &s.app_name)
+        .replace("{{MODUL_KOD}}", &m.kod)
+        .replace("{{MODUL_NAMA}}", &m.nama);
+    Ok(Html(html))
+}
+
+/// Meta skema untuk UI (`fields` + nama).
+pub async fn meta(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(kod): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+    Ok(Json(json!({
+        "kod": m.kod,
+        "nama": m.nama,
+        "table_name": m.table_name,
+        "fields": m.fields,
+    })))
+}
+
+pub async fn list(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(kod): Path<String>,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+
+    let page = q.page.max(1);
+    let pp = q.per_page.clamp(1, 50);
+    let offset = (page - 1) * pp;
+    let needle =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
+
+    let searchable: Vec<&FieldSpec> = m.fields.iter().filter(|f| f.searchable).collect();
+    let cols = col_list(&m.fields);
+
+    // COUNT
+    let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    if let Some(ref n) = needle {
+        if !searchable.is_empty() {
+            count_qb.push(" AND (");
+            for (i, f) in searchable.iter().enumerate() {
+                if i > 0 {
+                    count_qb.push(" OR ");
+                }
+                match f.field_type {
+                    FieldType::Text | FieldType::Select => {
+                        count_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
+                        count_qb.push_bind(n.clone());
+                        count_qb.push(" || '%'");
+                    }
+                    FieldType::Integer | FieldType::Decimal => {
+                        count_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
+                        count_qb.push_bind(n.clone());
+                        count_qb.push(" || '%'");
+                    }
+                    _ => {
+                        let _ = count_qb.push("FALSE");
+                    }
+                }
+            }
+            count_qb.push(")");
+        }
+    }
+    let (total,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
+
+    let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT {cols} FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    if let Some(ref n) = needle {
+        if !searchable.is_empty() {
+            list_qb.push(" AND (");
+            for (i, f) in searchable.iter().enumerate() {
+                if i > 0 {
+                    list_qb.push(" OR ");
+                }
+                match f.field_type {
+                    FieldType::Text
+                    | FieldType::Select
+                    | FieldType::Integer
+                    | FieldType::Decimal => {
+                        list_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
+                        list_qb.push_bind(n.clone());
+                        list_qb.push(" || '%'");
+                    }
+                    _ => {
+                        let _ = list_qb.push("FALSE");
+                    }
+                }
+            }
+            list_qb.push(")");
+        }
+    }
+    list_qb.push(" ORDER BY updated_at DESC LIMIT ");
+    list_qb.push_bind(pp);
+    list_qb.push(" OFFSET ");
+    list_qb.push_bind(offset);
+
+    let rows = list_qb.build().fetch_all(&s.db).await?;
+    let mut data = Vec::with_capacity(rows.len());
+    for row in &rows {
+        data.push(row_to_json(row, &m.fields)?);
+    }
+    let pages = ((total as f64) / (pp as f64)).ceil() as i64;
+    Ok(Json(json!({
+        "data": data,
+        "page": page,
+        "per_page": pp,
+        "total": total,
+        "total_pages": pages.max(1),
+    })))
+}
+
+pub async fn get_one(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((kod, id)): Path<(String, Uuid)>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+    let cols = col_list(&m.fields);
+    let sql = format!(
+        "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+        m.table_name
+    );
+    let row = sqlx::query(&sql)
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(row_to_json(&row, &m.fields)?))
+}
+
+pub async fn create(
+    State(s): State<AppState>,
+    u: AuthUser,
+    ctx: ClientCtx,
+    Path(kod): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+    let obj = body
+        .as_object()
+        .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
+
+    let mut values: Vec<(String, FieldType, Value)> = Vec::new();
+    for f in &m.fields {
+        let coerced = coerce_field_value(f, obj.get(&f.name))?;
+        if coerced.is_null() && !f.required {
+            continue;
+        }
+        values.push((f.name.clone(), f.field_type, coerced));
+    }
+
+    let id = Uuid::new_v4();
+    let mut qb: QueryBuilder<Postgres> =
+        QueryBuilder::new(format!("INSERT INTO {} (", m.table_name));
+    qb.push("id");
+    for (name, _, _) in &values {
+        qb.push(", ");
+        qb.push(name.as_str());
+    }
+    qb.push(", created_by) VALUES (");
+    qb.push_bind(id);
+    for (_, ty, val) in &values {
+        qb.push(", ");
+        push_bind_value(&mut qb, *ty, val)?;
+    }
+    qb.push(", ");
+    qb.push_bind(u.id);
+    qb.push(") RETURNING ");
+    qb.push(col_list(&m.fields).as_str());
+
+    let row = qb.build().fetch_one(&s.db).await?;
+    let out = row_to_json(&row, &m.fields)?;
+
+    log_audit(
+        &s.db,
+        Some(u.id),
+        Some(&u.nama_penuh),
+        "CREATE",
+        &m.kod,
+        Some(&format!("{}/{}", m.table_name, id)),
+        Some("Cipta rekod registry"),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
+
+    Ok(Json(out))
+}
+
+pub async fn update(
+    State(s): State<AppState>,
+    u: AuthUser,
+    ctx: ClientCtx,
+    Path((kod, id)): Path<(String, Uuid)>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+    let obj = body
+        .as_object()
+        .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
+
+    let mut values: Vec<(String, FieldType, Value)> = Vec::new();
+    for f in &m.fields {
+        if !obj.contains_key(&f.name) {
+            continue;
+        }
+        let coerced = coerce_field_value(f, obj.get(&f.name))?;
+        values.push((f.name.clone(), f.field_type, coerced));
+    }
+    if values.is_empty() {
+        return Err(AppError::BadRequest("tiada medan untuk dikemaskini".into()));
+    }
+
+    let mut qb: QueryBuilder<Postgres> =
+        QueryBuilder::new(format!("UPDATE {} SET updated_at = NOW()", m.table_name));
+    for (name, ty, val) in &values {
+        qb.push(", ");
+        qb.push(name.as_str());
+        qb.push(" = ");
+        push_bind_value(&mut qb, *ty, val)?;
+    }
+    qb.push(" WHERE id = ");
+    qb.push_bind(id);
+    qb.push(" AND deleted_at IS NULL RETURNING ");
+    qb.push(col_list(&m.fields).as_str());
+
+    let row = qb
+        .build()
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let out = row_to_json(&row, &m.fields)?;
+
+    log_audit(
+        &s.db,
+        Some(u.id),
+        Some(&u.nama_penuh),
+        "UPDATE",
+        &m.kod,
+        Some(&format!("{}/{}", m.table_name, id)),
+        Some("Kemaskini rekod registry"),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
+
+    Ok(Json(out))
+}
+
+pub async fn soft_delete(
+    State(s): State<AppState>,
+    u: AuthUser,
+    ctx: ClientCtx,
+    Path((kod, id)): Path<(String, Uuid)>,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize(&u, &m)?;
+
+    let sql = format!(
+        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND deleted_at IS NULL
+         RETURNING id",
+        m.table_name
+    );
+    let row = sqlx::query(&sql)
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let deleted_id: Uuid = row.try_get("id")?;
+
+    log_audit(
+        &s.db,
+        Some(u.id),
+        Some(&u.nama_penuh),
+        "DELETE",
+        &m.kod,
+        Some(&format!("{}/{}", m.table_name, deleted_id)),
+        Some("Soft-delete rekod registry"),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
+
+    Ok(Json(json!({ "ok": true, "id": deleted_id })))
+}
+
+fn push_bind_value(
+    qb: &mut QueryBuilder<Postgres>,
+    ty: FieldType,
+    val: &Value,
+) -> Result<(), AppError> {
+    if val.is_null() {
+        qb.push("NULL");
+        // sqlx QueryBuilder needs type for NULL in some cases — use typed nulls
+        return Ok(());
+    }
+    match ty {
+        FieldType::Text | FieldType::Select => {
+            let s = val
+                .as_str()
+                .ok_or_else(|| AppError::BadRequest("nilai teks tidak sah".into()))?;
+            qb.push_bind(s.to_string());
+        }
+        FieldType::Integer => {
+            let n = val
+                .as_i64()
+                .ok_or_else(|| AppError::BadRequest("nilai integer tidak sah".into()))?;
+            qb.push_bind(n);
+        }
+        FieldType::Decimal => {
+            let s = val
+                .as_str()
+                .ok_or_else(|| AppError::BadRequest("nilai decimal tidak sah".into()))?;
+            qb.push("CAST(");
+            qb.push_bind(s.to_string());
+            qb.push(" AS NUMERIC)");
+        }
+        FieldType::Boolean => {
+            let b = val
+                .as_bool()
+                .ok_or_else(|| AppError::BadRequest("nilai boolean tidak sah".into()))?;
+            qb.push_bind(b);
+        }
+        FieldType::Date => {
+            let s = val
+                .as_str()
+                .ok_or_else(|| AppError::BadRequest("nilai date tidak sah".into()))?;
+            let d = NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .map_err(|_| AppError::BadRequest("tarikh tidak sah".into()))?;
+            qb.push_bind(d);
+        }
+    }
+    Ok(())
+}

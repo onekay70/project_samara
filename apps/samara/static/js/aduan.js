@@ -7,6 +7,13 @@
   let bolehUrus = false, bolehHantar = false, sayaId = null;
   const cache = new Map();
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  function safeHref(u) {
+    try {
+      const x = new URL(String(u), location.origin);
+      if (x.protocol === 'https:' || x.protocol === 'http:') return x.href;
+    } catch (_) { /* ignore */ }
+    return '';
+  }
 
   function toast(msg, ok) {
     const a = $('toast-area'); if (!a) return alert(msg);
@@ -114,9 +121,10 @@
     body.textContent = ''; cache.clear();
     d.data.forEach((row) => {
       cache.set(row.id, row);
-      const lamp = row.lampiran_url
-        ? `<a href="${esc(row.lampiran_url)}" target="_blank" rel="noopener">${esc(row.lampiran_nama || 'Pautan')}</a>`
-        : '—';
+      const href = row.lampiran_url ? safeHref(row.lampiran_url) : '';
+      const lamp = href
+        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(row.lampiran_nama || 'Pautan')}</a>`
+        : (row.lampiran_url ? esc(row.lampiran_nama || 'Pautan tidak selamat') : '—');
       let actions = `<button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">${bolehEdit(row) ? 'Edit' : 'Lihat'}</button>`;
       if (bolehPadam(row)) {
         actions += ` <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>`;

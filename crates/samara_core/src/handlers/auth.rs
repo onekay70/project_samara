@@ -17,11 +17,12 @@ use uuid::Uuid;
 use crate::{
     error::AppError,
     middleware::{
-        rate_limit::client_ip,
         auth::{SESSION_USER_ID, SESSION_VERSION},
+        rate_limit::client_ip,
         AuthUser,
     },
-    models::{perms, roles, NotificationEvent, UserAuthRow, UserLookupRow},
+    models::{perms, roles, UserAuthRow, UserLookupRow},
+    services::notifications as notif_svc,
     services::{
         address::{self, AddressInput},
         captcha_svc, generate_password, log_audit, strength_score,
@@ -52,9 +53,9 @@ pub fn hash_password(pw: &str) -> Result<String, AppError> {
 }
 
 pub fn verify_password(pw: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).ok().is_some_and(|p| {
-        Argon2::default().verify_password(pw.as_bytes(), &p).is_ok()
-    })
+    PasswordHash::new(hash)
+        .ok()
+        .is_some_and(|p| Argon2::default().verify_password(pw.as_bytes(), &p).is_ok())
 }
 
 /// Argon2 ialah CPU-intensif — jalankan di thread blocking supaya tidak
@@ -79,11 +80,15 @@ pub fn dummy_hash() -> &'static str {
 }
 
 fn ua_of(headers: &HeaderMap) -> Option<String> {
-    headers.get(axum::http::header::USER_AGENT)
-        .and_then(|v| v.to_str().ok()).map(str::to_owned)
+    headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
 }
 
-fn sess_err(e: impl std::fmt::Display) -> AppError { AppError::Internal(e.to_string()) }
+fn sess_err(e: impl std::fmt::Display) -> AppError {
+    AppError::Internal(e.to_string())
+}
 
 /// Lencongan selepas login / tukar kata laluan.
 /// - Super (`*`) → shell admin
@@ -108,27 +113,27 @@ fn redirect_for_user(is_super: bool, is_pegawai: bool, is_admin: bool) -> &'stat
 #[derive(Debug, Deserialize)]
 pub struct RegisterPayload {
     pub nama_penuh: String,
-    pub emel:       String,
+    pub emel: String,
     pub no_telefon: Option<String>,
-    pub no_kp:      String,
+    pub no_kp: String,
     #[serde(flatten)]
-    pub alamat:     AddressInput,
+    pub alamat: AddressInput,
 
     /// CAPTCHA wajib (sekali guna) — halang pendaftaran automatik oleh bot.
     #[serde(default)]
-    pub captcha_token:  Option<String>,
+    pub captcha_token: Option<String>,
     #[serde(default)]
     pub captcha_answer: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct LoginPayload {
-    pub emel:        String,
+    pub emel: String,
     pub kata_laluan: String,
 
     /// CAPTCHA wajib untuk SEMUA pengguna.
     #[serde(default)]
-    pub captcha_token:  Option<String>,
+    pub captcha_token: Option<String>,
     #[serde(default)]
     pub captcha_answer: Option<u32>,
 }
@@ -142,8 +147,8 @@ pub async fn register(
     headers: HeaderMap,
     Json(p): Json<RegisterPayload>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let ip   = client_ip(&headers, &addr, state.trust_proxy).to_string();
-    let ua   = ua_of(&headers);
+    let ip = client_ip(&headers, &addr, state.trust_proxy).to_string();
+    let ua = ua_of(&headers);
 
     // CAPTCHA dahulu (murah; elak kerja DB/Argon2 untuk bot)
     let token = p.captcha_token.as_deref().unwrap_or("");
@@ -159,37 +164,61 @@ pub async fn register(
         .await?
     };
     if !captcha_ok {
-        log_audit(&state.db, None, Some(p.emel.trim()), "REGISTER_FAILED", "AUTH",
-                  None, Some("CAPTCHA salah / kosong / telah digunakan"),
-                  Some(&ip), ua.as_deref()).await;
-        return Err(AppError::BadRequest("Jawapan CAPTCHA salah atau tamat tempoh.".into()));
+        log_audit(
+            &state.db,
+            None,
+            Some(p.emel.trim()),
+            "REGISTER_FAILED",
+            "AUTH",
+            None,
+            Some("CAPTCHA salah / kosong / telah digunakan"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
+        return Err(AppError::BadRequest(
+            "Jawapan CAPTCHA salah atau tamat tempoh.".into(),
+        ));
     }
 
     let nama = p.nama_penuh.trim();
     let emel = p.emel.trim().to_lowercase();
-    let kp   = normalize_no_kp(&p.no_kp)?;
+    let kp = normalize_no_kp(&p.no_kp)?;
 
-    if nama.len() < 3 { return Err(AppError::BadRequest("Nama terlalu pendek.".into())); }
-    if !emel.contains('@') { return Err(AppError::BadRequest("Emel tidak sah.".into())); }
+    if nama.len() < 3 {
+        return Err(AppError::BadRequest("Nama terlalu pendek.".into()));
+    }
+    if !emel.contains('@') {
+        return Err(AppError::BadRequest("Emel tidak sah.".into()));
+    }
     let addr_in = address::validate(&state.db, &p.alamat).await?;
 
     // Semak emel / no_kp telah wujud
-    let wujud: Option<(Uuid,)> = sqlx::query_as(
-        "SELECT id FROM users WHERE emel = $1 OR no_kp = $2 LIMIT 1"
-    ).bind(&emel).bind(&kp).fetch_optional(&state.db).await?;
+    let wujud: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM users WHERE emel = $1 OR no_kp = $2 LIMIT 1")
+            .bind(&emel)
+            .bind(&kp)
+            .fetch_optional(&state.db)
+            .await?;
     if wujud.is_some() {
-        return Err(AppError::BadRequest("Emel atau No. KP telah didaftarkan.".into()));
+        return Err(AppError::BadRequest(
+            "Emel atau No. KP telah didaftarkan.".into(),
+        ));
     }
 
     // === 1. JANA KATA LALUAN RAWAK ===
     let raw_password = generate_password();
-    let hash         = hash_password_async(raw_password.clone()).await?;
+    let hash = hash_password_async(raw_password.clone()).await?;
 
     // Peranan lalai pendaftaran awam (data: roles.is_default). Tiada = pendaftaran ditutup.
-    let default_role: Option<String> = sqlx::query_scalar("SELECT kod::text FROM roles WHERE is_default")
-        .fetch_optional(&state.db).await?;
+    let default_role: Option<String> =
+        sqlx::query_scalar("SELECT kod::text FROM roles WHERE is_default")
+            .fetch_optional(&state.db)
+            .await?;
     let Some(default_role) = default_role else {
-        return Err(AppError::BadRequest("Pendaftaran awam tidak dibuka.".into()));
+        return Err(AppError::BadRequest(
+            "Pendaftaran awam tidak dibuka.".into(),
+        ));
     };
 
     let mut tx = state.db.begin().await?;
@@ -200,29 +229,37 @@ pub async fn register(
              alamat, negeri_kod, bandar_kod, poskod_kod)
         VALUES ($1, $2, $3, $4, $5, 'AKTIF', TRUE,
                 $6, $7, $8, $9)
-        RETURNING id"#
+        RETURNING id"#,
     )
-    .bind(nama).bind(&emel)
-    .bind(p.no_telefon.as_deref()).bind(&kp)
+    .bind(nama)
+    .bind(&emel)
+    .bind(p.no_telefon.as_deref())
+    .bind(&kp)
     .bind(&hash)
     .bind(addr_in.alamat.as_deref())
     .bind(addr_in.negeri_kod.as_deref())
     .bind(addr_in.bandar_kod.as_deref())
     .bind(addr_in.poskod_kod.as_deref())
-    .fetch_one(&mut *tx).await?;
+    .fetch_one(&mut *tx)
+    .await?;
 
     sqlx::query("INSERT INTO user_roles (user_id, role_kod) VALUES ($1, $2)")
-        .bind(user_id).bind(&default_role)
-        .execute(&mut *tx).await?;    tx.commit().await?;
-    let user = crate::services::fetch_user_view(&state.db, user_id).await?
+        .bind(user_id)
+        .bind(&default_role)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let user = crate::services::fetch_user_view(&state.db, user_id)
+        .await?
         .ok_or(AppError::NotFound)?;
 
     // === 2. HANTAR KATA LALUAN KE EMEL (escape semua nilai) ===
-    let nama_h  = escape_html(nama);
-    let emel_h  = escape_html(&emel);
-    let pw_h    = escape_html(&raw_password);
-    let app_h   = escape_html(&state.app_name);
-    let body = format!(r#"
+    let nama_h = escape_html(nama);
+    let emel_h = escape_html(&emel);
+    let pw_h = escape_html(&raw_password);
+    let app_h = escape_html(&state.app_name);
+    let body = format!(
+        r#"
     <div style="font-family:-apple-system,sans-serif;max-width:520px;margin:auto;
                 padding:32px;background:#faf9f5;border-radius:12px;color:#1a1a1a">
       <h2 style="margin:0 0 12px">Selamat Datang, {nama_h}!</h2>
@@ -242,32 +279,46 @@ pub async fn register(
         ⚠️ Anda <b>WAJIB</b> menukar kata laluan semasa log masuk pertama.
       </p>
     </div>
-    "#);
+    "#
+    );
 
-    let _ = state.mailer.send(MailJob {
-        recipient: user.emel.clone(),
-        subject:   format!("Akaun {app_h} — Kata Laluan Sementara"),
-        body_html: body,
-        sensitive: true,
-    }).await;
+    let _ = state
+        .mailer
+        .send(MailJob {
+            recipient: user.emel.clone(),
+            subject: format!("Akaun {app_h} — Kata Laluan Sementara"),
+            body_html: body,
+            sensitive: true,
+        })
+        .await;
 
     // === 3. AUDIT + NOTIF ===
-    log_audit(&state.db, Some(user.id), Some(&user.emel),
-              "CREATE", "USER", Some(&format!("users/{}", user.id)),
-              Some(&format!("Pendaftaran awam (auto-password): {}", user.nama_penuh)),
-              Some(&ip), ua.as_deref()).await;
+    log_audit(
+        &state.db,
+        Some(user.id),
+        Some(&user.emel),
+        "CREATE",
+        "USER",
+        Some(&format!("users/{}", user.id)),
+        Some(&format!(
+            "Pendaftaran awam (auto-password): {}",
+            user.nama_penuh
+        )),
+        Some(&ip),
+        ua.as_deref(),
+    )
+    .await;
 
-    let _ = state.notif_tx.send(NotificationEvent::NewExternalUser {
-        nama: user.nama_penuh.clone(),
-        emel: user.emel.clone(),
-        at:   chrono::Utc::now(),
-    });
+    let _ = notif_svc::emit_new_external_user(&state, &user.nama_penuh, &user.emel).await;
 
-    Ok((StatusCode::CREATED, Json(json!({
-        "status": "ok",
-        "mesej":  "Pendaftaran berjaya. Kata laluan sementara telah dihantar ke emel anda.",
-        "pengguna": user,
-    }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "status": "ok",
+            "mesej":  "Pendaftaran berjaya. Kata laluan sementara telah dihantar ke emel anda.",
+            "pengguna": user,
+        })),
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -281,11 +332,11 @@ pub async fn login(
     Json(p): Json<LoginPayload>,
 ) -> Result<Json<Value>, AppError> {
     let emel = p.emel.trim().to_lowercase();
-    let ip   = client_ip(&headers, &addr, state.trust_proxy).to_string();
-    let ua   = ua_of(&headers);
+    let ip = client_ip(&headers, &addr, state.trust_proxy).to_string();
+    let ua = ua_of(&headers);
 
     // ---- 1. CAPTCHA wajib untuk SEMUA pengguna (sekali guna) ----
-    let token  = p.captcha_token.as_deref().unwrap_or("");
+    let token = p.captcha_token.as_deref().unwrap_or("");
     let answer = p.captcha_answer.unwrap_or(0);
     let captcha_ok = if token.is_empty() {
         false
@@ -293,11 +344,20 @@ pub async fn login(
         captcha_svc::verify_db(&state.db, &state.captcha_secret, token, answer).await?
     };
     if !captcha_ok {
-        log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("CAPTCHA salah / kosong / telah digunakan"),
-                  Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            None,
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("CAPTCHA salah / kosong / telah digunakan"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest(
-            "Jawapan CAPTCHA salah atau tamat tempoh.".into()
+            "Jawapan CAPTCHA salah atau tamat tempoh.".into(),
         ));
     }
 
@@ -305,14 +365,27 @@ pub async fn login(
     let row: Option<UserAuthRow> = sqlx::query_as(
         "SELECT id, nama_penuh, kata_laluan_hash, status, require_password_change,
                 failed_attempts, locked_until, session_version
-         FROM users WHERE emel = $1"
-    ).bind(&emel).fetch_optional(&state.db).await?;
+         FROM users WHERE emel = $1",
+    )
+    .bind(&emel)
+    .fetch_optional(&state.db)
+    .await?;
 
     let Some(row) = row else {
         // Ratakan masa respons dengan laluan "emel wujud"
         let _ = verify_password_async(p.kata_laluan.clone(), dummy_hash().to_owned()).await;
-        log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Emel tidak wujud"), Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            None,
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Emel tidak wujud"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     };
 
@@ -322,8 +395,18 @@ pub async fn login(
 
     if locked {
         let _ = verify_password_async(p.kata_laluan.clone(), dummy_hash().to_owned()).await;
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Akaun dikunci sementara"), Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Akaun dikunci sementara"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     }
     // ---- 4. Sahkan kata laluan ----
@@ -348,21 +431,42 @@ pub async fn login(
         .bind(row.id)
         .bind(MAX_FAILED_ATTEMPTS)
         .bind(LOCK_MINUTES)
-        .fetch_optional(&state.db).await?;
+        .fetch_optional(&state.db)
+        .await?;
 
         let detail = if failed_state.is_none_or(|(locked,)| locked) {
             format!("Kata laluan salah — akaun DIKUNCI {LOCK_MINUTES} minit")
         } else {
             "Kata laluan salah".to_string()
         };
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some(&detail), Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some(&detail),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     }
 
     if row.status != "AKTIF" {
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Akaun tidak aktif"), Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Akaun tidak aktif"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest("Akaun tidak aktif.".into()));
     }
 
@@ -376,8 +480,18 @@ pub async fn login(
     .fetch_optional(&state.db)
     .await?;
     if unlocked.is_none() {
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Akaun dikunci sementara"), Some(&ip), ua.as_deref()).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Akaun dikunci sementara"),
+            Some(&ip),
+            ua.as_deref(),
+        )
+        .await;
         return Err(AppError::BadRequest(MSG_LOGIN_GAGAL.into()));
     }
 
@@ -391,11 +505,27 @@ pub async fn login(
     // Sesi baharu (cycle id → elak session fixation). Hanya identiti & versi
     // sesi disimpan; roles/status sentiasa dibaca terkini dari DB.
     session.cycle_id().await.map_err(sess_err)?;
-    session.insert(SESSION_USER_ID, row.id).await.map_err(sess_err)?;
-    session.insert(SESSION_VERSION, row.session_version).await.map_err(sess_err)?;
+    session
+        .insert(SESSION_USER_ID, row.id)
+        .await
+        .map_err(sess_err)?;
+    session
+        .insert(SESSION_VERSION, row.session_version)
+        .await
+        .map_err(sess_err)?;
 
-    log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN", "AUTH",
-              None, None, Some(&ip), ua.as_deref()).await;
+    log_audit(
+        &state.db,
+        Some(row.id),
+        Some(&emel),
+        "LOGIN",
+        "AUTH",
+        None,
+        None,
+        Some(&ip),
+        ua.as_deref(),
+    )
+    .await;
 
     let redirect = if row.require_password_change {
         "/kemaskini-kata-laluan"
@@ -424,9 +554,18 @@ pub async fn logout(
 ) -> Result<Json<Value>, AppError> {
     // Cuba ambil identiti sebelum flush
     if let Ok(Some(uid)) = session.get::<Uuid>(SESSION_USER_ID).await {
-        log_audit(&state.db, Some(uid), None, "LOGOUT", "AUTH",
-                  None, Some("Log keluar"),
-                  Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()), None).await;
+        log_audit(
+            &state.db,
+            Some(uid),
+            None,
+            "LOGOUT",
+            "AUTH",
+            None,
+            Some("Log keluar"),
+            Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()),
+            None,
+        )
+        .await;
     }
     session.flush().await.map_err(sess_err)?;
     Ok(Json(json!({ "status": "ok", "redirect": "/" })))
@@ -450,13 +589,11 @@ pub async fn me(u: AuthUser) -> Json<Value> {
 // ---------------------------------------------------------------------
 #[derive(Serialize)]
 pub struct CaptchaResponse {
-    pub token:    String,
+    pub token: String,
     pub question: String,
 }
 
-pub async fn get_captcha(
-    State(state): State<AppState>,
-) -> Json<CaptchaResponse> {
+pub async fn get_captcha(State(state): State<AppState>) -> Json<CaptchaResponse> {
     let (token, question) = captcha_svc::generate(&state.captcha_secret);
     Json(CaptchaResponse { token, question })
 }
@@ -466,7 +603,7 @@ pub async fn get_captcha(
 // ---------------------------------------------------------------------
 #[derive(Deserialize)]
 pub struct ChangePasswordPayload {
-    pub kata_laluan_lama:  String,
+    pub kata_laluan_lama: String,
     pub kata_laluan_baharu: String,
 }
 
@@ -481,29 +618,40 @@ pub async fn change_password(
     let uid = user.id;
 
     if p.kata_laluan_baharu.len() < 8 {
-        return Err(AppError::BadRequest("Kata laluan baharu min 8 aksara.".into()));
+        return Err(AppError::BadRequest(
+            "Kata laluan baharu min 8 aksara.".into(),
+        ));
     }
     if strength_score(&p.kata_laluan_baharu) < 3 {
         return Err(AppError::BadRequest(
-            "Kata laluan terlalu lemah. Sila gabung huruf besar, kecil, digit, dan simbol.".into()
+            "Kata laluan terlalu lemah. Sila gabung huruf besar, kecil, digit, dan simbol.".into(),
         ));
     }
     if p.kata_laluan_baharu == p.kata_laluan_lama {
         return Err(AppError::BadRequest(
-            "Kata laluan baharu mesti berbeza daripada kata laluan semasa.".into()
+            "Kata laluan baharu mesti berbeza daripada kata laluan semasa.".into(),
         ));
     }
 
-    let row: Option<(String,)> = sqlx::query_as(
-        "SELECT kata_laluan_hash FROM users WHERE id = $1"
-    ).bind(uid).fetch_optional(&state.db).await?;
+    let row: Option<(String,)> = sqlx::query_as("SELECT kata_laluan_hash FROM users WHERE id = $1")
+        .bind(uid)
+        .fetch_optional(&state.db)
+        .await?;
 
     let hash_lama = row.ok_or(AppError::NotFound)?.0;
     if !verify_password_async(p.kata_laluan_lama.clone(), hash_lama).await {
-        log_audit(&state.db, Some(uid), None, "LOGIN_FAILED", "AUTH",
-                  Some(&format!("users/{uid}")),
-                  Some("Tukar kata laluan: kata laluan semasa salah"),
-                  Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()), None).await;
+        log_audit(
+            &state.db,
+            Some(uid),
+            None,
+            "LOGIN_FAILED",
+            "AUTH",
+            Some(&format!("users/{uid}")),
+            Some("Tukar kata laluan: kata laluan semasa salah"),
+            Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()),
+            None,
+        )
+        .await;
         return Err(AppError::BadRequest("Kata laluan semasa salah.".into()));
     }
 
@@ -513,18 +661,36 @@ pub async fn change_password(
     let (new_sv,): (i32,) = sqlx::query_as(
         "UPDATE users SET kata_laluan_hash = $1, require_password_change = FALSE,
                           session_version = session_version + 1
-         WHERE id = $2 RETURNING session_version"
-    ).bind(&hash_baru).bind(uid).fetch_one(&state.db).await?;
+         WHERE id = $2 RETURNING session_version",
+    )
+    .bind(&hash_baru)
+    .bind(uid)
+    .fetch_one(&state.db)
+    .await?;
 
     // Sesi semasa: ID baharu + versi baharu
     session.cycle_id().await.map_err(sess_err)?;
-    session.insert(SESSION_USER_ID, uid).await.map_err(sess_err)?;
-    session.insert(SESSION_VERSION, new_sv).await.map_err(sess_err)?;
+    session
+        .insert(SESSION_USER_ID, uid)
+        .await
+        .map_err(sess_err)?;
+    session
+        .insert(SESSION_VERSION, new_sv)
+        .await
+        .map_err(sess_err)?;
 
-    log_audit(&state.db, Some(uid), Some(&user.nama_penuh), "UPDATE", "USER",
-              Some(&format!("users/{uid}")),
-              Some("Kata laluan ditukar"),
-              Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()), None).await;
+    log_audit(
+        &state.db,
+        Some(uid),
+        Some(&user.nama_penuh),
+        "UPDATE",
+        "USER",
+        Some(&format!("users/{uid}")),
+        Some("Kata laluan ditukar"),
+        Some(&client_ip(&headers, &addr, state.trust_proxy).to_string()),
+        None,
+    )
+    .await;
 
     Ok(Json(json!({
         "status":   "ok",
@@ -542,9 +708,9 @@ pub async fn change_password(
 // ---------------------------------------------------------------------
 #[derive(Deserialize)]
 pub struct ForgotPasswordPayload {
-    pub no_kp:          String,
-    pub emel:           String,
-    pub captcha_token:  String,
+    pub no_kp: String,
+    pub emel: String,
+    pub captcha_token: String,
     pub captcha_answer: u32,
 }
 
@@ -555,7 +721,7 @@ pub async fn forgot_password(
     Json(p): Json<ForgotPasswordPayload>,
 ) -> Result<Json<Value>, AppError> {
     let emel = p.emel.trim().to_lowercase();
-    let ip   = client_ip(&headers, &addr, state.trust_proxy).to_string();
+    let ip = client_ip(&headers, &addr, state.trust_proxy).to_string();
 
     if !captcha_svc::verify_db(
         &state.db,
@@ -565,7 +731,9 @@ pub async fn forgot_password(
     )
     .await?
     {
-        return Err(AppError::BadRequest("Jawapan CAPTCHA salah atau tamat tempoh.".into()));
+        return Err(AppError::BadRequest(
+            "Jawapan CAPTCHA salah atau tamat tempoh.".into(),
+        ));
     }
 
     // Sentiasa pulangkan mesej sama (elak user enumeration)
@@ -575,42 +743,96 @@ pub async fn forgot_password(
     });
 
     // Had per-emel (elak emel bombing / mengunci mangsa) — senyap jika melebihi
-    if !state.forgot_email_limiter
+    if !state
+        .forgot_email_limiter
         .check_shared(&state.db, "forgot-email", &emel)
         .await?
     {
-        log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Forgot-password: had per-emel dicapai"), Some(&ip), None).await;
+        log_audit(
+            &state.db,
+            None,
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Forgot-password: had per-emel dicapai"),
+            Some(&ip),
+            None,
+        )
+        .await;
         return Ok(Json(generic_ok));
     }
 
-    let row: Option<(Uuid, String, String, Option<String>, String)> = sqlx::query_as(
-        "SELECT id, nama_penuh, emel, no_kp, status FROM users WHERE emel = $1"
-    ).bind(&emel).fetch_optional(&state.db).await?;
-    let row = row.map(|(id, nama_penuh, emel, no_kp, status)|
-        (UserLookupRow { id, nama_penuh, emel, no_kp }, status));
+    let row: Option<(Uuid, String, String, Option<String>, String)> =
+        sqlx::query_as("SELECT id, nama_penuh, emel, no_kp, status FROM users WHERE emel = $1")
+            .bind(&emel)
+            .fetch_optional(&state.db)
+            .await?;
+    let row = row.map(|(id, nama_penuh, emel, no_kp, status)| {
+        (
+            UserLookupRow {
+                id,
+                nama_penuh,
+                emel,
+                no_kp,
+            },
+            status,
+        )
+    });
 
     let Some((row, status)) = row else {
-        log_audit(&state.db, None, Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Forgot-password: emel tiada"), Some(&ip), None).await;
+        log_audit(
+            &state.db,
+            None,
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Forgot-password: emel tiada"),
+            Some(&ip),
+            None,
+        )
+        .await;
         return Ok(Json(generic_ok));
     };
 
-    let kp_ok = normalize_no_kp_opt(Some(&p.no_kp)).ok().flatten()
+    let kp_ok = normalize_no_kp_opt(Some(&p.no_kp))
+        .ok()
+        .flatten()
         .is_some_and(|k| row.no_kp.as_deref() == Some(k.as_str()));
     if !kp_ok {
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Forgot-password: No.KP tidak padan"), Some(&ip), None).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Forgot-password: No.KP tidak padan"),
+            Some(&ip),
+            None,
+        )
+        .await;
         return Ok(Json(generic_ok));
     }
     if status != "AKTIF" {
-        log_audit(&state.db, Some(row.id), Some(&emel), "LOGIN_FAILED", "AUTH",
-                  None, Some("Forgot-password: akaun tidak aktif"), Some(&ip), None).await;
+        log_audit(
+            &state.db,
+            Some(row.id),
+            Some(&emel),
+            "LOGIN_FAILED",
+            "AUTH",
+            None,
+            Some("Forgot-password: akaun tidak aktif"),
+            Some(&ip),
+            None,
+        )
+        .await;
         return Ok(Json(generic_ok));
     }
 
     // Jana kata laluan sementara baharu
-    let raw  = generate_password();
+    let raw = generate_password();
     let hash = hash_password_async(raw.clone()).await?;
 
     // Reset + buka kunci + batalkan semua sesi sedia ada
@@ -618,14 +840,19 @@ pub async fn forgot_password(
         "UPDATE users SET kata_laluan_hash = $1, require_password_change = TRUE,
                           failed_attempts = 0, locked_until = NULL,
                           session_version = session_version + 1
-         WHERE id = $2"
-    ).bind(&hash).bind(row.id).execute(&state.db).await?;
+         WHERE id = $2",
+    )
+    .bind(&hash)
+    .bind(row.id)
+    .execute(&state.db)
+    .await?;
 
-    let nama_h  = escape_html(&row.nama_penuh);
-    let emel_h  = escape_html(&row.emel);
-    let pw_h    = escape_html(&raw);
+    let nama_h = escape_html(&row.nama_penuh);
+    let emel_h = escape_html(&row.emel);
+    let pw_h = escape_html(&raw);
 
-    let body = format!(r#"
+    let body = format!(
+        r#"
     <div style="font-family:-apple-system,sans-serif;max-width:520px;margin:auto;
                 padding:32px;background:#faf9f5;border-radius:12px;color:#1a1a1a">
     <h2 style="margin:0 0 12px">Reset Kata Laluan</h2>
@@ -644,18 +871,31 @@ pub async fn forgot_password(
         ⚠️ Anda <b>WAJIB</b> menukar kata laluan semasa log masuk berikutnya.
     </p>
     </div>
-    "#);
+    "#
+    );
 
-    let _ = state.mailer.send(MailJob {
-        recipient: row.emel.clone(),
-        subject:   format!("Reset Kata Laluan {}", escape_html(&state.app_name)),
-        body_html: body,
-        sensitive: true,
-    }).await;
+    let _ = state
+        .mailer
+        .send(MailJob {
+            recipient: row.emel.clone(),
+            subject: format!("Reset Kata Laluan {}", escape_html(&state.app_name)),
+            body_html: body,
+            sensitive: true,
+        })
+        .await;
 
-    log_audit(&state.db, Some(row.id), Some(&emel), "UPDATE", "AUTH",
-              Some(&format!("users/{}", row.id)),
-              Some("Reset kata laluan via forgot-password"), Some(&ip), None).await;
+    log_audit(
+        &state.db,
+        Some(row.id),
+        Some(&emel),
+        "UPDATE",
+        "AUTH",
+        Some(&format!("users/{}", row.id)),
+        Some("Reset kata laluan via forgot-password"),
+        Some(&ip),
+        None,
+    )
+    .await;
 
     Ok(Json(generic_ok))
 }
@@ -665,20 +905,20 @@ pub async fn forgot_password(
 // =====================================================================
 #[derive(Serialize, sqlx::FromRow)]
 pub struct ProfileView {
-    pub id:         Uuid,
+    pub id: Uuid,
     pub nama_penuh: String,
-    pub emel:       String,
+    pub emel: String,
     pub no_telefon: Option<String>,
-    pub no_kp:      Option<String>,
-    pub jabatan:    Option<String>,
-    pub role:       String,
+    pub no_kp: Option<String>,
+    pub jabatan: Option<String>,
+    pub role: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
-    pub alamat:     Option<String>,
+    pub alamat: Option<String>,
     pub negeri_kod: Option<String>,
     pub bandar_kod: Option<String>,
     pub poskod_kod: Option<String>,
     /// Poskod 5 digit (untuk medan teks pada borang profil).
-    pub poskod:     Option<String>,
+    pub poskod: Option<String>,
 }
 
 pub async fn get_profile(
@@ -709,10 +949,10 @@ pub async fn get_profile(
 pub struct UpdateProfilePayload {
     pub nama_penuh: String,
     pub no_telefon: Option<String>,
-    pub no_kp:      Option<String>,
-    pub jabatan:    Option<String>,
+    pub no_kp: Option<String>,
+    pub jabatan: Option<String>,
     #[serde(flatten)]
-    pub alamat:     AddressInput,
+    pub alamat: AddressInput,
 }
 
 pub async fn update_profile(

@@ -233,8 +233,10 @@ where S: Send + Sync
             Ok(u) => {
                 if u.is_super() {
                     Ok(SuperAdminPage(u))
+                } else if u.has_role(crate::models::roles::PEGAWAI) {
+                    Err(AppError::Redirect("/dashboard".into()))
                 } else {
-                    Err(AppError::Redirect("/admin/dashboard".into()))
+                    Err(AppError::Redirect("/portal/dashboard".into()))
                 }
             }
             Err(_) => Err(AppError::Redirect("/login".into())),

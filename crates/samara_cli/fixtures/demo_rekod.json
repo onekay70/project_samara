@@ -1,0 +1,46 @@
+{
+  "kod": "demo_rekod",
+  "nama": "Demo Rekod",
+  "keterangan": "Fixture sintetik untuk ujian Module Registry (bukan skema aset).",
+  "roles": ["PEGAWAI", "SUPER_ADMIN"],
+  "sort_order": 910,
+  "menu_title": "Demo Rekod",
+  "menu_icon": "🧪",
+  "menu_group": "operasi",
+  "fields": [
+    {
+      "name": "tajuk",
+      "type": "text",
+      "required": true,
+      "searchable": true
+    },
+    {
+      "name": "jumlah",
+      "type": "decimal",
+      "required": false,
+      "searchable": true
+    },
+    {
+      "name": "kuantiti",
+      "type": "integer",
+      "required": false
+    },
+    {
+      "name": "aktif",
+      "type": "boolean",
+      "required": true
+    },
+    {
+      "name": "tarikh",
+      "type": "date",
+      "required": false
+    },
+    {
+      "name": "status",
+      "type": "select",
+      "required": true,
+      "searchable": true,
+      "options": ["BARU", "SELESAI"]
+    }
+  ]
+}

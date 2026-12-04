@@ -23,6 +23,7 @@ use samara_core::{
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     models::NotificationEvent,
+    services::notifications as notif_svc,
     services::{csv::safe_cell as csv_cell, modules},
     state::AppState,
 };
@@ -30,82 +31,93 @@ use samara_core::{
 pub const KOD: &str = "peminjaman";
 
 pub mod perms {
-    pub const LIHAT:  &str = "peminjaman.lihat";
+    pub const LIHAT: &str = "peminjaman.lihat";
     pub const HANTAR: &str = "peminjaman.hantar";
-    pub const URUS:   &str = "peminjaman.urus";
+    pub const URUS: &str = "peminjaman.urus";
 }
 
 const STATUSES: &[&str] = &[
-    "TEMPAHAN", "DILULUSKAN", "DIPINJAM", "DIPULANGKAN", "DIBATALKAN", "DITOLAK",
+    "TEMPAHAN",
+    "DILULUSKAN",
+    "DIPINJAM",
+    "DIPULANGKAN",
+    "DIBATALKAN",
+    "DITOLAK",
 ];
 const AUDIT_MOD: &str = "PEMINJAMAN";
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Peminjaman {
-    pub id:                   Uuid,
-    pub aset_id:              Uuid,
-    pub aset_kod:             String,
-    pub aset_nama:            String,
-    pub peminjam:             String,
-    pub jabatan:              Option<String>,
-    pub tarikh_pinjam:        NaiveDate,
+    pub id: Uuid,
+    pub aset_id: Uuid,
+    pub aset_kod: String,
+    pub aset_nama: String,
+    pub peminjam: String,
+    pub jabatan: Option<String>,
+    pub tarikh_pinjam: NaiveDate,
     pub tarikh_jangka_pulang: Option<NaiveDate>,
-    pub tarikh_pulang:        Option<NaiveDate>,
-    pub status:               String,
-    pub catatan:              Option<String>,
-    pub created_by:           Option<Uuid>,
-    pub created_at:           DateTime<Utc>,
-    pub updated_at:           DateTime<Utc>,
+    pub tarikh_pulang: Option<NaiveDate>,
+    pub status: String,
+    pub catatan: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct AsetRingkas {
-    pub id:     Uuid,
-    pub kod:    String,
-    pub nama:   String,
+    pub id: Uuid,
+    pub kod: String,
+    pub nama: String,
     pub status: String,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Tindakan {
-    pub id:          Uuid,
+    pub id: Uuid,
     pub dari_status: Option<String>,
-    pub ke_status:   String,
-    pub catatan:     Option<String>,
-    pub created_at:  DateTime<Utc>,
+    pub ke_status: String,
+    pub catatan: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
-    pub q:      Option<String>,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
+    pub q: Option<String>,
     pub status: Option<String>,
 }
-fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreatePinjam {
-    pub aset_id:              Uuid,
-    pub peminjam:             String,
-    pub jabatan:              Option<String>,
-    pub tarikh_pinjam:        Option<NaiveDate>,
+    pub aset_id: Uuid,
+    pub peminjam: String,
+    pub jabatan: Option<String>,
+    pub tarikh_pinjam: Option<NaiveDate>,
     pub tarikh_jangka_pulang: Option<NaiveDate>,
-    pub catatan:              Option<String>,
+    pub catatan: Option<String>,
     /// `true` = terus DIPINJAM (bypass tempahan); default = TEMPAHAN.
     #[serde(default)]
-    pub segera:               bool,
+    pub segera: bool,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdatePinjam {
-    pub peminjam:             Option<String>,
-    pub jabatan:              Option<String>,
+    pub peminjam: Option<String>,
+    pub jabatan: Option<String>,
     pub tarikh_jangka_pulang: Option<NaiveDate>,
-    pub status:               Option<String>,
-    pub catatan:              Option<String>,
-    pub catatan_tindakan:     Option<String>,
+    pub status: Option<String>,
+    pub catatan: Option<String>,
+    pub catatan_tindakan: Option<String>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -131,7 +143,11 @@ pub fn spawn_lewat_watcher(db: PgPool, notif: broadcast::Sender<NotificationEven
             tick.tick().await;
             match fetch_lewat(&db).await {
                 Ok(rows) if !rows.is_empty() => {
-                    let key: String = rows.iter().map(|r| r.id.to_string()).collect::<Vec<_>>().join(",");
+                    let key: String = rows
+                        .iter()
+                        .map(|r| r.id.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",");
                     if key == last_key {
                         continue;
                     }
@@ -147,11 +163,14 @@ pub fn spawn_lewat_watcher(db: PgPool, notif: broadcast::Sender<NotificationEven
                     } else {
                         format!("{}, … (+{} lagi)", sample.join(", "), n - 3)
                     };
+                    let title = format!("{n} pinjaman lewat");
+                    let _ = notif_svc::persist_domain_alert(&db, &title, &body).await;
                     let _ = notif.send(NotificationEvent::DomainAlert {
-                        title: format!("{n} pinjaman lewat"),
+                        title,
                         body,
                         at: Utc::now(),
                     });
+                    let _ = notif.send(NotificationEvent::InboxChanged { at: Utc::now() });
                 }
                 Ok(_) => {
                     last_key.clear();
@@ -175,18 +194,25 @@ async fn fetch_lewat(db: &PgPool) -> Result<Vec<Peminjaman>, sqlx::Error> {
     .await
 }
 
-fn clean(s: &str) -> String { s.trim().to_owned() }
+fn clean(s: &str) -> String {
+    s.trim().to_owned()
+}
 
 fn validate_status(s: &str) -> Result<(), AppError> {
-    if STATUSES.contains(&s) { Ok(()) }
-    else { Err(AppError::BadRequest("Status peminjaman tidak sah.".into())) }
+    if STATUSES.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Status peminjaman tidak sah.".into()))
+    }
 }
 
 /// Aliran: TEMPAHAN → DILULUSKAN / DITOLAK / DIBATALKAN
 ///          DILULUSKAN → DIPINJAM / DIBATALKAN
 ///          DIPINJAM → DIPULANGKAN / DIBATALKAN
 fn boleh_tukar_status(dari: &str, ke: &str) -> bool {
-    if dari == ke { return true; }
+    if dari == ke {
+        return true;
+    }
     matches!(
         (dari, ke),
         ("TEMPAHAN", "DILULUSKAN")
@@ -220,23 +246,31 @@ fn boleh_hantar(u: &AuthUser) -> bool {
 }
 
 fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
-    if boleh_baca(u) { Ok(()) } else { Err(AppError::Forbidden) }
+    if boleh_baca(u) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 fn require_urus(u: &AuthUser) -> Result<(), AppError> {
-    if is_pengurus(u) { Ok(()) } else { Err(AppError::Forbidden) }
+    if is_pengurus(u) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 fn require_hantar(u: &AuthUser) -> Result<(), AppError> {
-    if boleh_hantar(u) { Ok(()) } else { Err(AppError::Forbidden) }
+    if boleh_hantar(u) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
-fn notify(s: &AppState, title: String, body: String) {
-    let _ = s.notif_tx.send(NotificationEvent::DomainAlert {
-        title,
-        body,
-        at: Utc::now(),
-    });
+async fn notify(s: &AppState, title: String, body: String) {
+    let _ = notif_svc::emit_domain_alert(s, title, body).await;
 }
 
 async fn log_tindakan(
@@ -251,8 +285,13 @@ async fn log_tindakan(
         r#"INSERT INTO peminjaman_tindakan (peminjaman_id, oleh, dari_status, ke_status, catatan)
            VALUES ($1,$2,$3,$4,$5)"#,
     )
-    .bind(peminjaman_id).bind(oleh).bind(dari).bind(ke).bind(catatan)
-    .execute(&mut **tx).await?;
+    .bind(peminjaman_id)
+    .bind(oleh)
+    .bind(dari)
+    .bind(ke)
+    .bind(catatan)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -265,10 +304,7 @@ const SELECT: &str = r#"
     JOIN inventori_aset a ON a.id = p.aset_id
 "#;
 
-async fn page(
-    State(s): State<AppState>,
-    PageUser(_): PageUser,
-) -> Result<Html<String>, AppError> {
+async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<String>, AppError> {
     gate(&s).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
@@ -285,7 +321,9 @@ async fn list(
     let offset = (page - 1) * pp;
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
     let own_only = !is_pengurus(&u);
     let owner = if own_only { Some(u.id) } else { None };
 
@@ -300,8 +338,11 @@ async fn list(
              AND ($2::text IS NULL OR p.status = $2)
              AND ($3::uuid IS NULL OR p.created_by = $3)"#,
     )
-    .bind(needle).bind(status).bind(owner)
-    .fetch_one(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(owner)
+    .fetch_one(&s.db)
+    .await?;
 
     let sql = format!(
         "{SELECT}
@@ -316,8 +357,13 @@ async fn list(
          LIMIT $4 OFFSET $5"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
-    .bind(needle).bind(status).bind(owner).bind(pp).bind(offset)
-    .fetch_all(&s.db).await?;
+        .bind(needle)
+        .bind(status)
+        .bind(owner)
+        .bind(pp)
+        .bind(offset)
+        .fetch_all(&s.db)
+        .await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({
@@ -332,10 +378,7 @@ async fn list(
     })))
 }
 
-async fn list_lewat(
-    State(s): State<AppState>,
-    u: AuthUser,
-) -> Result<Json<Value>, AppError> {
+async fn list_lewat(State(s): State<AppState>, u: AuthUser) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
     require_urus(&u)?;
     let data = fetch_lewat(&s.db).await?;
@@ -350,8 +393,7 @@ async fn get_one(
     gate(&s).await?;
     require_lihat(&u)?;
     let sql = format!("{SELECT} WHERE p.id = $1");
-    let row: Option<Peminjaman> = sqlx::query_as(&sql)
-        .bind(id).fetch_optional(&s.db).await?;
+    let row: Option<Peminjaman> = sqlx::query_as(&sql).bind(id).fetch_optional(&s.db).await?;
     let row = row.ok_or(AppError::NotFound)?;
     if !is_pengurus(&u) && row.created_by != Some(u.id) {
         return Err(AppError::Forbidden);
@@ -366,11 +408,14 @@ async fn list_tindakan(
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
-    let owner: Option<(Option<Uuid>,)> = sqlx::query_as(
-        "SELECT created_by FROM peminjaman WHERE id = $1",
-    )
-    .bind(id).fetch_optional(&s.db).await?;
-    let Some((created_by,)) = owner else { return Err(AppError::NotFound); };
+    let owner: Option<(Option<Uuid>,)> =
+        sqlx::query_as("SELECT created_by FROM peminjaman WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((created_by,)) = owner else {
+        return Err(AppError::NotFound);
+    };
     if !is_pengurus(&u) && created_by != Some(u.id) {
         return Err(AppError::Forbidden);
     }
@@ -379,7 +424,9 @@ async fn list_tindakan(
            FROM peminjaman_tindakan WHERE peminjaman_id = $1
            ORDER BY created_at DESC LIMIT 50"#,
     )
-    .bind(id).fetch_all(&s.db).await?;
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
     Ok(Json(json!({ "data": rows })))
 }
 
@@ -392,7 +439,9 @@ async fn export_csv(
     require_lihat(&u)?;
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
     let own_only = !is_pengurus(&u);
     let owner = if own_only { Some(u.id) } else { None };
 
@@ -409,8 +458,11 @@ async fn export_csv(
          LIMIT 5000"
     );
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
-        .bind(needle).bind(status).bind(owner)
-        .fetch_all(&s.db).await?;
+        .bind(needle)
+        .bind(status)
+        .bind(owner)
+        .fetch_all(&s.db)
+        .await?;
 
     let mut out = String::from(
         "aset_kod,aset_nama,peminjam,jabatan,tarikh_pinjam,tarikh_jangka_pulang,tarikh_pulang,status,catatan\n",
@@ -423,7 +475,9 @@ async fn export_csv(
             csv_cell(&r.peminjam),
             csv_cell(r.jabatan.as_deref().unwrap_or("")),
             r.tarikh_pinjam,
-            r.tarikh_jangka_pulang.map(|d| d.to_string()).unwrap_or_default(),
+            r.tarikh_jangka_pulang
+                .map(|d| d.to_string())
+                .unwrap_or_default(),
             r.tarikh_pulang.map(|d| d.to_string()).unwrap_or_default(),
             csv_cell(&r.status),
             csv_cell(r.catatan.as_deref().unwrap_or("")),
@@ -431,7 +485,10 @@ async fn export_csv(
     }
 
     let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_TYPE,
+        "text/csv; charset=utf-8".parse().unwrap(),
+    );
     headers.insert(
         header::CONTENT_DISPOSITION,
         "attachment; filename=\"peminjaman.csv\"".parse().unwrap(),
@@ -454,7 +511,8 @@ async fn aset_tersedia(
              )
            ORDER BY kod"#,
     )
-    .fetch_all(&s.db).await?;
+    .fetch_all(&s.db)
+    .await?;
     Ok(Json(rows))
 }
 
@@ -482,10 +540,11 @@ async fn create(
 
     let mut tx = s.db.begin().await?;
 
-    let aset: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, status FROM inventori_aset WHERE id = $1 FOR UPDATE",
-    )
-    .bind(p.aset_id).fetch_optional(&mut *tx).await?;
+    let aset: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT id, status FROM inventori_aset WHERE id = $1 FOR UPDATE")
+            .bind(p.aset_id)
+            .fetch_optional(&mut *tx)
+            .await?;
     let Some((_, st)) = aset else {
         return Err(AppError::BadRequest("Aset tidak dijumpai.".into()));
     };
@@ -502,14 +561,26 @@ async fn create(
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
            RETURNING id"#,
     )
-    .bind(p.aset_id).bind(&peminjam)
-    .bind(p.jabatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(p.aset_id)
+    .bind(&peminjam)
+    .bind(
+        p.jabatan
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(tarikh)
     .bind(p.tarikh_jangka_pulang)
     .bind(status_awal)
-    .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        p.catatan
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(me.id)
-    .fetch_one(&mut *tx).await
+    .fetch_one(&mut *tx)
+    .await
     .map_err(|e| {
         if let sqlx::Error::Database(ref db) = e {
             let c = db.constraint();
@@ -526,7 +597,9 @@ async fn create(
         sqlx::query(
             "UPDATE inventori_aset SET status = 'DIPINJAM', updated_at = NOW() WHERE id = $1",
         )
-        .bind(p.aset_id).execute(&mut *tx).await?;
+        .bind(p.aset_id)
+        .execute(&mut *tx)
+        .await?;
     }
 
     let catatan_awal = if segera {
@@ -538,18 +611,24 @@ async fn create(
     tx.commit().await?;
 
     let sql = format!("{SELECT} WHERE p.id = $1");
-    let row: Peminjaman = sqlx::query_as(&sql)
-        .bind(id).fetch_one(&s.db).await?;
+    let row: Peminjaman = sqlx::query_as(&sql).bind(id).fetch_one(&s.db).await?;
 
     audit_admin(
-        &s, &me, &ctx, "CREATE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        AUDIT_MOD,
         &format!("peminjaman/{}", row.id),
         &format!(
             "{} {}: {} → {}",
             if segera { "Pinjam" } else { "Tempah" },
-            row.aset_kod, row.aset_nama, row.peminjam
+            row.aset_kod,
+            row.aset_nama,
+            row.peminjam
         ),
-    ).await;
+    )
+    .await;
 
     notify(
         &s,
@@ -559,7 +638,8 @@ async fn create(
             format!("Tempahan baharu: {}", row.aset_kod)
         },
         format!("{} — {}", row.peminjam, row.aset_nama),
-    );
+    )
+    .await;
     crate::integrasi::emit_event(
         &s,
         crate::integrasi::events::PEMINJAMAN_CREATED,
@@ -590,7 +670,9 @@ async fn update(
     let cur: Option<(String, Uuid, Option<Uuid>)> = sqlx::query_as(
         "SELECT status, aset_id, created_by FROM peminjaman WHERE id = $1 FOR UPDATE",
     )
-    .bind(id).fetch_optional(&mut *tx).await?;
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let Some((cur_status, aset_id, created_by)) = cur else {
         return Err(AppError::NotFound);
     };
@@ -625,8 +707,10 @@ async fn update(
     };
 
     if !is_workflow_aktif(&cur_status)
-        && (p.peminjam.is_some() || p.jabatan.is_some()
-            || p.tarikh_jangka_pulang.is_some() || p.catatan.is_some())
+        && (p.peminjam.is_some()
+            || p.jabatan.is_some()
+            || p.tarikh_jangka_pulang.is_some()
+            || p.catatan.is_some())
         && new_status.is_none()
     {
         return Err(AppError::BadRequest(
@@ -649,10 +733,11 @@ async fn update(
     let set_tarikh_pulang = new_status.as_deref() == Some("DIPULANGKAN");
 
     if becoming_dipinjam {
-        let aset: Option<(String,)> = sqlx::query_as(
-            "SELECT status FROM inventori_aset WHERE id = $1 FOR UPDATE",
-        )
-        .bind(aset_id).fetch_optional(&mut *tx).await?;
+        let aset: Option<(String,)> =
+            sqlx::query_as("SELECT status FROM inventori_aset WHERE id = $1 FOR UPDATE")
+                .bind(aset_id)
+                .fetch_optional(&mut *tx)
+                .await?;
         let Some((st,)) = aset else {
             return Err(AppError::BadRequest("Aset tidak dijumpai.".into()));
         };
@@ -685,7 +770,8 @@ async fn update(
     .bind(new_status.as_deref())
     .bind(p.catatan.as_deref().map(str::trim))
     .bind(set_tarikh_pulang)
-    .fetch_optional(&mut *tx).await
+    .fetch_optional(&mut *tx)
+    .await
     .map_err(|e| {
         if let sqlx::Error::Database(ref db) = e {
             let c = db.constraint();
@@ -706,41 +792,52 @@ async fn update(
         sqlx::query(
             "UPDATE inventori_aset SET status = 'DIPINJAM', updated_at = NOW() WHERE id = $1",
         )
-        .bind(aset_id).execute(&mut *tx).await?;
+        .bind(aset_id)
+        .execute(&mut *tx)
+        .await?;
     }
     if releasing {
-        sqlx::query(
-            "UPDATE inventori_aset SET status = 'AKTIF', updated_at = NOW() WHERE id = $1",
-        )
-        .bind(aset_id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE inventori_aset SET status = 'AKTIF', updated_at = NOW() WHERE id = $1")
+            .bind(aset_id)
+            .execute(&mut *tx)
+            .await?;
     }
 
     if let Some(ref ke) = new_status {
         if ke.as_str() != cur_status {
-            let note = p.catatan_tindakan.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let note = p
+                .catatan_tindakan
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
             log_tindakan(&mut tx, id, me.id, Some(&cur_status), ke, note).await?;
         }
     }
     tx.commit().await?;
 
     let sql = format!("{SELECT} WHERE p.id = $1");
-    let row: Peminjaman = sqlx::query_as(&sql)
-        .bind(id).fetch_one(&s.db).await?;
+    let row: Peminjaman = sqlx::query_as(&sql).bind(id).fetch_one(&s.db).await?;
 
     let action_detail = match row.status.as_str() {
-        "DILULUSKAN"  => format!("Lulus tempahan {}: {}", row.aset_kod, row.peminjam),
-        "DITOLAK"     => format!("Tolak tempahan {}: {}", row.aset_kod, row.peminjam),
-        "DIPINJAM" if cur_status != "DIPINJAM" =>
-            format!("Serah pinjaman {}: {}", row.aset_kod, row.peminjam),
+        "DILULUSKAN" => format!("Lulus tempahan {}: {}", row.aset_kod, row.peminjam),
+        "DITOLAK" => format!("Tolak tempahan {}: {}", row.aset_kod, row.peminjam),
+        "DIPINJAM" if cur_status != "DIPINJAM" => {
+            format!("Serah pinjaman {}: {}", row.aset_kod, row.peminjam)
+        }
         "DIPULANGKAN" => format!("Pulangkan {}: {}", row.aset_kod, row.peminjam),
-        "DIBATALKAN"  => format!("Batalkan pinjaman {}: {}", row.aset_kod, row.peminjam),
+        "DIBATALKAN" => format!("Batalkan pinjaman {}: {}", row.aset_kod, row.peminjam),
         _ => format!("Kemaskini pinjaman {}: {}", row.aset_kod, row.peminjam),
     };
     audit_admin(
-        &s, &me, &ctx, "UPDATE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "UPDATE",
+        AUDIT_MOD,
         &format!("peminjaman/{}", row.id),
         &action_detail,
-    ).await;
+    )
+    .await;
 
     if let Some(ref ke) = new_status {
         if ke.as_str() != cur_status {
@@ -748,7 +845,8 @@ async fn update(
                 &s,
                 format!("Peminjaman {ke}: {}", row.aset_kod),
                 format!("{} — {}", row.peminjam, row.aset_nama),
-            );
+            )
+            .await;
             crate::integrasi::emit_event(
                 &s,
                 crate::integrasi::events::PEMINJAMAN_STATUS,
@@ -776,22 +874,36 @@ async fn delete(
            FROM peminjaman p JOIN inventori_aset a ON a.id = p.aset_id
            WHERE p.id = $1"#,
     )
-    .bind(id).fetch_optional(&s.db).await?;
-    let Some((kod, peminjam, status)) = prev else { return Err(AppError::NotFound); };
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?;
+    let Some((kod, peminjam, status)) = prev else {
+        return Err(AppError::NotFound);
+    };
     if is_workflow_aktif(&status) {
         return Err(AppError::BadRequest(
             "Selesaikan / batalkan / tolak rekod dahulu sebelum padam.".into(),
         ));
     }
     let n = sqlx::query("DELETE FROM peminjaman WHERE id = $1")
-        .bind(id).execute(&s.db).await?.rows_affected();
-    if n == 0 { return Err(AppError::NotFound); }
+        .bind(id)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
 
     audit_admin(
-        &s, &me, &ctx, "DELETE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        AUDIT_MOD,
         &format!("peminjaman/{id}"),
         &format!("Padam rekod pinjaman {kod} ({peminjam})"),
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

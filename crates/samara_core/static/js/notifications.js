@@ -1,5 +1,5 @@
 /* =====================================================================
-   PROJECT SAMARA :: Notification Bell (SSE) — Dynamic Panel Position
+   PROJECT SAMARA :: Notification Bell — API inbox + SSE wakeup
    ===================================================================== */
 (() => {
 'use strict';
@@ -11,108 +11,137 @@ const list  = document.getElementById('notif-list');
 
 if (!bell || !badge) return;
 
-let count = 0;
-const items = [];
+let unread = 0;
+let items = [];
+let es = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function fmtTime(iso) {
   try {
-    return new Date(iso).toLocaleTimeString('en-US', {
-      hour: '2-digit', minute: '2-digit', hour12: true,
+    return new Date(iso).toLocaleString('ms-MY', {
+      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
     });
   } catch { return ''; }
 }
 
-// ---------------------------------------------------------------------
-//  Posisi panel di bawah loceng
-// ---------------------------------------------------------------------
 function positionPanel() {
   if (!panel || !bell) return;
   const r = bell.getBoundingClientRect();
   const isMobile = window.innerWidth < 768;
-
   panel.style.top = (r.bottom + 8) + 'px';
-
   if (isMobile) {
-    // Skrin kecil: center / hampir full width
-    panel.style.left  = '12px';
+    panel.style.left = '12px';
     panel.style.right = '12px';
     panel.style.width = 'auto';
   } else {
-    // Desktop: tepi kanan panel sejajar dengan tepi kanan loceng
-    panel.style.left  = 'auto';
+    panel.style.left = 'auto';
     panel.style.right = (window.innerWidth - r.right) + 'px';
-    panel.style.width = '340px';
+    panel.style.width = '360px';
   }
 }
 
-// ---------------------------------------------------------------------
-//  Render
-// ---------------------------------------------------------------------
-function render() {
-  badge.textContent = count > 99 ? '99+' : String(count);
-  badge.hidden = count === 0;
+function renderBadge() {
+  badge.textContent = unread > 99 ? '99+' : String(unread);
+  badge.hidden = unread === 0;
+}
 
+function renderList() {
   if (!list) return;
   if (!items.length) {
     list.innerHTML = '<div class="notif-empty">Tiada notifikasi.</div>';
     return;
   }
-  list.innerHTML = items.slice(0, 12).map(n => `
-    <div class="notif-item">
-      <div class="notif-item-title">${esc(n.title)}</div>
-      <div class="notif-item-sub">${esc(n.sub)}</div>
-      <div class="notif-item-time">${esc(n.time)}</div>
+  list.innerHTML = `
+    <div style="display:flex;justify-content:flex-end;padding:6px 10px 0;">
+      <button type="button" class="btn btn-ghost btn-sm" id="notif-read-all">Tanda semua dibaca</button>
     </div>
+  ` + items.map((n) => `
+    <button type="button" class="notif-item" data-id="${esc(n.id)}"
+            style="display:block;width:100%;text-align:left;border:0;background:${n.read_at ? 'transparent' : 'var(--surface-2, rgba(0,0,0,.03))'};cursor:pointer;">
+      <div class="notif-item-title">${esc(n.title)}${n.read_at ? '' : ' ·'}</div>
+      <div class="notif-item-sub">${esc(n.body || '')}</div>
+      <div class="notif-item-time">${esc(fmtTime(n.created_at))}</div>
+    </button>
   `).join('');
+
+  document.getElementById('notif-read-all')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    await markAllRead();
+  });
 }
 
-function push(ev) {
-  let title = 'Notifikasi', sub = '';
-  switch (ev.kind) {
-    case 'new_external_user':
-      title = '🆕 Pendaftaran Pengguna Baharu';
-      sub   = `${ev.nama} · ${ev.emel}`;
-      break;
-    case 'password_reset_request':
-      title = '🔑 Permintaan Reset Kata Laluan';
-      sub   = ev.emel;
-      break;
-    case 'domain_alert':
-      title = ev.title || 'Makluman';
-      sub   = ev.body || '';
-      break;
-    default:
-      sub = JSON.stringify(ev);
-  }
-  items.unshift({ title, sub, time: fmtTime(ev.at) });
-  count++;
-  render();
-
-  if (typeof window.samaraToast === 'function') {
-    window.samaraToast(title);
+async function refreshUnread() {
+  try {
+    const r = await fetch('/api/notifications/unread-count', { credentials: 'same-origin' });
+    if (!r.ok) { unread = 0; renderBadge(); return; }
+    const d = await r.json();
+    unread = Number(d.count) || 0;
+    renderBadge();
+  } catch {
+    /* ignore */
   }
 }
 
-// ---------------------------------------------------------------------
-//  Toggle
-// ---------------------------------------------------------------------
-bell.addEventListener('click', (e) => {
+async function refreshList() {
+  try {
+    const r = await fetch('/api/notifications?page=1&per_page=20', { credentials: 'same-origin' });
+    if (!r.ok) {
+      items = [];
+      renderList();
+      return;
+    }
+    const d = await r.json();
+    items = Array.isArray(d.data) ? d.data : [];
+    renderList();
+  } catch {
+    items = [];
+    renderList();
+  }
+}
+
+async function syncInbox() {
+  await Promise.all([refreshUnread(), panel?.classList.contains('show') ? refreshList() : Promise.resolve()]);
+}
+
+async function markRead(id) {
+  const r = await fetch('/api/notifications/' + encodeURIComponent(id) + '/read', {
+    method: 'POST', credentials: 'same-origin',
+  });
+  if (!r.ok) return;
+  await syncInbox();
+}
+
+async function markAllRead() {
+  const r = await fetch('/api/notifications/read-all', {
+    method: 'POST', credentials: 'same-origin',
+  });
+  if (!r.ok) return;
+  await syncInbox();
+}
+
+bell.addEventListener('click', async (e) => {
   e.preventDefault();
   e.stopPropagation();
   if (!panel) return;
-
   const isOpen = panel.classList.toggle('show');
   if (isOpen) {
     positionPanel();
-    count = 0;
-    render();
+    await refreshList();
   }
 });
 
-// Klik luar tutup
+list?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-id]');
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const id = btn.getAttribute('data-id');
+  if (id) await markRead(id);
+});
+
 document.addEventListener('click', (e) => {
   if (!panel?.classList.contains('show')) return;
   if (!panel.contains(e.target) && !bell.contains(e.target)) {
@@ -120,12 +149,10 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Esc tutup
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') panel?.classList.remove('show');
 });
 
-// Kekalkan panel di bawah loceng bila resize / scroll
 window.addEventListener('resize', () => {
   if (panel?.classList.contains('show')) positionPanel();
 });
@@ -133,50 +160,31 @@ window.addEventListener('scroll', () => {
   if (panel?.classList.contains('show')) positionPanel();
 }, { passive: true });
 
-// =====================================================================
-//  SSE — hanya mula jika authenticated (opt-in via HTML)
-// =====================================================================
-
-// `notif-bell` hanya wujud di dashboard/layout admin.
-// Kalau tiada bell → jangan buka SSE langsung.
-if (bell) {
-  const es = new EventSource('/api/realtime/notifications', { withCredentials: true });
-
-  es.addEventListener('notifikasi', (e) => {
-    try { push(JSON.parse(e.data)); } catch (err) { console.error('notif parse', err); }
-  });
-
-  es.onerror = () => {
-    // Jangan retry kalau user tak authenticated (browser akan auto-retry)
-    // Cukup biarkan — connection akan putus bila navigasi.
-  };
-
-  // Cleanup (Fix 1)
-  function tutupSSE() {
-    try { es.close(); } catch {}
-  }
-  window.addEventListener('pagehide', tutupSSE);
-  window.addEventListener('beforeunload', tutupSSE);
-}
-
-// =====================================================================
-//  PENTING: Tutup SSE sebelum navigasi / tab close
-//  Elak "SSE leak" — connection tertinggal buka → queue fetch lain
-// =====================================================================
 function tutupSSE() {
-  try { es?.close(); } catch {}
+  try { es?.close(); } catch { /* ignore */ }
+  es = null;
 }
-window.addEventListener('pagehide', tutupSSE);       // ← paling reliable
-window.addEventListener('beforeunload', tutupSSE);   // ← fallback
+
+function bukaSSE() {
+  tutupSSE();
+  es = new EventSource('/api/realtime/notifications', { withCredentials: true });
+  es.addEventListener('notifikasi', () => {
+    syncInbox();
+    try { window.dispatchEvent(new CustomEvent('samara:notif')); } catch { /* ignore */ }
+  });
+  es.onerror = () => { /* browser auto-retry while page hidup */ };
+}
+
+window.addEventListener('pagehide', tutupSSE);
+window.addEventListener('beforeunload', tutupSSE);
 document.addEventListener('visibilitychange', () => {
-  // Optional: kalau tab hidden lama, tutup SSE untuk jimat connection
-  if (document.visibilityState === 'hidden') {
-    // Delay 30s supaya tak tutup kalau user cuma alt-tab sekejap
-    setTimeout(() => {
-      if (document.visibilityState === 'hidden') tutupSSE();
-    }, 30000);
+  if (document.visibilityState === 'visible') {
+    if (!es) bukaSSE();
+    syncInbox();
   }
 });
 
-render();
+bukaSSE();
+syncInbox();
+renderBadge();
 })();

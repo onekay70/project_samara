@@ -6,6 +6,13 @@
   let page = 1, perPage = 10, editId = null, bolehUrus = false;
   const cache = new Map();
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  function safeHref(u) {
+    try {
+      const x = new URL(String(u), location.origin);
+      if (x.protocol === 'https:' || x.protocol === 'http:') return x.href;
+    } catch (_) { /* ignore */ }
+    return '';
+  }
   function toast(msg, ok) {
     const a = $('toast-area'); if (!a) return alert(msg);
     const t = document.createElement('div'); t.className = 'toast ' + (ok ? 'toast-ok' : 'toast-err'); t.textContent = msg;
@@ -42,7 +49,10 @@
     body.textContent = ''; cache.clear();
     d.data.forEach((row) => {
       cache.set(row.id, row);
-      const link = row.fail_url ? `<a href="${esc(row.fail_url)}" target="_blank" rel="noopener">Buka</a>` : '—';
+      const href = row.fail_url ? safeHref(row.fail_url) : '';
+      const link = href
+        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Buka</a>`
+        : (row.fail_url ? 'Pautan tidak selamat' : '—');
       const actions = bolehUrus
         ? `<button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
            <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>`

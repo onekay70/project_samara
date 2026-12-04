@@ -14,19 +14,24 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use samara_core::{
-    app::html_page,
+    app::{env_flag, html_page},
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
-    models::NotificationEvent,
     services::modules,
+    services::notifications as notif_svc,
+    services::validation::validate_public_url_opt,
     state::AppState,
 };
+
+fn allow_http_local() -> bool {
+    !env_flag("SESSION_SECURE")
+}
 
 pub const KOD: &str = "aduan";
 
 pub mod perms {
-    pub const LIHAT:  &str = "aduan.lihat";
-    pub const URUS:   &str = "aduan.urus";
+    pub const LIHAT: &str = "aduan.lihat";
+    pub const URUS: &str = "aduan.urus";
     pub const HANTAR: &str = "aduan.hantar";
 }
 
@@ -63,13 +68,19 @@ pub struct Tindakan {
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page: i64,
-    #[serde(default = "d_pp")] pub per_page: i64,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
     pub q: Option<String>,
     pub status: Option<String>,
 }
-fn d_page() -> i64 { 1 }
-fn d_pp() -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateBody {
@@ -99,17 +110,29 @@ pub fn router() -> Router<AppState> {
         .route("/api/aduan/:id/tindakan", get(list_tindakan))
 }
 
-fn clean(s: &str) -> String { s.trim().to_owned() }
+fn clean(s: &str) -> String {
+    s.trim().to_owned()
+}
 fn validate_kategori(s: &str) -> Result<(), AppError> {
-    if KATEGORI.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Kategori tidak sah.".into())) }
+    if KATEGORI.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Kategori tidak sah.".into()))
+    }
 }
 fn validate_status(s: &str) -> Result<(), AppError> {
-    if STATUSES.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Status tidak sah.".into())) }
+    if STATUSES.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Status tidak sah.".into()))
+    }
 }
 
 /// Aliran kelulusan ringkas.
 fn boleh_tukar_status(dari: &str, ke: &str) -> bool {
-    if dari == ke { return true; }
+    if dari == ke {
+        return true;
+    }
     matches!(
         (dari, ke),
         ("BARU", "SEDANG_DIPROSES")
@@ -123,11 +146,15 @@ fn boleh_tukar_status(dari: &str, ke: &str) -> bool {
     )
 }
 
-async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD).await }
+async fn gate(s: &AppState) -> Result<(), AppError> {
+    modules::ensure_enabled(s, KOD).await
+}
 fn boleh_baca(u: &AuthUser) -> bool {
     u.can(perms::LIHAT) || u.can(perms::URUS) || u.can(perms::HANTAR) || u.is_super()
 }
-fn is_pengurus(u: &AuthUser) -> bool { u.can(perms::URUS) || u.is_super() }
+fn is_pengurus(u: &AuthUser) -> bool {
+    u.can(perms::URUS) || u.is_super()
+}
 
 const SELECT: &str = r#"
     SELECT id, tajuk, perihal, kategori, status, balasan,
@@ -140,12 +167,8 @@ async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<S
     Ok(html_page(PAGE, &s.app_name))
 }
 
-fn notify(s: &AppState, title: String, body: String) {
-    let _ = s.notif_tx.send(NotificationEvent::DomainAlert {
-        title,
-        body,
-        at: Utc::now(),
-    });
+async fn notify(s: &AppState, title: String, body: String) {
+    let _ = notif_svc::emit_domain_alert(s, title, body).await;
 }
 
 async fn log_tindakan(
@@ -160,20 +183,33 @@ async fn log_tindakan(
         r#"INSERT INTO aduan_tindakan (aduan_id, oleh, dari_status, ke_status, catatan)
            VALUES ($1,$2,$3,$4,$5)"#,
     )
-    .bind(aduan_id).bind(oleh).bind(dari).bind(ke).bind(catatan)
-    .execute(&mut **tx).await?;
+    .bind(aduan_id)
+    .bind(oleh)
+    .bind(dari)
+    .bind(ke)
+    .bind(catatan)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
-async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>) -> Result<Json<Value>, AppError> {
+async fn list(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
-    if !boleh_baca(&u) { return Err(AppError::Forbidden); }
+    if !boleh_baca(&u) {
+        return Err(AppError::Forbidden);
+    }
     let page = q.page.max(1);
     let pp = q.per_page.clamp(1, 50);
     let offset = (page - 1) * pp;
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
     let own_only = !is_pengurus(&u);
     let owner = if own_only { Some(u.id) } else { None };
 
@@ -182,7 +218,12 @@ async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR perihal ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)
              AND ($3::uuid IS NULL OR created_by = $3)"#,
-    ).bind(needle).bind(status).bind(owner).fetch_one(&s.db).await?;
+    )
+    .bind(needle)
+    .bind(status)
+    .bind(owner)
+    .fetch_one(&s.db)
+    .await?;
 
     let rows: Vec<Rekod> = sqlx::query_as(&format!(
         "{SELECT}
@@ -190,7 +231,14 @@ async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>
            AND ($2::text IS NULL OR status = $2)
            AND ($3::uuid IS NULL OR created_by = $3)
          ORDER BY created_at DESC LIMIT $4 OFFSET $5"
-    )).bind(needle).bind(status).bind(owner).bind(pp).bind(offset).fetch_all(&s.db).await?;
+    ))
+    .bind(needle)
+    .bind(status)
+    .bind(owner)
+    .bind(pp)
+    .bind(offset)
+    .fetch_all(&s.db)
+    .await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({
@@ -201,35 +249,61 @@ async fn list(State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>
     })))
 }
 
-async fn get_one(State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -> Result<Json<Rekod>, AppError> {
+async fn get_one(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Rekod>, AppError> {
     gate(&s).await?;
-    if !boleh_baca(&u) { return Err(AppError::Forbidden); }
+    if !boleh_baca(&u) {
+        return Err(AppError::Forbidden);
+    }
     let row: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE id = $1"))
-        .bind(id).fetch_optional(&s.db).await?;
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?;
     let row = row.ok_or(AppError::NotFound)?;
-    if !is_pengurus(&u) && row.created_by != u.id { return Err(AppError::Forbidden); }
+    if !is_pengurus(&u) && row.created_by != u.id {
+        return Err(AppError::Forbidden);
+    }
     Ok(Json(row))
 }
 
 async fn list_tindakan(
-    State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>,
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
-    if !boleh_baca(&u) { return Err(AppError::Forbidden); }
+    if !boleh_baca(&u) {
+        return Err(AppError::Forbidden);
+    }
     let owner: Option<(Uuid,)> = sqlx::query_as("SELECT created_by FROM aduan WHERE id = $1")
-        .bind(id).fetch_optional(&s.db).await?;
-    let Some((created_by,)) = owner else { return Err(AppError::NotFound); };
-    if !is_pengurus(&u) && created_by != u.id { return Err(AppError::Forbidden); }
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?;
+    let Some((created_by,)) = owner else {
+        return Err(AppError::NotFound);
+    };
+    if !is_pengurus(&u) && created_by != u.id {
+        return Err(AppError::Forbidden);
+    }
 
     let rows: Vec<Tindakan> = sqlx::query_as(
         r#"SELECT id, aduan_id, oleh, dari_status, ke_status, catatan, created_at
            FROM aduan_tindakan WHERE aduan_id = $1 ORDER BY created_at DESC LIMIT 50"#,
-    ).bind(id).fetch_all(&s.db).await?;
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
     Ok(Json(json!({ "data": rows })))
 }
 
 async fn create(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Json(p): Json<CreateBody>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Json(p): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Rekod>), AppError> {
     gate(&s).await?;
     if !(me.can(perms::HANTAR) || me.can(perms::URUS) || me.is_super()) {
@@ -240,10 +314,19 @@ async fn create(
     if tajuk.len() < 2 || perihal.len() < 2 {
         return Err(AppError::BadRequest("Tajuk dan perihal wajib.".into()));
     }
-    let kategori = p.kategori.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("LAIN");
+    let kategori = p
+        .kategori
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("LAIN");
     validate_kategori(kategori)?;
-    let lampiran_nama = p.lampiran_nama.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let lampiran_url = p.lampiran_url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let lampiran_nama = p
+        .lampiran_nama
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let lampiran_url = validate_public_url_opt(p.lampiran_url.as_deref(), allow_http_local())?;
 
     let mut tx = s.db.begin().await?;
     let row: Rekod = sqlx::query_as(
@@ -253,17 +336,27 @@ async fn create(
                      lampiran_nama, lampiran_url, created_by, diurus_oleh, created_at, updated_at"#,
     )
     .bind(&tajuk).bind(&perihal).bind(kategori)
-    .bind(lampiran_nama).bind(lampiran_url).bind(me.id)
+    .bind(lampiran_nama).bind(lampiran_url.as_deref()).bind(me.id)
     .fetch_one(&mut *tx).await?;
 
     log_tindakan(&mut tx, row.id, me.id, None, "BARU", Some("Aduan dihantar")).await?;
     tx.commit().await?;
-    audit_admin(&s, &me, &ctx, "CREATE", AUDIT_MOD, &format!("aduan/{}", row.id), &format!("Aduan baharu: {}", row.tajuk)).await;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        AUDIT_MOD,
+        &format!("aduan/{}", row.id),
+        &format!("Aduan baharu: {}", row.tajuk),
+    )
+    .await;
     notify(
         &s,
         "Aduan baharu".into(),
         format!("{} · {} ({})", row.tajuk, row.kategori, me.nama_penuh),
-    );
+    )
+    .await;
     crate::integrasi::emit_event(
         &s,
         crate::integrasi::events::ADUAN_CREATED,
@@ -276,12 +369,18 @@ async fn create(
 }
 
 async fn update(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Path(id): Path<Uuid>, Json(p): Json<UpdateBody>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Path(id): Path<Uuid>,
+    Json(p): Json<UpdateBody>,
 ) -> Result<Json<Rekod>, AppError> {
     gate(&s).await?;
     let mut tx = s.db.begin().await?;
     let cur: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE id = $1 FOR UPDATE"))
-        .bind(id).fetch_optional(&mut *tx).await?;
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let cur = cur.ok_or(AppError::NotFound)?;
 
     if is_pengurus(&me) {
@@ -295,11 +394,16 @@ async fn update(
                 )));
             }
         }
-        if let Some(ref k) = p.kategori { validate_kategori(k.trim())?; }
+        if let Some(ref k) = p.kategori {
+            validate_kategori(k.trim())?;
+        }
         let tajuk = p.tajuk.as_deref().map(clean).filter(|s| !s.is_empty());
         let perihal = p.perihal.as_deref().map(clean).filter(|s| !s.is_empty());
         let new_status = p.status.as_deref().map(str::trim);
-        let status_changed = new_status.map(|st| st != cur.status.as_str()).unwrap_or(false);
+        let status_changed = new_status
+            .map(|st| st != cur.status.as_str())
+            .unwrap_or(false);
+        let lampiran_url = validate_public_url_opt(p.lampiran_url.as_deref(), allow_http_local())?;
 
         let row: Rekod = sqlx::query_as(
             r#"UPDATE aduan SET
@@ -321,15 +425,23 @@ async fn update(
         .bind(new_status)
         .bind(p.balasan.as_deref().map(str::trim))
         .bind(p.lampiran_nama.as_deref().map(str::trim))
-        .bind(p.lampiran_url.as_deref().map(str::trim))
+        .bind(lampiran_url.as_deref())
         .bind(me.id)
         .fetch_one(&mut *tx).await?;
 
         if status_changed {
             log_tindakan(
-                &mut tx, row.id, me.id, Some(&cur.status), &row.status,
-                p.balasan.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-            ).await?;
+                &mut tx,
+                row.id,
+                me.id,
+                Some(&cur.status),
+                &row.status,
+                p.balasan
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+            )
+            .await?;
         }
         tx.commit().await?;
         if status_changed {
@@ -337,7 +449,8 @@ async fn update(
                 &s,
                 format!("Aduan → {}", row.status),
                 format!("{} dikemas kini oleh {}", row.tajuk, me.nama_penuh),
-            );
+            )
+            .await;
             crate::integrasi::emit_event(
                 &s,
                 crate::integrasi::events::ADUAN_STATUS,
@@ -347,7 +460,16 @@ async fn update(
                 }),
             );
         }
-        audit_admin(&s, &me, &ctx, "UPDATE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Urus aduan: {} ({})", row.tajuk, row.status)).await;
+        audit_admin(
+            &s,
+            &me,
+            &ctx,
+            "UPDATE",
+            AUDIT_MOD,
+            &format!("aduan/{id}"),
+            &format!("Urus aduan: {} ({})", row.tajuk, row.status),
+        )
+        .await;
         return Ok(Json(row));
     }
 
@@ -363,7 +485,10 @@ async fn update(
     }
     let tajuk = p.tajuk.as_deref().map(clean).filter(|s| !s.is_empty());
     let perihal = p.perihal.as_deref().map(clean).filter(|s| !s.is_empty());
-    if let Some(ref k) = p.kategori { validate_kategori(k.trim())?; }
+    if let Some(ref k) = p.kategori {
+        validate_kategori(k.trim())?;
+    }
+    let lampiran_url = validate_public_url_opt(p.lampiran_url.as_deref(), allow_http_local())?;
     let row: Rekod = sqlx::query_as(
         r#"UPDATE aduan SET
              tajuk = COALESCE($2, tajuk),
@@ -376,35 +501,78 @@ async fn update(
            RETURNING id, tajuk, perihal, kategori, status, balasan,
                      lampiran_nama, lampiran_url, created_by, diurus_oleh, created_at, updated_at"#,
     )
-    .bind(id).bind(tajuk.as_deref()).bind(perihal.as_deref())
+    .bind(id)
+    .bind(tajuk.as_deref())
+    .bind(perihal.as_deref())
     .bind(p.kategori.as_deref().map(str::trim))
     .bind(p.lampiran_nama.as_deref().map(str::trim))
-    .bind(p.lampiran_url.as_deref().map(str::trim))
-    .fetch_one(&mut *tx).await?;
+    .bind(lampiran_url.as_deref())
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
-    audit_admin(&s, &me, &ctx, "UPDATE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Kemaskini aduan sendiri: {}", row.tajuk)).await;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "UPDATE",
+        AUDIT_MOD,
+        &format!("aduan/{id}"),
+        &format!("Kemaskini aduan sendiri: {}", row.tajuk),
+    )
+    .await;
     Ok(Json(row))
 }
 
 async fn delete(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Path(id): Path<Uuid>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     gate(&s).await?;
-    let cur: Option<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT created_by, tajuk, status FROM aduan WHERE id = $1",
-    ).bind(id).fetch_optional(&s.db).await?;
-    let Some((owner, tajuk, status)) = cur else { return Err(AppError::NotFound); };
+    let cur: Option<(Uuid, String, String)> =
+        sqlx::query_as("SELECT created_by, tajuk, status FROM aduan WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((owner, tajuk, status)) = cur else {
+        return Err(AppError::NotFound);
+    };
 
     if is_pengurus(&me) {
-        sqlx::query("DELETE FROM aduan WHERE id = $1").bind(id).execute(&s.db).await?;
-        audit_admin(&s, &me, &ctx, "DELETE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Padam aduan: {tajuk}")).await;
+        sqlx::query("DELETE FROM aduan WHERE id = $1")
+            .bind(id)
+            .execute(&s.db)
+            .await?;
+        audit_admin(
+            &s,
+            &me,
+            &ctx,
+            "DELETE",
+            AUDIT_MOD,
+            &format!("aduan/{id}"),
+            &format!("Padam aduan: {tajuk}"),
+        )
+        .await;
         return Ok(StatusCode::NO_CONTENT);
     }
     if !me.can(perms::HANTAR) || owner != me.id || status != "BARU" {
         return Err(AppError::Forbidden);
     }
-    sqlx::query("DELETE FROM aduan WHERE id = $1").bind(id).execute(&s.db).await?;
-    audit_admin(&s, &me, &ctx, "DELETE", AUDIT_MOD, &format!("aduan/{id}"), &format!("Batalkan aduan: {tajuk}")).await;
+    sqlx::query("DELETE FROM aduan WHERE id = $1")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        AUDIT_MOD,
+        &format!("aduan/{id}"),
+        &format!("Batalkan aduan: {tajuk}"),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -5,6 +5,9 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Module Registry: jadual `module_registry`, spek medan JSON v1, shared CRUD `/api/registry/:kod*`, halaman `/registry/:kod`.
+- Inbox notifikasi: `notifications` / `notification_recipients`; `/api/notifications*`; SSE `InboxChanged` wakeup (`AuthUser`).
+- `validate_public_url` / `_opt` untuk lampiran https (http loopback hanya dev).
 - Portal CMS: `portal_settings`, `portal_social_links`, `cms_pages`; admin pages + public `/halaman/:slug`.
 - `GET /sitemap.xml`, `GET /robots.txt`, `GET /api/portal/settings`.
 - `validate_slug` untuk slug CMS (tolak reserved paths).

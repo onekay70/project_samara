@@ -16,8 +16,9 @@ Guna sebelum promote binary/produk ke staging atau produksi. Rujuk juga [DEPLOY.
 - [ ] `.env` daripada `.env.example` — **bukan** fail contoh dalam repo
 - [ ] `DATABASE_URL` unik untuk app ini (jangan kongsi dengan demo / app lain)
 - [ ] `ALLOWED_ORIGIN` sepadan dengan URL awam
-- [ ] `SESSION_SECURE=true` di HTTPS
+- [ ] `SESSION_SECURE=true` di HTTPS (boot gagal jika `ALLOWED_ORIGIN` https tanpa ini)
 - [ ] `CAPTCHA_SECRET` ≥16 aksara, tetap merentas restart
+- [ ] `INTEGRATION_SECRET_KEY` ≥32 aksara (wajib dengan `SESSION_SECURE`)
 - [ ] `ADMIN_EMEL` / `ADMIN_PASSWORD` kuat; tukar password selepas seed pertama
 - [ ] `TRUST_PROXY` hanya jika di belakang reverse proxy yang dipercayai
 - [ ] SMTP diisi jika mel pengeluaran diperlukan
@@ -47,6 +48,15 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] Mail logs API + eksport CSV
 - [x] Pengguna luaran **tidak** boleh Inventori/Laporan API; **boleh** peminjaman sendiri + aduan/dokumen awam (selepas clear `require_password_change`)
 - [x] Pegawai login → `/dashboard` (bukan `/admin`); Super Admin → `/admin/dashboard`
+
+### Smoke tambahan (Fasa A — Unreleased / harden)
+
+- [ ] Portal CMS: tetapan + halaman `/halaman/:slug` (Super Admin)
+- [ ] Inbox notifikasi: unread count + mark-read; SSE loceng sync semula
+- [ ] Module Registry: `/registry/:kod` + CRUD API jika modul dijana (bukan skema aset)
+- [ ] `/docs-api` + `/api/openapi.json` — Super Admin OK; PEGAWAI/awam 403
+- [ ] `/admin/integrasi` — Super Admin; webhook secret tidak dipulangkan mentah
+- [ ] Aduan/dokumen: tolak `javascript:` / URL bukan https (prod)
 
 Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.
 

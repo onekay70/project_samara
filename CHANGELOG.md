@@ -8,6 +8,14 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Module Registry + JSON scaffolder** — jadual `module_registry.fields`; `samara-cli scaffold from-json`; shared CRUD `/api/registry/:kod`; UI `/registry/:kod`; pecahan OpenAPI digabung ke Swagger.
+- **Inbox notifikasi persisted** — jadual `notifications` + `notification_recipients`; API senarai/unread/mark-read; SSE sebagai wakeup; UI loceng sync semula dari API.
+
+### Keselamatan (Fasa A)
+- OpenAPI/Swagger + API admin integrasi: **Super Admin** sahaja.
+- Boot guard: HTTPS `ALLOWED_ORIGIN` wajib `SESSION_SECURE`; produksi wajib `INTEGRATION_SECRET_KEY`.
+- URL lampiran aduan/dokumen: tolak skema berbahaya; https (http loopback hanya dev).
+- Rahsia webhook dienykripsi at rest (`enc:v1:`); senarai API tidak memulangkan secret.
 - **Portal CMS (admin):** tetapan portal (hero/SEO/footer), pautan sosial, halaman CMS `/halaman/:slug`, `sitemap.xml` + `robots.txt`.
 - Halaman admin **Integrasi** (`/admin/integrasi`) untuk klien API key & webhook.
 - Menu kumpulan **Portal CMS** (SUPER_ADMIN): Tetapan, Kad, Halaman, Pengumuman.

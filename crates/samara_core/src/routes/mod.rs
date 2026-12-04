@@ -6,16 +6,21 @@ pub mod cms_page;
 pub mod lookup;
 pub mod menu;
 pub mod modules;
+pub mod notifications;
 pub mod portal;
 pub mod portal_card;
 pub mod portal_settings;
 pub mod public;
 pub mod realtime;
+pub mod registry_crud;
 pub mod seo;
 pub mod sys_menu;
 
+use crate::{
+    middleware::{enforce_pw_change, track_visitor},
+    state::AppState,
+};
 use axum::Router;
-use crate::{middleware::{enforce_pw_change, track_visitor}, state::AppState};
 
 /// Route teras (tanpa middleware pelawat / paksa tukar kata laluan / `with_state`).
 /// Digabung dengan modul app dalam [`crate::app::build_app`] supaya middleware
@@ -36,14 +41,22 @@ pub fn core_routes(state: &AppState) -> Router<AppState> {
         .merge(menu::router())
         .merge(modules::router())
         .merge(realtime::router())
+        .merge(notifications::router())
+        .merge(registry_crud::router())
         .merge(sys_menu::router())
 }
 
 /// Router teras lengkap (rujukan): route + middleware + state.
 pub fn core_router(state: AppState) -> Router {
     core_routes(&state)
-        .layer(axum::middleware::from_fn_with_state(state.clone(), track_visitor))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), enforce_pw_change))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            track_visitor,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            enforce_pw_change,
+        ))
         .with_state(state)
 }
 

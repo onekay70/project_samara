@@ -25,8 +25,7 @@ use uuid::Uuid;
 use samara_core::{
     app::{env_flag, html_page},
     error::AppError,
-    middleware::{audit_admin, AuthUser, ClientCtx, PageUser, SuperAdminPage},
-    models::perms,
+    middleware::{audit_admin, AuthUser, ClientCtx, SuperAdmin, SuperAdminPage},
     services::modules,
     state::AppState,
 };
@@ -36,21 +35,57 @@ pub const KOD_ADMIN: &str = "integrasi_admin";
 
 pub mod scopes {
     pub const INVENTORI_BACA: &str = "inventori.baca";
-    pub const ADUAN_BACA:     &str = "aduan.baca";
-    pub const ADUAN_TULIS:    &str = "aduan.tulis";
-    pub const WEBHOOK_URUS:   &str = "webhook.urus";
+    pub const ADUAN_BACA: &str = "aduan.baca";
+    pub const ADUAN_TULIS: &str = "aduan.tulis";
+    pub const WEBHOOK_URUS: &str = "webhook.urus";
 }
 
 pub mod events {
-    pub const ADUAN_CREATED:         &str = "aduan.created";
-    pub const ADUAN_STATUS:          &str = "aduan.status_changed";
-    pub const PEMINJAMAN_CREATED:    &str = "peminjaman.created";
-    pub const PEMINJAMAN_STATUS:     &str = "peminjaman.status_changed";
+    pub const ADUAN_CREATED: &str = "aduan.created";
+    pub const ADUAN_STATUS: &str = "aduan.status_changed";
+    pub const PEMINJAMAN_CREATED: &str = "peminjaman.created";
+    pub const PEMINJAMAN_STATUS: &str = "peminjaman.status_changed";
 }
 
 const OPENAPI: &str = include_str!("../static/openapi.json");
+const OPENAPI_REGISTRY: &str = include_str!("../static/openapi.registry.json");
 const PAGE: &str = include_str!("../templates/docs_api.html");
 const ADMIN_PAGE: &str = include_str!("../templates/integrasi_admin.html");
+
+/// Gabung OpenAPI produk + pecahan Registry (paths/tags/x-samara-registry-modules).
+fn merged_openapi_json() -> String {
+    let Ok(mut base) = serde_json::from_str::<Value>(OPENAPI) else {
+        return OPENAPI.to_string();
+    };
+    let Ok(reg) = serde_json::from_str::<Value>(OPENAPI_REGISTRY) else {
+        return OPENAPI.to_string();
+    };
+
+    if let (Some(base_tags), Some(Value::Array(reg_tags))) = (base.get_mut("tags"), reg.get("tags"))
+    {
+        if let Some(arr) = base_tags.as_array_mut() {
+            for t in reg_tags {
+                if !arr.iter().any(|x| x.get("name") == t.get("name")) {
+                    arr.push(t.clone());
+                }
+            }
+        }
+    }
+    if let (Some(base_paths), Some(Value::Object(reg_paths))) =
+        (base.get_mut("paths"), reg.get("paths"))
+    {
+        if let Some(obj) = base_paths.as_object_mut() {
+            for (k, v) in reg_paths {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Some(mods) = reg.get("x-samara-registry-modules") {
+        base.as_object_mut()
+            .map(|o| o.insert("x-samara-registry-modules".into(), mods.clone()));
+    }
+    serde_json::to_string_pretty(&base).unwrap_or_else(|_| OPENAPI.to_string())
+}
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct ClientRow {
@@ -120,13 +155,15 @@ impl FromRequestParts<AppState> for IntegrationAuth {
         if !enabled {
             return Err(AppError::Forbidden);
         }
-        let _ = sqlx::query(
-            "UPDATE integration_clients SET last_used_at = NOW() WHERE id = $1",
-        )
-        .bind(id)
-        .execute(&state.db)
-        .await;
-        Ok(IntegrationAuth { client_id: id, kod, skop })
+        let _ = sqlx::query("UPDATE integration_clients SET last_used_at = NOW() WHERE id = $1")
+            .bind(id)
+            .execute(&state.db)
+            .await;
+        Ok(IntegrationAuth {
+            client_id: id,
+            kod,
+            skop,
+        })
     }
 }
 
@@ -139,7 +176,11 @@ fn extract_api_key(headers: &HeaderMap) -> Option<String> {
     }
     let auth = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let t = auth.strip_prefix("Bearer ").unwrap_or(auth).trim();
-    if t.is_empty() { None } else { Some(t.to_owned()) }
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_owned())
+    }
 }
 
 fn hash_api_key(raw: &str) -> String {
@@ -187,23 +228,32 @@ pub fn router() -> Router<AppState> {
         )
         // Integration API (API key)
         .route("/api/integration/v1/ping", get(integ_ping))
-        .route("/api/integration/v1/inventori/aset", get(integ_inventori_list))
-        .route("/api/integration/v1/aduan", get(integ_aduan_list).post(integ_aduan_create))
+        .route(
+            "/api/integration/v1/inventori/aset",
+            get(integ_inventori_list),
+        )
+        .route(
+            "/api/integration/v1/aduan",
+            get(integ_aduan_list).post(integ_aduan_create),
+        )
 }
 
-async fn openapi_json(State(s): State<AppState>) -> Result<Response, AppError> {
+async fn openapi_json(
+    State(s): State<AppState>,
+    SuperAdmin(_): SuperAdmin,
+) -> Result<Response, AppError> {
     modules::ensure_enabled(&s, KOD).await?;
     Ok((
         [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
-        OPENAPI,
+        merged_openapi_json(),
     )
         .into_response())
 }
 
-/// Halaman dalam shell admin (topbar + sidebar). Login wajib; menu hadkan peranan.
+/// Halaman dalam shell admin — Super Admin sahaja.
 async fn docs_page(
     State(s): State<AppState>,
-    PageUser(_): PageUser,
+    SuperAdminPage(_): SuperAdminPage,
 ) -> Result<Html<String>, AppError> {
     modules::ensure_enabled(&s, KOD).await?;
     Ok(html_page(PAGE, &s.app_name))
@@ -227,7 +277,7 @@ async fn docs_redirect() -> Response {
 }
 
 fn require_admin(u: &AuthUser) -> Result<(), AppError> {
-    if u.is_super() || u.can(perms::ADMIN_AKSES) || u.can(perms::MODUL_URUS) {
+    if u.is_super() {
         Ok(())
     } else {
         Err(AppError::Forbidden)
@@ -252,13 +302,19 @@ pub struct CreateWebhookBody {
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page: i64,
-    #[serde(default = "d_pp")] pub per_page: i64,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
     pub q: Option<String>,
     pub status: Option<String>,
 }
-fn d_page() -> i64 { 1 }
-fn d_pp() -> i64 { 20 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    20
+}
 
 #[derive(Debug, Deserialize)]
 pub struct IntegAduanCreate {
@@ -310,10 +366,7 @@ async fn admin_create_client(
         return Err(AppError::BadRequest("Kod dan nama wajib.".into()));
     }
     let skop = if p.skop.is_empty() {
-        vec![
-            scopes::INVENTORI_BACA.into(),
-            scopes::ADUAN_BACA.into(),
-        ]
+        vec![scopes::INVENTORI_BACA.into(), scopes::ADUAN_BACA.into()]
     } else {
         p.skop
     };
@@ -330,16 +383,24 @@ async fn admin_create_client(
     .fetch_one(&s.db).await?;
 
     audit_admin(
-        &s, &me, &ctx, "CREATE", "INTEGRASI",
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        "INTEGRASI",
         &format!("integration_clients/{}", row.id),
         &format!("Cipta klien integrasi {}", row.kod),
-    ).await;
+    )
+    .await;
 
-    Ok((StatusCode::CREATED, Json(json!({
-        "client": row,
-        "api_key": raw,
-        "amaran": "Simpan api_key sekarang — tidak akan dipaparkan semula.",
-    }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "client": row,
+            "api_key": raw,
+            "amaran": "Simpan api_key sekarang — tidak akan dipaparkan semula.",
+        })),
+    ))
 }
 
 async fn admin_delete_client(
@@ -350,18 +411,28 @@ async fn admin_delete_client(
 ) -> Result<StatusCode, AppError> {
     modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
-    let prev: Option<(String,)> = sqlx::query_as(
-        "SELECT kod FROM integration_clients WHERE id = $1",
-    )
-    .bind(id).fetch_optional(&s.db).await?;
-    let Some((kod,)) = prev else { return Err(AppError::NotFound); };
+    let prev: Option<(String,)> =
+        sqlx::query_as("SELECT kod FROM integration_clients WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((kod,)) = prev else {
+        return Err(AppError::NotFound);
+    };
     sqlx::query("DELETE FROM integration_clients WHERE id = $1")
-        .bind(id).execute(&s.db).await?;
+        .bind(id)
+        .execute(&s.db)
+        .await?;
     audit_admin(
-        &s, &me, &ctx, "DELETE", "INTEGRASI",
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        "INTEGRASI",
         &format!("integration_clients/{id}"),
         &format!("Padam klien integrasi {kod}"),
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -376,7 +447,9 @@ async fn admin_list_webhooks(
         r#"SELECT id, client_id, url, events, is_enabled, created_at, updated_at
            FROM integration_webhooks WHERE client_id = $1 ORDER BY created_at"#,
     )
-    .bind(client_id).fetch_all(&s.db).await?;
+    .bind(client_id)
+    .fetch_all(&s.db)
+    .await?;
     Ok(Json(json!({ "data": rows })))
 }
 
@@ -404,26 +477,46 @@ async fn admin_create_webhook(
     } else {
         p.events
     };
-    let exists: Option<(Uuid,)> = sqlx::query_as(
-        "SELECT id FROM integration_clients WHERE id = $1",
-    )
-    .bind(client_id).fetch_optional(&s.db).await?;
-    if exists.is_none() { return Err(AppError::NotFound); }
+    let exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM integration_clients WHERE id = $1")
+            .bind(client_id)
+            .fetch_optional(&s.db)
+            .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    let secret_store = match p.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(plain) => {
+            Some(
+                crate::webhook_crypto::encrypt_secret(plain).map_err(AppError::Internal)?,
+            )
+        }
+        None => None,
+    };
 
     let row: WebhookRow = sqlx::query_as(
         r#"INSERT INTO integration_webhooks (client_id, url, events, secret)
            VALUES ($1,$2,$3,$4)
            RETURNING id, client_id, url, events, is_enabled, created_at, updated_at"#,
     )
-    .bind(client_id).bind(url.as_str()).bind(&events)
-    .bind(p.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .fetch_one(&s.db).await?;
+    .bind(client_id)
+    .bind(url.as_str())
+    .bind(&events)
+    .bind(secret_store.as_deref())
+    .fetch_one(&s.db)
+    .await?;
 
     audit_admin(
-        &s, &me, &ctx, "CREATE", "INTEGRASI",
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        "INTEGRASI",
         &format!("integration_webhooks/{}", row.id),
         &format!("Webhook untuk klien {client_id}"),
-    ).await;
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -436,19 +529,27 @@ async fn admin_delete_webhook(
     modules::ensure_enabled(&s, KOD_ADMIN).await?;
     require_admin(&me)?;
     let n = sqlx::query("DELETE FROM integration_webhooks WHERE id = $1")
-        .bind(id).execute(&s.db).await?.rows_affected();
-    if n == 0 { return Err(AppError::NotFound); }
+        .bind(id)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
     audit_admin(
-        &s, &me, &ctx, "DELETE", "INTEGRASI",
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        "INTEGRASI",
         &format!("integration_webhooks/{id}"),
         "Padam webhook",
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn integ_ping(
-    auth: IntegrationAuth,
-) -> Result<Json<Value>, AppError> {
+async fn integ_ping(auth: IntegrationAuth) -> Result<Json<Value>, AppError> {
     Ok(Json(json!({
         "status": "ok",
         "client": auth.kod,
@@ -474,7 +575,10 @@ async fn integ_inventori_list(
            WHERE ($1::text IS NULL OR kod ILIKE '%'||$1||'%' OR nama ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)"#,
     )
-    .bind(needle).bind(status).fetch_one(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .fetch_one(&s.db)
+    .await?;
 
     #[derive(FromRow, Serialize)]
     struct Row {
@@ -494,8 +598,12 @@ async fn integ_inventori_list(
              AND ($2::text IS NULL OR status = $2)
            ORDER BY kod LIMIT $3 OFFSET $4"#,
     )
-    .bind(needle).bind(status).bind(pp).bind(offset)
-    .fetch_all(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(pp)
+    .bind(offset)
+    .fetch_all(&s.db)
+    .await?;
 
     Ok(Json(json!({
         "data": rows, "page": page, "per_page": pp, "total": total,
@@ -519,7 +627,10 @@ async fn integ_aduan_list(
            WHERE ($1::text IS NULL OR tajuk ILIKE '%'||$1||'%' OR perihal ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR status = $2)"#,
     )
-    .bind(needle).bind(status).fetch_one(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .fetch_one(&s.db)
+    .await?;
 
     #[derive(FromRow, Serialize)]
     struct Row {
@@ -538,8 +649,12 @@ async fn integ_aduan_list(
              AND ($2::text IS NULL OR status = $2)
            ORDER BY created_at DESC LIMIT $3 OFFSET $4"#,
     )
-    .bind(needle).bind(status).bind(pp).bind(offset)
-    .fetch_all(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(pp)
+    .bind(offset)
+    .fetch_all(&s.db)
+    .await?;
 
     Ok(Json(json!({
         "data": rows, "page": page, "per_page": pp, "total": total,
@@ -557,7 +672,12 @@ async fn integ_aduan_create(
     if tajuk.len() < 2 || perihal.len() < 2 {
         return Err(AppError::BadRequest("Tajuk dan perihal wajib.".into()));
     }
-    let kategori = p.kategori.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("LAIN");
+    let kategori = p
+        .kategori
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("LAIN");
 
     // created_by: guna pengguna sistem pertama SUPER_ADMIN sebagai pemilik teknikal
     let owner: Option<(Uuid,)> = sqlx::query_as(
@@ -566,9 +686,12 @@ async fn integ_aduan_create(
            WHERE ur.role_kod = 'SUPER_ADMIN'
            ORDER BY u.created_at LIMIT 1"#,
     )
-    .fetch_optional(&s.db).await?;
+    .fetch_optional(&s.db)
+    .await?;
     let Some((owner_id,)) = owner else {
-        return Err(AppError::Internal("Tiada SUPER_ADMIN untuk milik aduan integrasi.".into()));
+        return Err(AppError::Internal(
+            "Tiada SUPER_ADMIN untuk milik aduan integrasi.".into(),
+        ));
     };
 
     let row: (Uuid, String, String, String, DateTime<Utc>) = sqlx::query_as(
@@ -576,8 +699,12 @@ async fn integ_aduan_create(
            VALUES ($1,$2,$3,'BARU',$4)
            RETURNING id, tajuk, kategori, status, created_at"#,
     )
-    .bind(tajuk).bind(perihal).bind(kategori).bind(owner_id)
-    .fetch_one(&s.db).await?;
+    .bind(tajuk)
+    .bind(perihal)
+    .bind(kategori)
+    .bind(owner_id)
+    .fetch_one(&s.db)
+    .await?;
 
     let payload = json!({
         "id": row.0, "tajuk": row.1, "kategori": row.2, "status": row.3,
@@ -604,11 +731,7 @@ pub fn emit_event(s: &AppState, event: &str, data: Value) {
     });
 }
 
-async fn deliver_webhooks(
-    db: &sqlx::PgPool,
-    event: &str,
-    envelope: Value,
-) -> Result<(), String> {
+async fn deliver_webhooks(db: &sqlx::PgPool, event: &str, envelope: Value) -> Result<(), String> {
     #[derive(FromRow)]
     struct Hook {
         id: Uuid,
@@ -644,8 +767,15 @@ async fn deliver_webhooks(
                     .build()
                     .map_err(|e| e.to_string())?;
                 let mut req = client.post(url).json(&envelope);
-                if let Some(ref sec) = h.secret {
-                    req = req.header("X-Samara-Webhook-Secret", sec);
+                if let Some(ref stored) = h.secret {
+                    match crate::webhook_crypto::decrypt_secret(stored) {
+                        Ok(sec) => {
+                            req = req.header("X-Samara-Webhook-Secret", sec);
+                        }
+                        Err(e) => {
+                            tracing::warn!("webhook {} secret decrypt gagal: {e}", h.id);
+                        }
+                    }
                 }
                 req = req.header("X-Samara-Event", event);
 
@@ -653,7 +783,11 @@ async fn deliver_webhooks(
                     Ok(resp) => {
                         let code = resp.status().as_u16() as i32;
                         let ok = resp.status().is_success();
-                        let err = if ok { None } else { Some(format!("HTTP {code}")) };
+                        let err = if ok {
+                            None
+                        } else {
+                            Some(format!("HTTP {code}"))
+                        };
                         (ok, Some(code), err)
                     }
                     Err(e) => (false, None, Some(e.to_string())),
@@ -687,7 +821,9 @@ async fn webhook_destination(raw: &str) -> Result<(reqwest::Url, Vec<SocketAddr>
     }
 
     let host = url.host_str().ok_or("Webhook URL tiada host")?;
-    let port = url.port_or_known_default().ok_or("Webhook URL tiada port")?;
+    let port = url
+        .port_or_known_default()
+        .ok_or("Webhook URL tiada port")?;
     let allow_local_http = !env_flag("SESSION_SECURE")
         && url.scheme() == "http"
         && (host.eq_ignore_ascii_case("localhost")
@@ -766,14 +902,20 @@ mod webhook_url_tests {
             "fc00::1",
             "fe80::1",
         ] {
-            assert!(!is_public_ip(address.parse::<IpAddr>().unwrap()), "{address}");
+            assert!(
+                !is_public_ip(address.parse::<IpAddr>().unwrap()),
+                "{address}"
+            );
         }
     }
 
     #[test]
     fn allows_public_webhook_addresses() {
         for address in ["8.8.8.8", "2606:4700:4700::1111"] {
-            assert!(is_public_ip(address.parse::<IpAddr>().unwrap()), "{address}");
+            assert!(
+                is_public_ip(address.parse::<IpAddr>().unwrap()),
+                "{address}"
+            );
         }
     }
 

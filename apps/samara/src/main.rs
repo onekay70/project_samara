@@ -8,14 +8,17 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use samara::{
     aduan, cari, dashboard, dokumen, integrasi, inventori, laporan, notis, peminjaman,
-    portal, penyelenggaraan,
+    penyelenggaraan, portal,
 };
 use samara_core::{
-    app::{build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE},
+    app::{
+        build_app, env_flag, seed_super_admin, AppConfig, DEFAULT_APP_NAME, DEFAULT_SESSION_COOKIE,
+    },
+    bridge_app_migrations,
     handlers::auth::dummy_hash,
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    bridge_app_migrations, run_app_migrations, run_migrations,
+    run_app_migrations, run_migrations,
     services::{
         modules::{self, ModuleSpec},
         session_store, Mailer,
@@ -28,16 +31,36 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
     tracing_subscriber::registry()
-        .with(tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| "samara=debug,samara_core=debug,tower_http=info,sqlx=warn".into()))
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "samara=debug,samara_core=debug,tower_http=info,sqlx=warn".into()
+            }),
+        )
         .with(tracing_subscriber::fmt::layer())
         .init();
 
     let secure = env_flag("SESSION_SECURE");
     let trust_proxy = env_flag("TRUST_PROXY");
+    let allowed_origin =
+        std::env::var("ALLOWED_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3500".into());
+    if allowed_origin.to_ascii_lowercase().starts_with("https://") && !secure {
+        anyhow::bail!(
+            "ALLOWED_ORIGIN ialah HTTPS tetapi SESSION_SECURE=false. \
+             Tetapkan SESSION_SECURE=true untuk produksi HTTPS."
+        );
+    }
+    if secure {
+        match std::env::var("INTEGRATION_SECRET_KEY") {
+            Ok(s) if s.len() >= 32 => {}
+            _ => anyhow::bail!(
+                "INTEGRATION_SECRET_KEY (≥32 aksara) wajib apabila SESSION_SECURE=true \
+                 (eny Lucifer rahsia webhook)."
+            ),
+        }
+    }
     let app_name = std::env::var("APP_NAME").unwrap_or_else(|_| DEFAULT_APP_NAME.into());
-    let session_cookie = std::env::var("SESSION_COOKIE")
-        .unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
+    let session_cookie =
+        std::env::var("SESSION_COOKIE").unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
 
     let db_url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/samara_db".into());
@@ -45,7 +68,8 @@ async fn main() -> anyhow::Result<()> {
     let db = PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(5))
-        .connect(&db_url).await
+        .connect(&db_url)
+        .await
         .context("Gagal sambung ke PostgreSQL.")?;
 
     tracing::info!("✅ PostgreSQL disambung.");
@@ -63,167 +87,193 @@ async fn main() -> anyhow::Result<()> {
     // Kumpulan sidebar bertingkat (induk → anak)
     // Menu domain → PEGAWAI / PENGGUNA_LUARAN (bukan SUPER_ADMIN).
     // SUPER_ADMIN kekal nampak semua melalui kebenaran `*` dalam build_menu_tree.
-    modules::sync_menu_groups(&db, &[
-        modules::MenuGroupSpec {
-            key: "portal", title: "Portal Saya", icon: "🏠", sort_order: 50,
-            roles: &["PENGGUNA_LUARAN"],
-        },
-        modules::MenuGroupSpec {
-            key: "utama", title: "Utama", icon: "🏠", sort_order: 100,
-            roles: &["PEGAWAI"],
-        },
-        modules::MenuGroupSpec {
-            key: "aset", title: "Aset", icon: "📦", sort_order: 200,
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        modules::MenuGroupSpec {
-            key: "operasi", title: "Operasi", icon: "🗂️", sort_order: 300,
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        modules::MenuGroupSpec {
-            key: "laporan", title: "Laporan & Carian", icon: "📑", sort_order: 400,
-            roles: &["PEGAWAI"],
-        },
-        modules::MenuGroupSpec {
-            key: "sistem", title: "Sistem", icon: "⚙️", sort_order: 500,
-            roles: &["SUPER_ADMIN"],
-        },
-    ]).await?;
+    modules::sync_menu_groups(
+        &db,
+        &[
+            modules::MenuGroupSpec {
+                key: "portal",
+                title: "Portal Saya",
+                icon: "🏠",
+                sort_order: 50,
+                roles: &["PENGGUNA_LUARAN"],
+            },
+            modules::MenuGroupSpec {
+                key: "utama",
+                title: "Utama",
+                icon: "🏠",
+                sort_order: 100,
+                roles: &["PEGAWAI"],
+            },
+            modules::MenuGroupSpec {
+                key: "aset",
+                title: "Aset",
+                icon: "📦",
+                sort_order: 200,
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            modules::MenuGroupSpec {
+                key: "operasi",
+                title: "Operasi",
+                icon: "🗂️",
+                sort_order: 300,
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            modules::MenuGroupSpec {
+                key: "laporan",
+                title: "Laporan & Carian",
+                icon: "📑",
+                sort_order: 400,
+                roles: &["PEGAWAI"],
+            },
+            modules::MenuGroupSpec {
+                key: "sistem",
+                title: "Sistem",
+                icon: "⚙️",
+                sort_order: 500,
+                roles: &["SUPER_ADMIN"],
+            },
+        ],
+    )
+    .await?;
 
-    let module_flags = modules::register(&db, &[
-        ModuleSpec {
-            kod: portal::KOD,
-            nama: "Portal Awam",
-            keterangan: "Laman utama pengguna luaran",
-            sort_order: 55,
-            menu_title: Some("Dashboard"),
-            menu_url: Some("/portal/dashboard"),
-            menu_icon: Some("📊"),
-            menu_group: Some("portal"),
-            roles: &["PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: dashboard::KOD,
-            nama: "Dashboard",
-            keterangan: "Ringkasan inventori, peminjaman, aduan & penyelenggaraan",
-            sort_order: 110,
-            menu_title: Some("Dashboard"),
-            menu_url: Some("/dashboard"),
-            menu_icon: Some("📊"),
-            menu_group: Some("utama"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: inventori::KOD,
-            nama: "Inventori",
-            keterangan: "Pengurusan aset inventori (CRUD + carian)",
-            sort_order: 210,
-            menu_title: Some("Senarai Aset"),
-            menu_url: Some("/inventori"),
-            menu_icon: Some("📦"),
-            menu_group: Some("aset"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: peminjaman::KOD,
-            nama: "Peminjaman",
-            keterangan: "Tempahan & pinjaman aset — awam hantar, pegawai urus",
-            sort_order: 220,
-            menu_title: Some("Peminjaman"),
-            menu_url: Some("/peminjaman"),
-            menu_icon: Some("🔄"),
-            menu_group: Some("aset"),
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: penyelenggaraan::KOD,
-            nama: "Penyelenggaraan",
-            keterangan: "Jadual & rekod penyelenggaraan aset (dalaman)",
-            sort_order: 230,
-            menu_title: Some("Penyelenggaraan"),
-            menu_url: Some("/penyelenggaraan"),
-            menu_icon: Some("🔧"),
-            menu_group: Some("aset"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: aduan::KOD,
-            nama: "Aduan",
-            keterangan: "Aduan/permintaan — awam hantar, pegawai urus",
-            sort_order: 310,
-            menu_title: Some("Aduan"),
-            menu_url: Some("/aduan"),
-            menu_icon: Some("📩"),
-            menu_group: Some("operasi"),
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: notis::KOD,
-            nama: "Notis",
-            keterangan: "Pengumuman dalaman untuk staf",
-            sort_order: 320,
-            menu_title: Some("Notis"),
-            menu_url: Some("/notis"),
-            menu_icon: Some("📢"),
-            menu_group: Some("operasi"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: dokumen::KOD,
-            nama: "Dokumen",
-            keterangan: "Metadata fail — dalaman/awam",
-            sort_order: 330,
-            menu_title: Some("Dokumen"),
-            menu_url: Some("/dokumen"),
-            menu_icon: Some("📁"),
-            menu_group: Some("operasi"),
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: laporan::KOD,
-            nama: "Laporan",
-            keterangan: "Daftar laporan rasmi (jenis, tempoh, CSV)",
-            sort_order: 410,
-            menu_title: Some("Laporan"),
-            menu_url: Some("/laporan"),
-            menu_icon: Some("📑"),
-            menu_group: Some("laporan"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: cari::KOD,
-            nama: "Carian",
-            keterangan: "Carian global merentas modul domain",
-            sort_order: 420,
-            menu_title: Some("Carian"),
-            menu_url: Some("/cari"),
-            menu_icon: Some("🔍"),
-            menu_group: Some("laporan"),
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: integrasi::KOD_ADMIN,
-            nama: "Integrasi",
-            keterangan: "Klien API key & webhook — pentadbiran",
-            sort_order: 505,
-            menu_title: Some("Integrasi"),
-            menu_url: Some("/admin/integrasi"),
-            menu_icon: Some("🔌"),
-            menu_group: Some("sistem"),
-            roles: &["SUPER_ADMIN"],
-        },
-        ModuleSpec {
-            kod: integrasi::KOD,
-            nama: "API Docs",
-            keterangan: "OpenAPI / Swagger — alat pentadbiran",
-            sort_order: 510,
-            menu_title: Some("API Docs"),
-            menu_url: Some("/docs-api"),
-            menu_icon: Some("📘"),
-            menu_group: Some("sistem"),
-            roles: &["SUPER_ADMIN"],
-        },
-    ]).await?;
+    let module_flags = modules::register(
+        &db,
+        &[
+            ModuleSpec {
+                kod: portal::KOD,
+                nama: "Portal Awam",
+                keterangan: "Laman utama pengguna luaran",
+                sort_order: 55,
+                menu_title: Some("Dashboard"),
+                menu_url: Some("/portal/dashboard"),
+                menu_icon: Some("📊"),
+                menu_group: Some("portal"),
+                roles: &["PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: dashboard::KOD,
+                nama: "Dashboard",
+                keterangan: "Ringkasan inventori, peminjaman, aduan & penyelenggaraan",
+                sort_order: 110,
+                menu_title: Some("Dashboard"),
+                menu_url: Some("/dashboard"),
+                menu_icon: Some("📊"),
+                menu_group: Some("utama"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: inventori::KOD,
+                nama: "Inventori",
+                keterangan: "Pengurusan aset inventori (CRUD + carian)",
+                sort_order: 210,
+                menu_title: Some("Senarai Aset"),
+                menu_url: Some("/inventori"),
+                menu_icon: Some("📦"),
+                menu_group: Some("aset"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: peminjaman::KOD,
+                nama: "Peminjaman",
+                keterangan: "Tempahan & pinjaman aset — awam hantar, pegawai urus",
+                sort_order: 220,
+                menu_title: Some("Peminjaman"),
+                menu_url: Some("/peminjaman"),
+                menu_icon: Some("🔄"),
+                menu_group: Some("aset"),
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: penyelenggaraan::KOD,
+                nama: "Penyelenggaraan",
+                keterangan: "Jadual & rekod penyelenggaraan aset (dalaman)",
+                sort_order: 230,
+                menu_title: Some("Penyelenggaraan"),
+                menu_url: Some("/penyelenggaraan"),
+                menu_icon: Some("🔧"),
+                menu_group: Some("aset"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: aduan::KOD,
+                nama: "Aduan",
+                keterangan: "Aduan/permintaan — awam hantar, pegawai urus",
+                sort_order: 310,
+                menu_title: Some("Aduan"),
+                menu_url: Some("/aduan"),
+                menu_icon: Some("📩"),
+                menu_group: Some("operasi"),
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: notis::KOD,
+                nama: "Notis",
+                keterangan: "Pengumuman dalaman untuk staf",
+                sort_order: 320,
+                menu_title: Some("Notis"),
+                menu_url: Some("/notis"),
+                menu_icon: Some("📢"),
+                menu_group: Some("operasi"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: dokumen::KOD,
+                nama: "Dokumen",
+                keterangan: "Metadata fail — dalaman/awam",
+                sort_order: 330,
+                menu_title: Some("Dokumen"),
+                menu_url: Some("/dokumen"),
+                menu_icon: Some("📁"),
+                menu_group: Some("operasi"),
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: laporan::KOD,
+                nama: "Laporan",
+                keterangan: "Daftar laporan rasmi (jenis, tempoh, CSV)",
+                sort_order: 410,
+                menu_title: Some("Laporan"),
+                menu_url: Some("/laporan"),
+                menu_icon: Some("📑"),
+                menu_group: Some("laporan"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: cari::KOD,
+                nama: "Carian",
+                keterangan: "Carian global merentas modul domain",
+                sort_order: 420,
+                menu_title: Some("Carian"),
+                menu_url: Some("/cari"),
+                menu_icon: Some("🔍"),
+                menu_group: Some("laporan"),
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: integrasi::KOD_ADMIN,
+                nama: "Integrasi",
+                keterangan: "Klien API key & webhook — pentadbiran",
+                sort_order: 505,
+                menu_title: Some("Integrasi"),
+                menu_url: Some("/admin/integrasi"),
+                menu_icon: Some("🔌"),
+                menu_group: Some("sistem"),
+                roles: &["SUPER_ADMIN"],
+            },
+            ModuleSpec {
+                kod: integrasi::KOD,
+                nama: "API Docs",
+                keterangan: "OpenAPI / Swagger — alat pentadbiran",
+                sort_order: 510,
+                menu_title: Some("API Docs"),
+                menu_url: Some("/docs-api"),
+                menu_icon: Some("📘"),
+                menu_group: Some("sistem"),
+                roles: &["SUPER_ADMIN"],
+            },
+        ],
+    )
+    .await?;
     tracing::info!("✅ Modul domain didaftarkan.");
 
     let _ = dummy_hash();
@@ -236,9 +286,13 @@ async fn main() -> anyhow::Result<()> {
 
     let captcha_secret: Vec<u8> = match std::env::var("CAPTCHA_SECRET") {
         Ok(s) if s.len() >= 16 => s.into_bytes(),
-        Ok(_) if secure => anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS."),
+        Ok(_) if secure => {
+            anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS.")
+        }
         Ok(_) => {
-            tracing::warn!("⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara.");
+            tracing::warn!(
+                "⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara."
+            );
             uuid::Uuid::new_v4().to_string().into_bytes()
         }
         Err(_) => {
@@ -251,11 +305,11 @@ async fn main() -> anyhow::Result<()> {
 
     let state = AppState {
         db,
-        login_limiter:        Arc::new(RateLimiter::new(10, 60)),
-        daftar_limiter:       Arc::new(RateLimiter::new(5, 60)),
-        forgot_limiter:       Arc::new(RateLimiter::new(5, 600)),
+        login_limiter: Arc::new(RateLimiter::new(10, 60)),
+        daftar_limiter: Arc::new(RateLimiter::new(5, 60)),
+        forgot_limiter: Arc::new(RateLimiter::new(5, 600)),
         forgot_email_limiter: Arc::new(RateLimiter::new(3, 3600)),
-        change_pw_limiter:    Arc::new(RateLimiter::new(5, 600)),
+        change_pw_limiter: Arc::new(RateLimiter::new(5, 600)),
         mailer,
         notif_tx,
         captcha_secret: Arc::new(captcha_secret),
@@ -266,8 +320,7 @@ async fn main() -> anyhow::Result<()> {
 
     let cfg = AppConfig {
         secure,
-        allowed_origin: std::env::var("ALLOWED_ORIGIN")
-            .unwrap_or_else(|_| "http://127.0.0.1:3500".into()),
+        allowed_origin,
         app_name,
         session_cookie,
     };
@@ -284,8 +337,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(aduan::router())
         .merge(dokumen::router())
         .merge(integrasi::router());
-    let app = build_app(state, &cfg, extra)?
-        .nest_service("/app-static", ServeDir::new(app_static));
+    let app = build_app(state, &cfg, extra)?.nest_service("/app-static", ServeDir::new(app_static));
 
     let addr: SocketAddr = std::env::var("BIND_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:3500".into())
@@ -293,13 +345,15 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(
         "🟢 {} berjalan di http://{} — /api/docs · /dashboard · /inventori · /peminjaman",
-        cfg.app_name, addr
+        cfg.app_name,
+        addr
     );
 
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
-    ).await?;
+    )
+    .await?;
 
     Ok(())
 }

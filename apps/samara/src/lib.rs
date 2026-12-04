@@ -11,3 +11,4 @@ pub mod notis;
 pub mod peminjaman;
 pub mod penyelenggaraan;
 pub mod portal;
+pub mod webhook_crypto;

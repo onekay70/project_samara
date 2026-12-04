@@ -2,7 +2,7 @@
 
 Checklist promote: [RELEASE.md](./RELEASE.md).  
 Integrasi app-ke-app (API key + webhook): [INTEGRATION.md](./INTEGRATION.md).  
-OpenAPI UI: `/api/docs`.
+OpenAPI UI: `/docs-api` (alias `/api/docs`); JSON `/api/openapi.json` — **Super Admin** sahaja.
 
 ## Prinsip
 
@@ -20,7 +20,7 @@ OpenAPI UI: `/api/docs`.
 
 ## Bootstrap
 
-1. Salin `.env.example` → `.env`; tetapkan `DATABASE_URL`, `ALLOWED_ORIGIN`, `SESSION_SECURE=true`, `CAPTCHA_SECRET` (≥16), `ADMIN_*`, SMTP jika perlu.
+1. Salin `.env.example` → `.env`; tetapkan `DATABASE_URL`, `ALLOWED_ORIGIN`, `SESSION_SECURE=true`, `CAPTCHA_SECRET` (≥16), `INTEGRATION_SECRET_KEY` (≥32), `ADMIN_*`, SMTP jika perlu. Boot akan gagal jika `ALLOWED_ORIGIN` HTTPS tanpa `SESSION_SECURE`.
 2. `cargo run -p samara` (atau binary release). Migrasi dijalankan semasa boot.
 3. Load balancer / orchestrator: liveness → `/health`, readiness → `/health/ready`.
 4. Semak CI hijau pada commit yang di-deploy (`.github/workflows/ci.yml`).

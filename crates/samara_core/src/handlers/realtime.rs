@@ -7,12 +7,12 @@ use axum::{
 use futures::Stream;
 use tokio_stream::{wrappers::BroadcastStream, StreamExt};
 
-use crate::{error::AppError, middleware::AdminUser, state::AppState};
+use crate::{error::AppError, middleware::AuthUser, state::AppState};
 
-/// GET /api/realtime/notifications
+/// GET /api/realtime/notifications — isyarat/wakeup; inbox autoritatif via `/api/notifications`.
 pub async fn notif_stream(
     State(state): State<AppState>,
-    AdminUser(_): AdminUser,
+    _user: AuthUser,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, AppError> {
     let rx = state.notif_tx.subscribe();
 

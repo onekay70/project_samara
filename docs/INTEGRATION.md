@@ -20,16 +20,16 @@ RabbitMQ **tidak** diperlukan untuk fasa ini. Tambah broker kemudian jika ada ra
 
 ## OpenAPI / Swagger
 
-- Dalam shell app (topbar + sidebar): `GET /docs-api` — menu **API Docs** (SUPER_ADMIN / PEGAWAI)
-- Spesifikasi JSON: `GET /api/openapi.json`
+- Dalam shell app (topbar + sidebar): `GET /docs-api` — menu **API Docs** (**SUPER_ADMIN** sahaja)
+- Spesifikasi JSON: `GET /api/openapi.json` — dilindungi Super Admin (bukan awam)
 - Alias: `/api/docs` → redirect ke `/docs-api`
 - Aset Swagger lokal: `/app-static/vendor/swagger-ui/` (patuh CSP)
-- Fail sumber: `apps/samara/static/openapi.json`
+- Fail sumber: `apps/samara/static/openapi.json` (+ pecahan registry digabung semasa serve)
 
 ## Setup pantas
 
-1. Log masuk Super Admin / pegawai ber-`admin.akses`.
-2. Cipta klien:
+1. Log masuk **Super Admin**.
+2. Cipta klien (atau guna UI `/admin/integrasi`):
 
 ```http
 POST /api/admin/integration/clients

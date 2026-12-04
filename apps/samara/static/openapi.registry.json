@@ -1,0 +1,96 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SAMARA Registry CRUD",
+    "version": "0.1.0",
+    "description": "CRUD bersama untuk modul dijana (module_registry)."
+  },
+  "tags": [
+    {
+      "name": "Registry",
+      "description": "Modul skema-driven (shared handler)"
+    }
+  ],
+  "paths": {
+    "/api/registry/{kod}": {
+      "get": {
+        "tags": ["Registry"],
+        "summary": "Senarai rekod modul registry (carian + paginasi)",
+        "security": [{ "CookieAuth": [] }],
+        "parameters": [
+          { "name": "kod", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "OK" },
+          "403": { "description": "Forbidden" }
+        }
+      },
+      "post": {
+        "tags": ["Registry"],
+        "summary": "Cipta rekod",
+        "security": [{ "CookieAuth": [] }],
+        "parameters": [
+          { "name": "kod", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "OK" },
+          "400": { "description": "Bad request" }
+        }
+      }
+    },
+    "/api/registry/{kod}/{id}": {
+      "get": {
+        "tags": ["Registry"],
+        "summary": "Baca satu rekod",
+        "security": [{ "CookieAuth": [] }],
+        "parameters": [
+          { "name": "kod", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "OK" },
+          "404": { "description": "Not found" }
+        }
+      },
+      "patch": {
+        "tags": ["Registry"],
+        "summary": "Kemaskini rekod",
+        "security": [{ "CookieAuth": [] }],
+        "parameters": [
+          { "name": "kod", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      },
+      "delete": {
+        "tags": ["Registry"],
+        "summary": "Soft-delete rekod",
+        "security": [{ "CookieAuth": [] }],
+        "parameters": [
+          { "name": "kod", "in": "path", "required": true, "schema": { "type": "string" } },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  },
+  "x-samara-registry-modules": []
+}
