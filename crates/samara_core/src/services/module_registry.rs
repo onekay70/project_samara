@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 
-/// Jenis medan v1.1 (Fasa E: textarea / url / lookup).
+/// Jenis medan v1.2 (Fasa I: label + file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldType {
@@ -16,6 +16,7 @@ pub enum FieldType {
     Textarea,
     Url,
     Lookup,
+    File,
     Integer,
     Decimal,
     Boolean,
@@ -30,6 +31,7 @@ impl FieldType {
             Self::Textarea => "textarea",
             Self::Url => "url",
             Self::Lookup => "lookup",
+            Self::File => "file",
             Self::Integer => "integer",
             Self::Decimal => "decimal",
             Self::Boolean => "boolean",
@@ -40,7 +42,12 @@ impl FieldType {
 
     pub fn pg_type(self) -> &'static str {
         match self {
-            Self::Text | Self::Textarea | Self::Url | Self::Lookup | Self::Select => "TEXT",
+            Self::Text
+            | Self::Textarea
+            | Self::Url
+            | Self::Lookup
+            | Self::File
+            | Self::Select => "TEXT",
             Self::Integer => "BIGINT",
             Self::Decimal => "NUMERIC(18,4)",
             Self::Boolean => "BOOLEAN",
@@ -62,6 +69,9 @@ pub struct FieldSpec {
     pub name: String,
     #[serde(rename = "type")]
     pub field_type: FieldType,
+    /// Label paparan BM (jika tiada, guna `name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     #[serde(default)]
     pub required: bool,
     #[serde(default)]
@@ -74,6 +84,16 @@ pub struct FieldSpec {
     /// Nama medan induk untuk lookup hierarki (cth. `negeri_kod` untuk `bandar`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup_parent: Option<String>,
+}
+
+impl FieldSpec {
+    pub fn display_label(&self) -> &str {
+        self.label
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(self.name.as_str())
+    }
 }
 
 /// Transisi status workflow ringkas.
@@ -249,6 +269,12 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                 f.lookup = Some(src);
                 f.options = None;
             }
+            FieldType::File => {
+                f.searchable = false;
+                f.options = None;
+                f.lookup = None;
+                f.lookup_parent = None;
+            }
             _ => {
                 if f.options.as_ref().is_some_and(|o| !o.is_empty()) {
                     return Err(format!(
@@ -259,6 +285,14 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
                 f.options = None;
                 f.lookup = None;
                 f.lookup_parent = None;
+            }
+        }
+        if let Some(ref mut lab) = f.label {
+            *lab = lab.trim().to_string();
+            if lab.is_empty() {
+                f.label = None;
+            } else if lab.len() > 80 {
+                return Err(format!("label `{}` terlalu panjang (max 80)", f.name));
             }
         }
     }
@@ -907,6 +941,23 @@ pub fn coerce_field_value(field: &FieldSpec, raw: Option<&Value>) -> Result<Valu
                 let cleaned = crate::services::validation::validate_public_url(&s, allow_local)?;
                 Ok(Value::String(cleaned))
             }
+            FieldType::File => {
+                let s = match v {
+                    Value::String(s) => s.trim().to_string(),
+                    other => other.to_string(),
+                };
+                if s.is_empty() {
+                    if field.required {
+                        return Err(AppError::BadRequest(format!(
+                            "medan `{}` wajib",
+                            field.name
+                        )));
+                    }
+                    return Ok(Value::Null);
+                }
+                crate::services::uploads::validate_stored_name(&s).map_err(AppError::BadRequest)?;
+                Ok(Value::String(s))
+            }
             FieldType::Lookup => {
                 let s = match v {
                     Value::String(s) => s.trim().to_string(),
@@ -1066,6 +1117,7 @@ mod tests {
             fields: vec![FieldSpec {
                 name: "a".into(),
                 field_type: FieldType::Text,
+                label: None,
                 required: false,
                 searchable: false,
                 options: None,

@@ -3,3 +3,5 @@
 .test-database-url
 *.log
 /backups/
+
+data/uploads/

@@ -3,8 +3,9 @@
 
 use axum::{
     Json,
-    extract::{Path, Query, State},
-    http::{HeaderMap, header},
+    body::Body,
+    extract::{Multipart, Path, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use chrono::NaiveDate;
@@ -24,7 +25,7 @@ use crate::{
             FieldSpec, FieldType, ResolvedModule, assert_workflow_transition, authorize_lihat,
             authorize_urus, coerce_field_value, fetch_resolved, validate_lookup_refs,
         },
-        modules,
+        modules, uploads,
         validation::escape_html,
     },
     state::AppState,
@@ -103,6 +104,7 @@ fn row_to_json(row: &sqlx::postgres::PgRow, fields: &[FieldSpec]) -> Result<Valu
             | FieldType::Textarea
             | FieldType::Url
             | FieldType::Lookup
+            | FieldType::File
             | FieldType::Select => {
                 let s: Option<String> = row.try_get(f.name.as_str())?;
                 json!(s)
@@ -256,7 +258,7 @@ pub async fn export_csv(
     let mut out = String::from("\u{FEFF}"); // BOM Excel
     let mut header = vec!["id".to_string()];
     for f in &m.fields {
-        header.push(f.name.clone());
+        header.push(f.display_label().to_string());
     }
     header.extend(["created_at".into(), "updated_at".into()]);
     out.push_str(&header.join(","));
@@ -289,6 +291,105 @@ pub async fn export_csv(
     }
 
     Ok(csv_response(&format!("{}_export.csv", m.kod), out))
+}
+
+/// POST /api/registry/:kod/upload — multipart `field` + `file`.
+pub async fn upload_file(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(kod): Path<String>,
+    mut multipart: Multipart,
+) -> Result<Json<Value>, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_write(&u, &m)?;
+
+    let mut field_name: Option<String> = None;
+    let mut file_name: Option<String> = None;
+    let mut bytes: Option<Vec<u8>> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| AppError::BadRequest(format!("multipart rosak: {e}")))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "field" {
+            field_name = Some(
+                field
+                    .text()
+                    .await
+                    .map_err(|e| AppError::BadRequest(format!("field: {e}")))?
+                    .trim()
+                    .to_string(),
+            );
+        } else if name == "file" {
+            file_name = field
+                .file_name()
+                .map(|s| s.to_string())
+                .filter(|s| !s.is_empty());
+            let data = field
+                .bytes()
+                .await
+                .map_err(|e| AppError::BadRequest(format!("fail: {e}")))?;
+            bytes = Some(data.to_vec());
+        }
+    }
+
+    let field_name = field_name
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::BadRequest("medan `field` wajib".into()))?;
+    let spec = m
+        .fields
+        .iter()
+        .find(|f| f.name == field_name)
+        .ok_or_else(|| AppError::BadRequest(format!("medan `{field_name}` tiada")))?;
+    if spec.field_type != FieldType::File {
+        return Err(AppError::BadRequest(format!(
+            "medan `{field_name}` bukan jenis file"
+        )));
+    }
+    let original = file_name.unwrap_or_else(|| "fail.bin".into());
+    let data = bytes.ok_or_else(|| AppError::BadRequest("fail wajib".into()))?;
+    let stored = uploads::save_registry_file(&m.kod, &original, &data)
+        .await
+        .map_err(AppError::BadRequest)?;
+
+    Ok(Json(json!({
+        "field": field_name,
+        "value": stored,
+        "nama": uploads::display_name(&stored),
+        "url": format!("/api/registry/{}/fail/{}", m.kod, stored),
+    })))
+}
+
+/// GET /api/registry/:kod/fail/:nama — muat turun lampiran (auth).
+pub async fn download_file(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((kod, nama)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+    uploads::validate_stored_name(&nama).map_err(AppError::BadRequest)?;
+    let path = uploads::absolute_path(&m.kod, &nama).map_err(AppError::BadRequest)?;
+    let data = tokio::fs::read(&path)
+        .await
+        .map_err(|_| AppError::NotFound)?;
+    let disp = uploads::display_name(&nama);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!(
+            "attachment; filename=\"{}\"",
+            disp.replace('"', "")
+        ))
+        .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    Ok((StatusCode::OK, headers, Body::from(data)).into_response())
 }
 
 /// Meta skema untuk UI (`fields` + nama).
@@ -694,6 +795,7 @@ fn push_bind_value(
         | FieldType::Textarea
         | FieldType::Url
         | FieldType::Lookup
+        | FieldType::File
         | FieldType::Select => {
             let s = val
                 .as_str()

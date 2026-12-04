@@ -1,4 +1,4 @@
-//! Template modul siap-pakai (Fasa H) untuk Wizard.
+﻿//! Template modul siap-pakai (Fasa H/I) untuk Wizard.
 
 use serde_json::{json, Value};
 
@@ -18,7 +18,7 @@ pub fn all_presets() -> Vec<ModulePreset> {
         ModulePreset {
             id: "aduan_ringkas",
             tajuk: "Aduan Ringkas",
-            ringkas: "Aduan awam/jabatan dengan lokasi geo + workflow status.",
+            ringkas: "Aduan awam/jabatan dengan lokasi geo, lampiran + workflow status.",
             spec: json!({
                 "kod": "aduan_ringkas",
                 "nama": "Aduan Ringkas",
@@ -28,12 +28,13 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 210,
                 "fields": [
-                    { "name": "tajuk", "type": "text", "required": true, "searchable": true },
-                    { "name": "perihal", "type": "textarea", "required": true, "searchable": true },
-                    { "name": "nama_pengadu", "type": "text", "required": false, "searchable": true },
-                    { "name": "negeri_kod", "type": "lookup", "required": true, "lookup": "negeri" },
-                    { "name": "bandar_kod", "type": "lookup", "required": false, "lookup": "bandar", "lookup_parent": "negeri_kod" },
-                    { "name": "status", "type": "select", "required": true, "searchable": true,
+                    { "name": "tajuk", "label": "Tajuk", "type": "text", "required": true, "searchable": true },
+                    { "name": "perihal", "label": "Perihal", "type": "textarea", "required": true, "searchable": true },
+                    { "name": "nama_pengadu", "label": "Nama pengadu", "type": "text", "required": false, "searchable": true },
+                    { "name": "negeri_kod", "label": "Negeri", "type": "lookup", "required": true, "lookup": "negeri" },
+                    { "name": "bandar_kod", "label": "Bandar", "type": "lookup", "required": false, "lookup": "bandar", "lookup_parent": "negeri_kod" },
+                    { "name": "lampiran", "label": "Lampiran", "type": "file", "required": false },
+                    { "name": "status", "label": "Status", "type": "select", "required": true, "searchable": true,
                       "options": ["BARU", "DALAM_PROSES", "SELESAI", "BATAL"] }
                 ],
                 "workflow": {
@@ -61,12 +62,13 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 220,
                 "fields": [
-                    { "name": "tajuk", "type": "text", "required": true, "searchable": true },
-                    { "name": "pemohon", "type": "text", "required": true, "searchable": true },
-                    { "name": "tujuan", "type": "textarea", "required": true, "searchable": true },
-                    { "name": "tarikh_mohon", "type": "date", "required": true, "searchable": false },
-                    { "name": "rujukan_luaran", "type": "text", "required": false, "searchable": true },
-                    { "name": "status", "type": "select", "required": true, "searchable": true,
+                    { "name": "tajuk", "label": "Tajuk", "type": "text", "required": true, "searchable": true },
+                    { "name": "pemohon", "label": "Pemohon", "type": "text", "required": true, "searchable": true },
+                    { "name": "tujuan", "label": "Tujuan", "type": "textarea", "required": true, "searchable": true },
+                    { "name": "tarikh_mohon", "label": "Tarikh mohon", "type": "date", "required": true, "searchable": false },
+                    { "name": "rujukan_luaran", "label": "Rujukan luaran", "type": "text", "required": false, "searchable": true },
+                    { "name": "sokongan", "label": "Dokumen sokongan", "type": "file", "required": false },
+                    { "name": "status", "label": "Status", "type": "select", "required": true, "searchable": true,
                       "options": ["BARU", "DISEMAK", "DILULUSKAN", "DITOLAK"] }
                 ],
                 "workflow": {
@@ -94,13 +96,13 @@ pub fn all_presets() -> Vec<ModulePreset> {
                 "roles": ["PEGAWAI", "SUPER_ADMIN"],
                 "sort_order": 230,
                 "fields": [
-                    { "name": "kod_aset", "type": "text", "required": true, "searchable": true },
-                    { "name": "nama", "type": "text", "required": true, "searchable": true },
-                    { "name": "kuantiti", "type": "integer", "required": true, "searchable": false },
-                    { "name": "lokasi", "type": "text", "required": false, "searchable": true },
-                    { "name": "negeri_kod", "type": "lookup", "required": false, "lookup": "negeri" },
-                    { "name": "catatan", "type": "textarea", "required": false, "searchable": true },
-                    { "name": "status", "type": "select", "required": true, "searchable": true,
+                    { "name": "kod_aset", "label": "Kod aset", "type": "text", "required": true, "searchable": true },
+                    { "name": "nama", "label": "Nama aset", "type": "text", "required": true, "searchable": true },
+                    { "name": "kuantiti", "label": "Kuantiti", "type": "integer", "required": true, "searchable": false },
+                    { "name": "lokasi", "label": "Lokasi", "type": "text", "required": false, "searchable": true },
+                    { "name": "negeri_kod", "label": "Negeri", "type": "lookup", "required": false, "lookup": "negeri" },
+                    { "name": "catatan", "label": "Catatan", "type": "textarea", "required": false, "searchable": true },
+                    { "name": "status", "label": "Status", "type": "select", "required": true, "searchable": true,
                       "options": ["AKTIF", "ROSAK", "LUPUS"] }
                 ],
                 "workflow": {
@@ -137,8 +139,8 @@ pub fn get_validated(id: &str) -> Result<ModuleJsonSpec, String> {
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| format!("Preset `{id}` tidak dijumpai"))?;
-    let raw: ModuleJsonSpec = serde_json::from_value(p.spec)
-        .map_err(|e| format!("Preset rosak: {e}"))?;
+    let raw: ModuleJsonSpec =
+        serde_json::from_value(p.spec).map_err(|e| format!("Preset rosak: {e}"))?;
     validate_spec(raw)
 }
 

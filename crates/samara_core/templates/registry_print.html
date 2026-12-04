@@ -47,7 +47,7 @@
       .then(r => r.json());
     const fields = meta.fields || [];
     document.getElementById('title').textContent = meta.nama || kod;
-    document.getElementById('head').innerHTML = fields.map(f => `<th>${esc(f.name)}</th>`).join('');
+    document.getElementById('head').innerHTML = fields.map(f => `<th>${esc((f.label && String(f.label).trim()) || f.name)}</th>`).join('');
 
     const list = await fetch('/api/registry/' + encodeURIComponent(kod) + '?page=1&per_page=200', { credentials: 'same-origin' })
       .then(r => r.json());

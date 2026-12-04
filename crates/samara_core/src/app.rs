@@ -73,7 +73,8 @@ pub fn csp_header_value(secure: bool) -> HeaderValue {
 }
 
 /// Had saiz body permintaan (JSON sahaja — 64 KB lebih daripada cukup).
-pub const MAX_BODY_BYTES: usize = 64 * 1024;
+/// Had badan request (JSON + muat naik lampiran registry ≤5 MiB).
+pub const MAX_BODY_BYTES: usize = 6 * 1024 * 1024;
 
 /// Nama aplikasi lalai (boleh ditukar melalui env `APP_NAME`).
 pub const DEFAULT_APP_NAME: &str = "PROJECT SAMARA";
@@ -190,6 +191,9 @@ pub fn build_app(
     );
 
     let origin_policy = OriginPolicy::new([cfg.allowed_origin.as_str()]);
+
+    // Penahanan audit/mail automatik (polisi DB; lalai nyahaktif).
+    crate::services::retention::spawn_loop(state.db.clone());
 
     Ok(routes::core_routes(&state)
         .merge(extra)

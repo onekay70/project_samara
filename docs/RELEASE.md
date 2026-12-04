@@ -91,6 +91,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] `/registry/{kod}/surat/{id}?print=1` auto dialog Cetak/PDF
 - [ ] Wizard: 3 preset; **Cipta terus** dari Permohonan berjaya
 
+### Smoke Fasa I — label + lampiran + retention
+
+- [ ] Wizard: label BM + jenis `file`; header CRUD papar label
+- [ ] Muat naik lampiran (≤5MB pdf/imej/txt) + pautan muat turun auth
+- [ ] `/admin/audit` — polisi penahanan automatik simpan + jalankan sekarang
+- [ ] Preset Aduan ada medan Lampiran
+
 ### Smoke Fasa B/C — keselamatan
 
 - [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)

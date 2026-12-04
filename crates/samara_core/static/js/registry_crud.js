@@ -76,11 +76,21 @@
     if (selected != null && selected !== '') el.value = String(selected);
   }
 
+  function fieldLabel(f) {
+    return (f.label && String(f.label).trim()) || f.name;
+  }
+
+  function fileDisplayName(stored) {
+    if (!stored) return '';
+    const i = String(stored).indexOf('_');
+    return i >= 0 ? String(stored).slice(i + 1) : String(stored);
+  }
+
   function fieldInput(f, value, row) {
     const wrap = document.createElement('div');
     wrap.className = 'field';
     const lab = document.createElement('label');
-    lab.textContent = f.name + (f.required ? ' *' : '');
+    lab.textContent = fieldLabel(f) + (f.required ? ' *' : '');
     wrap.appendChild(lab);
 
     let el;
@@ -105,6 +115,54 @@
         f.lookup_parent ? form?.elements?.[f.lookup_parent]?.value : null
       );
       loadLookupOptions(el, f, parentVal, value);
+    } else if (f.type === 'file') {
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = f.name;
+      if (value) hidden.value = String(value);
+      const file = document.createElement('input');
+      file.type = 'file';
+      file.accept = '.pdf,.png,.jpg,.jpeg,.webp,.txt';
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.style.marginTop = '6px';
+      if (value) {
+        const a = document.createElement('a');
+        a.href = '/api/registry/' + encodeURIComponent(kod) + '/fail/' + encodeURIComponent(value);
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = fileDisplayName(value) || 'Muat turun';
+        hint.appendChild(a);
+      } else {
+        hint.textContent = 'PDF/imej/txt · maks 5MB';
+      }
+      file.addEventListener('change', async () => {
+        if (!file.files || !file.files[0]) return;
+        const fd = new FormData();
+        fd.append('field', f.name);
+        fd.append('file', file.files[0]);
+        hint.textContent = 'Memuat naik…';
+        const r = await fetch('/api/registry/' + encodeURIComponent(kod) + '/upload', {
+          method: 'POST', credentials: 'same-origin', body: fd,
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          hint.textContent = j.ralat || 'Gagal muat naik';
+          return;
+        }
+        hidden.value = j.value || '';
+        hint.innerHTML = '';
+        const a = document.createElement('a');
+        a.href = j.url || '#';
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = j.nama || 'Fail dimuat naik';
+        hint.appendChild(a);
+      });
+      wrap.appendChild(hidden);
+      wrap.appendChild(file);
+      wrap.appendChild(hint);
+      return wrap;
     } else if (f.type === 'textarea') {
       el = document.createElement('textarea');
       el.rows = 4;
@@ -193,7 +251,7 @@
     const d = await r.json();
     fields = d.fields || [];
     $('reg-title').textContent = d.nama || kod;
-    head.innerHTML = fields.map((f) => `<th>${esc(f.name)}</th>`).join('')
+    head.innerHTML = fields.map((f) => `<th>${esc(fieldLabel(f))}</th>`).join('')
       + '<th style="text-align:right">Tindakan</th>';
     const cetak = $('btn-cetak');
     if (cetak) cetak.href = '/registry/' + encodeURIComponent(kod) + '/cetak';
@@ -243,6 +301,10 @@
       const cells = fields.map((f) => {
         let v = row[f.name];
         if (f.type === 'boolean') v = v ? 'Ya' : 'Tidak';
+        if (f.type === 'file' && v) {
+          const href = '/api/registry/' + encodeURIComponent(kod) + '/fail/' + encodeURIComponent(v);
+          return `<td><a href="${esc(href)}" target="_blank" rel="noopener">${esc(fileDisplayName(v))}</a></td>`;
+        }
         return `<td>${esc(v ?? '—')}</td>`;
       }).join('');
       tr.innerHTML = cells

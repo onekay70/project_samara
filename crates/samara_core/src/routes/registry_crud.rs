@@ -22,6 +22,14 @@ pub fn router() -> Router<AppState> {
             get(handlers::registry_crud::export_csv),
         )
         .route(
+            "/api/registry/:kod/upload",
+            axum::routing::post(handlers::registry_crud::upload_file),
+        )
+        .route(
+            "/api/registry/:kod/fail/:nama",
+            get(handlers::registry_crud::download_file),
+        )
+        .route(
             "/api/registry/:kod",
             get(handlers::registry_crud::list).post(handlers::registry_crud::create),
         )

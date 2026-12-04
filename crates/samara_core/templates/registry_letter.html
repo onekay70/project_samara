@@ -85,7 +85,12 @@
     dl.innerHTML = (meta.fields || []).map(f => {
       let v = row[f.name];
       if (f.type === 'boolean') v = v ? 'Ya' : 'Tidak';
-      const label = (f.name || '').replace(/_/g, ' ');
+      const label = (f.label && String(f.label).trim()) || (f.name || '').replace(/_/g, ' ');
+      if (f.type === 'file' && v) {
+        const nama = String(v).includes('_') ? String(v).slice(String(v).indexOf('_') + 1) : v;
+        const href = '/api/registry/' + encodeURIComponent(kod) + '/fail/' + encodeURIComponent(v);
+        return `<dt>${esc(label)}</dt><dd><a href="${esc(href)}">${esc(nama)}</a></dd>`;
+      }
       return `<dt>${esc(label)}</dt><dd>${esc(v ?? '—')}</dd>`;
     }).join('');
     document.getElementById('meta').textContent =

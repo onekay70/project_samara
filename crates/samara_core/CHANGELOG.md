@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa I: `FieldSpec.label` + jenis `file` (upload/download auth); penahanan automatik `system_retention` + `/api/admin/retention`; had badan 6 MiB.
 - Fasa H: letterhead rasmi (`org_letterhead`, `/admin/letterhead`); nombor fail + mode PDF (`?print=1`) pada surat; preset wizard (Aduan/Permohonan/Inventori) + `create-from-preset`.
 - Fasa G: lookup `daerah`/`mukim` (cascade); eksport CSV `/api/registry/:kod/export.csv`; surat rekod `/registry/:kod/surat/:id`.
 - Fasa F: lookup hierarki `bandar` + `lookup_parent`; halaman cetak `/registry/:kod/cetak`; checklist post-scaffold pada create + `GET …/checklist`.

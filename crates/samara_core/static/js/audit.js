@@ -291,6 +291,46 @@ $('btn-purge')?.addEventListener('click', async () => {
   muatAudit();
 });
 
+async function muatRetention() {
+  const { ok, data } = await jfetch('/api/admin/retention');
+  if (!ok || !data) return;
+  if ($('ret-enabled')) $('ret-enabled').checked = !!data.enabled;
+  if ($('ret-audit-days')) $('ret-audit-days').value = data.audit_days ?? 365;
+  if ($('ret-mail-days')) $('ret-mail-days').value = data.mail_days ?? 365;
+  if ($('ret-msg') && data.last_run_at) {
+    $('ret-msg').textContent = 'Terakhir: ' + new Date(data.last_run_at).toLocaleString('ms-MY');
+  }
+}
+
+$('btn-ret-save')?.addEventListener('click', async () => {
+  const msg = $('ret-msg');
+  msg.textContent = 'Menyimpan…';
+  const { ok, data } = await jfetch('/api/admin/retention', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      enabled: !!$('ret-enabled')?.checked,
+      audit_days: Number($('ret-audit-days')?.value || 365),
+      mail_days: Number($('ret-mail-days')?.value || 365),
+    }),
+  });
+  msg.textContent = ok ? 'Polisi disimpan.' : ((data && data.ralat) || 'Gagal.');
+});
+
+$('btn-ret-run')?.addEventListener('click', async () => {
+  if (!confirm('Jalankan penahanan mengikut polisi sekarang?')) return;
+  const msg = $('ret-msg');
+  msg.textContent = 'Menjalankan…';
+  const { ok, data } = await jfetch('/api/admin/retention/run', { method: 'POST' });
+  if (!ok) {
+    msg.textContent = (data && data.ralat) || 'Gagal.';
+    return;
+  }
+  const r = data.result || {};
+  msg.textContent = `Selesai: audit ${r.audit_deleted ?? 0}, mail ${r.mail_deleted ?? 0}.`;
+  muatRingkas();
+});
+
 (async () => {
   const { ok } = await jfetch('/api/auth/me');
   if (!ok) { location.href = '/login'; return; }
@@ -298,5 +338,6 @@ $('btn-purge')?.addEventListener('click', async () => {
   syncExportMail();
   muatRingkas();
   muatAudit();
+  muatRetention();
 })();
 })();

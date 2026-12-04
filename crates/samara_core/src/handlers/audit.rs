@@ -380,3 +380,62 @@ pub async fn purge(
         "mail_deleted": mail_deleted,
     })))
 }
+
+/// GET /api/admin/retention — polisi penahanan automatik.
+pub async fn retention_get(
+    State(state): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::AUDIT_LIHAT)?;
+    let pol = crate::services::retention::load(&state.db).await?;
+    Ok(Json(json!(pol)))
+}
+
+/// PATCH /api/admin/retention
+pub async fn retention_update(
+    State(state): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    ctx: ClientCtx,
+    Json(p): Json<crate::services::retention::UpdateRetention>,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::AUDIT_LIHAT)?;
+    let pol = crate::services::retention::update(&state.db, p).await?;
+    audit_admin(
+        &state,
+        &me,
+        &ctx,
+        "UPDATE",
+        "SYSTEM",
+        "system_retention/1",
+        &format!(
+            "Polisi penahanan: enabled={}, audit={} hari, mail={} hari",
+            pol.enabled, pol.audit_days, pol.mail_days
+        ),
+    )
+    .await;
+    Ok(Json(json!(pol)))
+}
+
+/// POST /api/admin/retention/run — jalankan penahanan sekarang (ikut polisi).
+pub async fn retention_run(
+    State(state): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    ctx: ClientCtx,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::AUDIT_LIHAT)?;
+    let r = crate::services::retention::run_once(&state.db).await?;
+    audit_admin(
+        &state,
+        &me,
+        &ctx,
+        "DELETE",
+        "SYSTEM",
+        "system_retention/run",
+        &format!(
+            "Penahanan manual: audit={}, mail={}",
+            r.audit_deleted, r.mail_deleted
+        ),
+    )
+    .await;
+    Ok(Json(json!({ "status": "ok", "result": r })))
+}
