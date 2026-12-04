@@ -836,7 +836,64 @@ pub async fn retention_preview(
     })))
 }
 
-/// POST /api/registry/:kod/retention/purge — dry-run atau soft-delete layak lupus (Super).
+/// Laksana lupus retensi (selepas dual-control atau terus).
+pub async fn execute_retention_lupus_from_payload(
+    s: &AppState,
+    u: &AuthUser,
+    ctx: &ClientCtx,
+    payload: &Value,
+) -> Result<Value, AppError> {
+    if !u.is_super() {
+        return Err(AppError::Forbidden);
+    }
+    let kod = payload
+        .get("kod")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| AppError::BadRequest("payload.kod wajib".into()))?;
+    let m = load_mod(s, kod).await?;
+    authorize_write(u, &m)?;
+    let years = retention_years_of(&m).ok_or_else(|| {
+        AppError::BadRequest("Modul tiada governance.retention_years.".into())
+    })?;
+
+    let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut count_qb, years);
+    let (eligible,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
+
+    let mut del_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW() WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut del_qb, years);
+    let purged = del_qb.build().execute(&s.db).await?.rows_affected();
+
+    log_audit(
+        &s.db,
+        Some(u.id),
+        Some(&u.nama_penuh),
+        "RETENTION_PURGE",
+        &m.kod,
+        Some(&m.table_name),
+        Some(&format!("purged={purged}; years={years}")),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
+
+    Ok(json!({
+        "dry_run": false,
+        "eligible": eligible,
+        "purged": purged,
+        "retention_years": years,
+        "kod": kod,
+    }))
+}
+
+/// POST /api/registry/:kod/retention — dry-run atau soft-delete layak lupus (Super).
+/// (Laluan router: GET+POST `/api/registry/:kod/retention`.)
 pub async fn retention_purge(
     State(s): State<AppState>,
     u: AuthUser,
@@ -875,32 +932,36 @@ pub async fn retention_purge(
         ));
     }
 
-    let mut del_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW() WHERE deleted_at IS NULL",
-        m.table_name
-    ));
-    push_filter_lupus(&mut del_qb, years);
-    let purged = del_qb.build().execute(&s.db).await?.rows_affected();
+    let payload = json!({ "kod": kod });
 
-    log_audit(
-        &s.db,
-        Some(u.id),
-        Some(&u.nama_penuh),
-        "RETENTION_PURGE",
-        &m.kod,
-        Some(&m.table_name),
-        Some(&format!("purged={purged}; years={years}")),
-        Some(&ctx.ip),
-        ctx.ua.as_deref(),
-    )
-    .await;
+    if s.dual_control {
+        let id = crate::services::dual_control::enqueue(
+            &s.db,
+            crate::services::dual_control::ACTION_RETENTION_LUPUS,
+            payload,
+            u.id,
+        )
+        .await?;
+        log_audit(
+            &s.db,
+            Some(u.id),
+            Some(&u.nama_penuh),
+            "DUAL_REQUEST",
+            &m.kod,
+            Some(&id.to_string()),
+            Some("registry.retention_lupus"),
+            Some(&ctx.ip),
+            ctx.ua.as_deref(),
+        )
+        .await;
+        return Ok(Json(crate::services::dual_control::pending_response(
+            id,
+            crate::services::dual_control::ACTION_RETENTION_LUPUS,
+        )));
+    }
 
-    Ok(Json(json!({
-        "dry_run": false,
-        "eligible": eligible,
-        "purged": purged,
-        "retention_years": years,
-    })))
+    let result = execute_retention_lupus_from_payload(&s, &u, &ctx, &payload).await?;
+    Ok(Json(result))
 }
 
 pub async fn create(

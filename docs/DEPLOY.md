@@ -166,6 +166,18 @@ Simpan dump **luar** mesin app (NAS/object storage). Rollback release = binary l
 - `GET /metrics` — sama, hanya jika `METRICS_PUBLIC=true` (scrape dalaman; jangan dedahkan awam).
 - Kaunter: HTTP (aproks.), login ok/fail, OIDC login. Log struktur: `LOG_JSON=true`.
 
+### Dual-control (tindakan merosakkan)
+
+- `DUAL_CONTROL` — jika tiada, ikut `SESSION_SECURE`. Dev: `DUAL_CONTROL=false`.
+- `POST /api/admin/audit/purge` + `confirm:"PURGE"` → `pending_dual` (bukan padam terus).
+- `POST /api/registry/:kod/retention` + `confirm:"LUPUS"` → sama (dry_run kekal terus).
+- Super **lain**: `POST /api/admin/dual-control/:id/approve` atau `/reject`.
+- Senarai: `GET /api/admin/dual-control`. TTL 24 jam.
+
+### E2E / a11y
+
+- Folder `e2e/` (Playwright + axe). Lihat `e2e/README.md`.
+
 ### Retensi rekod registry (Fasa P)
 
 - `governance.retention_years` → penapis/lencana **layak lupus**; Super: `GET|POST /api/registry/:kod/retention` (dry-run atau `confirm:"LUPUS"` soft-delete).

@@ -35,10 +35,12 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 2. Fail palsu (nama `.pdf` tetapi isi teks) → ditolak.
 3. Tab ke “Langkau ke kandungan” (pautan pertama pada wizard/CRUD); buka modal → fokus medan pertama; Tab berputar dalam dialog; klik backdrop / `Esc` tutup; fokus kembali ke butang pembuka.
 
-## Senario 3 — Penahanan
+## Senario 3 — Penahanan + dual-control
 
 1. `/admin/audit` → Penahanan automatik: tetapkan hari ≥30, simpan, “Jalankan sekarang”.
-2. Manual purge masih perlukan `confirm: PURGE`.
+2. Manual purge: `confirm: PURGE`. Jika `DUAL_CONTROL=true` (lalai bila `SESSION_SECURE`) → respons `pending_dual` (belum padam).
+3. Super **lain** → `POST /api/admin/dual-control/:id/approve` → executed; pemohon sendiri → 400.
+4. Senarai: `GET /api/admin/dual-control`. Dev: `DUAL_CONTROL=false` untuk bypass.
 
 ## Senario 6 — Fasa N (skop jabatan)
 
@@ -52,8 +54,8 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 
 1. Modul dengan `retention_years`: senarai papar lajur Jabatan; Super boleh penapis jabatan.
 2. Rekod melebihi tempoh → lencana **Layak lupus**; penapis “Layak lupus sahaja” / `?lupus=1`.
-3. Super: **Retensi…** → dry-run → `confirm:LUPUS` soft-delete; Pegawai → 403 pada `/retention`.
-4. `allow_delete=false` kekal halang butang Padam; lupus retensi Super masih dibenarkan selepas tempoh.
+3. Super: **Retensi…** → dry-run → `confirm:LUPUS` (dual-control sama seperti purge jika aktif); Pegawai → 403 pada `/retention`.
+4. `allow_delete=false` kekal halang butang Padam; lupus retensi Super masih dibenarkan selepas tempoh (selepas approve dual jika aktif).
 
 ## Senario 7 — Fasa O (OIDC SSO)
 

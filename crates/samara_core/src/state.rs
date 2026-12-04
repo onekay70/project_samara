@@ -36,4 +36,6 @@ pub struct AppState {
     pub metrics: Arc<ProcessMetrics>,
     /// Benarkan `/metrics` tanpa auth (scrape dalaman). Lalai false.
     pub metrics_public: bool,
+    /// Dual-control untuk purge audit / lupus retensi.
+    pub dual_control: bool,
 }

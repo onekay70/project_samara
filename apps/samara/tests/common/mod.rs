@@ -146,6 +146,7 @@ impl TestApp {
             mfa_enforce_roles: std::sync::Arc::new(Vec::new()),
             metrics: std::sync::Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
             metrics_public: false,
+            dual_control: false,
         };
         let cfg = AppConfig {
             secure: false,

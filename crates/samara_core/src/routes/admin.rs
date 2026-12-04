@@ -28,6 +28,18 @@ pub fn router() -> Router<AppState> {
 
         .route("/api/admin/roles", get(handlers::admin::list_roles))
         .route("/api/admin/metrics", get(handlers::health::metrics_admin))
+        .route(
+            "/api/admin/dual-control",
+            get(handlers::dual_control::list_pending),
+        )
+        .route(
+            "/api/admin/dual-control/:id/approve",
+            axum::routing::post(handlers::dual_control::approve),
+        )
+        .route(
+            "/api/admin/dual-control/:id/reject",
+            axum::routing::post(handlers::dual_control::reject),
+        )
         // Senarai ringkas peranan untuk UI (semua pengguna log masuk)
         .route("/api/roles",       get(handlers::admin::public_roles))
 }

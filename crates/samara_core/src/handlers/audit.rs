@@ -375,21 +375,25 @@ fn default_target() -> String {
     "both".into()
 }
 
-/// POST /api/admin/audit/purge — penahanan (Super Admin).
-pub async fn purge(
-    State(state): State<AppState>,
-    SuperAdmin(me): SuperAdmin,
-    ctx: ClientCtx,
-    Json(p): Json<PurgePayload>,
-) -> Result<Json<Value>, AppError> {
+/// Laksana penahanan (dipanggil terus atau selepas dual-control approve).
+pub async fn execute_purge_from_payload(
+    state: &AppState,
+    me: &crate::middleware::auth::AuthUser,
+    ctx: &ClientCtx,
+    payload: &Value,
+) -> Result<Value, AppError> {
     me.require(perms::AUDIT_LIHAT)?;
-    if p.confirm.trim() != "PURGE" {
-        return Err(AppError::BadRequest(
-            "Sahkan penahanan dengan menghantar confirm: \"PURGE\".".into(),
-        ));
-    }
-    let days = p.days.max(30);
-    let target = p.target.trim().to_ascii_lowercase();
+    let days = payload
+        .get("days")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(30)
+        .max(30);
+    let target = payload
+        .get("target")
+        .and_then(|v| v.as_str())
+        .unwrap_or("both")
+        .trim()
+        .to_ascii_lowercase();
     if !matches!(target.as_str(), "audit" | "mail" | "both") {
         return Err(AppError::BadRequest(
             "target mestilah audit, mail, atau both.".into(),
@@ -419,9 +423,9 @@ pub async fn purge(
     }
 
     audit_admin(
-        &state,
-        &me,
-        &ctx,
+        state,
+        me,
+        ctx,
         "DELETE",
         "SYSTEM",
         "audit/purge",
@@ -429,13 +433,65 @@ pub async fn purge(
     )
     .await;
 
-    Ok(Json(json!({
+    Ok(json!({
         "status": "ok",
         "days": days,
         "target": target,
         "audit_deleted": audit_deleted,
         "mail_deleted": mail_deleted,
-    })))
+    }))
+}
+
+/// POST /api/admin/audit/purge — penahanan (Super Admin).
+/// Jika `dual_control` aktif → enqueue PENDING (Super lain approve).
+pub async fn purge(
+    State(state): State<AppState>,
+    SuperAdmin(me): SuperAdmin,
+    ctx: ClientCtx,
+    Json(p): Json<PurgePayload>,
+) -> Result<Json<Value>, AppError> {
+    me.require(perms::AUDIT_LIHAT)?;
+    if p.confirm.trim() != "PURGE" {
+        return Err(AppError::BadRequest(
+            "Sahkan penahanan dengan menghantar confirm: \"PURGE\".".into(),
+        ));
+    }
+    let days = p.days.max(30);
+    let target = p.target.trim().to_ascii_lowercase();
+    if !matches!(target.as_str(), "audit" | "mail" | "both") {
+        return Err(AppError::BadRequest(
+            "target mestilah audit, mail, atau both.".into(),
+        ));
+    }
+
+    let payload = json!({ "days": days, "target": target });
+
+    if state.dual_control {
+        let id = crate::services::dual_control::enqueue(
+            &state.db,
+            crate::services::dual_control::ACTION_AUDIT_PURGE,
+            payload,
+            me.id,
+        )
+        .await?;
+        audit_admin(
+            &state,
+            &me,
+            &ctx,
+            "CREATE",
+            "SYSTEM",
+            "dual-control",
+            &format!("audit.purge dimohon dual_id={id}"),
+        )
+        .await;
+        return Ok(Json(crate::services::dual_control::pending_response(
+            id,
+            crate::services::dual_control::ACTION_AUDIT_PURGE,
+        )));
+    }
+
+    let result = execute_purge_from_payload(&state, &me, &ctx, &payload).await?;
+    Ok(Json(result))
 }
 
 /// GET /api/admin/retention — polisi penahanan automatik.

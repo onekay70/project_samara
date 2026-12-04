@@ -41,3 +41,58 @@ jobs:
         run: cargo test -p samara_core --tests
       - name: cargo test (domain modules)
         run: cargo test -p samara --test domain_modules
+
+  e2e:
+    name: E2E smoke + a11y
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: samara_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/samara_e2e
+      BIND_ADDR: 127.0.0.1:3500
+      ALLOWED_ORIGIN: http://127.0.0.1:3500
+      SESSION_SECURE: "false"
+      DUAL_CONTROL: "false"
+      ADMIN_EMEL: e2e-admin@samara.test
+      CAPTCHA_SECRET: e2e-captcha-secret-16
+      E2E_BASE_URL: http://127.0.0.1:3500
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build samara
+        run: cargo build -p samara
+      - name: Start samara
+        run: |
+          cargo run -p samara > /tmp/samara-e2e.log 2>&1 &
+          echo $! > /tmp/samara-e2e.pid
+          for i in $(seq 1 60); do
+            if curl -fsS "$E2E_BASE_URL/health" >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "Server tidak siap"; tail -n 80 /tmp/samara-e2e.log; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Playwright
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install chromium --with-deps
+          npm test
+      - name: Stop samara
+        if: always()
+        run: kill $(cat /tmp/samara-e2e.pid) || true

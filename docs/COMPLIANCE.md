@@ -22,6 +22,8 @@ Guna sebagai lampiran UAT / pen-test / semakan dalaman.
 | SSO logout | Penamatan sesi IdP | RP-initiated bila `end_session_endpoint` wujud | `OidcRuntime::build_logout_url` |
 | Hak subjek data | PDPA access/correction | Profil pengguna (`/api/auth/profile`); padam akaun = proses admin | UI Profil Saya |
 | Notifikasi pelanggaran | PDPA breach | **Belum** alur automatik — prosedur jabatan | Residual risk |
+| Dual-control | Dual custody | Purge audit + lupus retensi: Super A mohon, Super B lulus | `dual_control_actions`, `DUAL_CONTROL` |
+| a11y smoke | Ketercapaian | Playwright + axe pada `/login` (CI e2e) | `e2e/` |
 
 ## Residual risk (akui)
 

@@ -3,6 +3,7 @@ pub mod announcement;
 pub mod audit;
 pub mod auth;
 pub mod cms_page;
+pub mod dual_control;
 pub mod health;
 pub mod letterhead;
 pub mod lookup;

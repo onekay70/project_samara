@@ -89,6 +89,10 @@ async fn main() -> anyhow::Result<()> {
             "MFA TOTP wajib untuk peranan tersenarai"
         );
     }
+    let dual_control = samara_core::services::dual_control::dual_control_from_env(secure);
+    if dual_control {
+        tracing::info!("Dual-control aktif untuk purge audit / lupus retensi");
+    }
     let app_name = std::env::var("APP_NAME").unwrap_or_else(|_| DEFAULT_APP_NAME.into());
     let session_cookie =
         std::env::var("SESSION_COOKIE").unwrap_or_else(|_| DEFAULT_SESSION_COOKIE.into());
@@ -368,6 +372,7 @@ async fn main() -> anyhow::Result<()> {
         mfa_enforce_roles: Arc::new(mfa_enforce_roles),
         metrics: Arc::new(samara_core::services::metrics::ProcessMetrics::default()),
         metrics_public: env_flag("METRICS_PUBLIC"),
+        dual_control,
     };
 
     let cfg = AppConfig {
