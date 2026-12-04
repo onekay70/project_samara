@@ -992,3 +992,55 @@ async fn dokumen_upload_fail_sebenar(db: PgPool) {
 
     let _ = std::fs::remove_dir_all(&upload_root);
 }
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn dokumen_dalaman_skop_unit_a_vs_b(db: PgPool) {
+    let upload_root = std::env::temp_dir().join(format!("samara_dok_d_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&upload_root).unwrap();
+    std::env::set_var("UPLOAD_DIR", &upload_root);
+
+    let app = boot(db).await;
+    app.make_user("dok-a@ujian.test", "PEGAWAI").await;
+    app.set_jabatan("dok-a@ujian.test", Some("Unit A")).await;
+    let mut a = {
+        let mut c = app.client();
+        assert_eq!(c.login("dok-a@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        c
+    };
+    app.make_user("dok-b@ujian.test", "PEGAWAI").await;
+    app.set_jabatan("dok-b@ujian.test", Some("Unit B")).await;
+    let mut b = {
+        let mut c = app.client();
+        assert_eq!(c.login("dok-b@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        c
+    };
+
+    let up = a
+        .post_multipart_file("/api/dokumen/upload", "memo.pdf", b"%PDF-1.4 dalaman")
+        .await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.json);
+    let stored = up.json["value"].as_str().unwrap().to_string();
+    let url = up.json["url"].as_str().unwrap().to_string();
+    let created = a
+        .post(
+            "/api/dokumen",
+            json!({
+                "tajuk": "Memo Unit A",
+                "skop": "DALAMAN",
+                "status": "AKTIF",
+                "fail_nama": stored,
+                "fail_url": url,
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.json);
+
+    assert_eq!(a.get(&url).await.status, StatusCode::OK);
+    assert_eq!(
+        b.get(&url).await.status,
+        StatusCode::NOT_FOUND,
+        "Unit B tidak patut muat turun DALAMAN Unit A"
+    );
+
+    let _ = std::fs::remove_dir_all(&upload_root);
+}

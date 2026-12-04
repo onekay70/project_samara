@@ -110,4 +110,9 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | Skip-link / fokus / Esc | Ya |
 | HTTPS staging (jika dalam skop) | Ya / N/A |
 
+### Bukti automatik lokal (Bahagian B)
+
+Dilaksana `scripts/uat-smoke-local.ps1` (2026-12-05): inventori A≠B, aduan A≠B, dokumen AWAM upload, dokumen DALAMAN tolak Unit B, letterhead unit, dual-control + insiden API/halaman.  
+**Masih terbuka untuk promote:** HTTPS staging + DR drill + tandatangan manusia di bawah.
+
 Tandatangan UAT: _____________ Tarikh: _____________

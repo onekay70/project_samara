@@ -195,7 +195,63 @@ $pub = Invoke-RestMethod -Uri "$Base/api/letterhead?jabatan=Unit%20A" -WebSessio
 Write-Host "OK letterhead Unit A prefix=$($pub.rujukan_prefix)"
 if ($pub.rujukan_prefix -ne "UATA") { throw "Override letterhead Unit A tidak dipakai" }
 
+# ---- Bahagian B lanjutan (dahulu "manual") ----
+$tajukAduan = "UAT-ADUAN-A-{0}" -f (Get-Random -Maximum 99999)
+$adA = Invoke-JsonPost $a.Session "$Base/api/aduan" ([ordered]@{
+  tajuk = $tajukAduan; perihal = "Skop unit A"; kategori = "LAIN"
+})
+Write-Host "OK aduan A id=$($adA.id)"
+$listB = Invoke-RestMethod -Uri "$Base/api/aduan?q=$([uri]::EscapeDataString($tajukAduan))" -WebSession $b.Session -Headers @{ Origin = $Base }
+$passAduan = ($listB.total -eq 0)
+Write-Host "ADUAN crossB total=$($listB.total) PASS=$passAduan"
+if (-not $passAduan) { throw "Skop aduan GAGAL — B nampak aduan A" }
+
+# Dokumen DALAMAN: B tidak boleh muat turun
+$multipart2 = New-Object System.Net.Http.MultipartFormDataContent
+$pdf2 = [Text.Encoding]::ASCII.GetBytes("%PDF-1.4 dalaman uat")
+$bc2 = New-Object System.Net.Http.ByteArrayContent -ArgumentList @(, $pdf2)
+$bc2.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse("application/pdf")
+$multipart2.Add($bc2, "file", "dalam.pdf")
+$handler2 = New-Object System.Net.Http.HttpClientHandler
+$handler2.CookieContainer = New-Object System.Net.CookieContainer
+$a.Session.Cookies.GetCookies([uri]$Base) | ForEach-Object {
+  $handler2.CookieContainer.Add([uri]$Base, (New-Object System.Net.Cookie($_.Name, $_.Value)))
+}
+$clientA = New-Object System.Net.Http.HttpClient($handler2)
+$up2 = $clientA.PostAsync("$Base/api/dokumen/upload", $multipart2).Result
+$up2j = ($up2.Content.ReadAsStringAsync().Result) | ConvertFrom-Json
+$dokDalam = Invoke-JsonPost $a.Session "$Base/api/dokumen" ([ordered]@{
+  tajuk = "Memo Dalaman UAT"; skop = "DALAMAN"; status = "AKTIF"; fail_nama = $up2j.value; fail_url = $up2j.url
+})
+$clientA.Dispose()
+$handlerB = New-Object System.Net.Http.HttpClientHandler
+$handlerB.CookieContainer = New-Object System.Net.CookieContainer
+$b.Session.Cookies.GetCookies([uri]$Base) | ForEach-Object {
+  $handlerB.CookieContainer.Add([uri]$Base, (New-Object System.Net.Cookie($_.Name, $_.Value)))
+}
+$clientB = New-Object System.Net.Http.HttpClient($handlerB)
+$deny = $clientB.GetAsync($Base + $dokDalam.fail_url).Result
+$clientB.Dispose()
+$passDalam = -not $deny.IsSuccessStatusCode
+Write-Host "DOKUMEN DALAMAN B status=$([int]$deny.StatusCode) PASS=$passDalam"
+if (-not $passDalam) { throw "Dokumen DALAMAN Unit A patut ditolak untuk Unit B" }
+
+# Dual-control + Insiden (Super)
+$dcPage = Invoke-WebRequest -Uri "$Base/admin/dual-control" -WebSession $admin -Headers @{ Origin = $Base } -UseBasicParsing
+$insPage = Invoke-WebRequest -Uri "$Base/admin/insiden" -WebSession $admin -Headers @{ Origin = $Base } -UseBasicParsing
+$dcApi = Invoke-RestMethod -Uri "$Base/api/admin/dual-control" -WebSession $admin -Headers @{ Origin = $Base }
+$insCreate = Invoke-JsonPost $admin "$Base/api/admin/incidents" ([ordered]@{
+  tajuk = "UAT Insiden drift"
+  keterangan = "Rekod bukti UAT lokal"
+  kategori = "LAIN"
+  tahap = "RENDAH"
+})
+$null = Invoke-RestMethod -Uri "$Base/api/admin/incidents" -WebSession $admin -Headers @{ Origin = $Base }
+$passUi = ($dcPage.StatusCode -eq 200 -and $insPage.StatusCode -eq 200 -and $null -ne $dcApi -and $null -ne $insCreate.id)
+Write-Host "DUAL+INSIDEN pages/api PASS=$passUi insiden=$($insCreate.id) dual_count=$(@($dcApi.items).Count)"
+if (-not $passUi) { throw "Dual-control / Insiden UI-API gagal" }
+
 Write-Host ""
-Write-Host "HASIL: SMOKE UAT LOKAL LULUS"
+Write-Host "HASIL: SMOKE UAT LOKAL LULUS (termasuk aduan/dokumen DALAMAN/dual/insiden)"
 Write-Host "Akaun: uat.a@samara.test / uat.b@samara.test (kata laluan aktif: $nextPw jika ditukar, else $seedPw)"
-Write-Host "Seterusnya: tick Bahagian B dalam docs/UAT_STAGING_RUN.md + senario C manual."
+Write-Host "Seterusnya: tandatangan docs/UAT_GOV.md; HTTPS/DR bila staging sebenar (EVIDENCE_PACK.md)."

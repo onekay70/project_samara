@@ -366,7 +366,18 @@ async fn download_file(
     .fetch_optional(&s.db)
     .await?;
     if allowed.is_none() {
-        // Fail baru dimuat naik (belum dikait) — hanya pengurus boleh ambil sementara.
+        // Fail sudah dikait ke rekod di luar skop → tolak (jangan bypass skop jabatan).
+        let referenced: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM dokumen WHERE fail_nama = $1 OR fail_url = $2)",
+        )
+        .bind(&nama)
+        .bind(&url_path)
+        .fetch_one(&s.db)
+        .await?;
+        if referenced {
+            return Err(AppError::NotFound);
+        }
+        // Orphan (baru dimuat naik, belum dikait) — pengurus sahaja.
         if !is_pengurus(&u) {
             return Err(AppError::NotFound);
         }

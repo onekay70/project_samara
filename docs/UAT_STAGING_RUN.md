@@ -28,10 +28,10 @@ Tandatangan akhir kekal di `UAT_GOV.md`.
 | 1 | Login Super (+ MFA jika enforce) | Dashboard admin + sidebar | [x] skrip |
 | 2 | `/admin/letterhead` — simpan lalai + override **Unit A** | Simpan OK; senarai override nampak | [x] skrip |
 | 3 | Pegawai A vs B: cipta aset inventori berbeza | A tidak nampak aset B (total 0); Super nampak kedua | [x] skrip |
-| 4 | Aduan: A cipta, B cari tajuk A | B tidak nampak (skop) | [ ] manual |
+| 4 | Aduan: A cipta, B cari tajuk A | B tidak nampak (skop) | [x] skrip |
 | 5 | Dokumen: muat naik PDF + skop AWAM+AKTIF | Upload + download 200 | [x] skrip |
-| 6 | Dokumen DALAMAN Unit A | Awam / Unit B tidak akses fail | [ ] manual |
-| 7 | `/admin/dual-control` + `/admin/insiden` | Halaman load (chrome SOP) | [ ] manual |
+| 6 | Dokumen DALAMAN Unit A | Unit B tidak akses fail | [x] skrip (+ fix skop download) |
+| 7 | `/admin/dual-control` + `/admin/insiden` | Halaman + API OK | [x] skrip |
 | 8 | Surat registry 1 rekod Unit A | Kop/prefix ikut override unit (jika diset) | [x] prefix API |
 
 **Automatik (pilihan, selari):**
