@@ -48,8 +48,8 @@ Paket: [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md).
 
 ## Semakan berkala
 
-- [ ] Drill restore (`restore-drill.sh`) direkod
-- [ ] Putar `CAPTCHA_SECRET` / `INTEGRATION_SECRET_KEY` / `FIELD_ENCRYPTION_KEY`
-- [ ] Semak senarai Super Admin + MFA aktif
+- [x] Drill restore (`restore-drill.ps1` / `samara_drill`) direkod — 2026-12-05
+- [ ] Putar `CAPTCHA_SECRET` / `INTEGRATION_SECRET_KEY` / `FIELD_ENCRYPTION_KEY` (jadual ops; KMS = Option B)
+- [x] Semak senarai Super Admin + MFA aktif — 2026-12-05 (`samara.trugate.net`, Google Authenticator)
 - [ ] Eksport audit untuk SIEM (jika diminta)
-- [ ] Semak insiden terbuka di `/admin/insiden`
+- [ ] Semak insiden terbuka di `/admin/insiden` (semasa ops)
