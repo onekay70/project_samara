@@ -33,7 +33,7 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 
 1. Muat naik PDF sah pada medan file → pautan muat turun berfungsi (perlu login).
 2. Fail palsu (nama `.pdf` tetapi isi teks) → ditolak.
-3. Tab ke “Langkau ke kandungan”; buka modal → fokus pada medan pertama; `Esc` tutup modal.
+3. Tab ke “Langkau ke kandungan” (pautan pertama pada wizard/CRUD); buka modal → fokus medan pertama; Tab berputar dalam dialog; klik backdrop / `Esc` tutup; fokus kembali ke butang pembuka.
 
 ## Senario 3 — Penahanan
 

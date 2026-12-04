@@ -7,7 +7,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ### Ditambah
 - Fasa K (Gov Gate): `governance` (SoD, klasifikasi, retensi); kelulusan ketat `{kod}.lulus` (bukan `.urus`); `.lulus` tidak auto-grant; cipta paksa status awal; surat papar klasifikasi/retensi; `docs/UAT_GOV.md`.
 - Harden lampiran: semakan magic-bytes; padam fail disk pada soft-delete / ganti fail.
-- A11y asas registry/wizard/surat: skip-link, `sr-only`, label `for`/`id`, fokus modal, `aria-*`, Esc tutup modal.
+- A11y asas registry/wizard/surat: skip-link (wizard di awal body), `sr-only`, label `for`/`id`, fokus modal + focus trap / backdrop / pulih opener, `aria-*`, Esc tutup modal.
 
 ## [0.3.0] — 2026-12-04
 

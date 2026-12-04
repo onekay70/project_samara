@@ -15,8 +15,16 @@
   let perPage = 10;
   let editId = null;
   let fields = [];
+  let modalOpener = null;
   const rowCache = new Map();
   const lookupCache = new Map();
+
+  function focusableIn(root) {
+    if (!root) return [];
+    return Array.from(root.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => !el.hidden && el.offsetParent !== null);
+  }
 
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -223,13 +231,13 @@
     wireLookupParents();
   }
 
-  function openModal(row) {
+  function openModal(row, opener) {
+    modalOpener = opener || document.activeElement;
     editId = row?.id || null;
     $('modal-title').textContent = editId ? 'Kemaskini rekod' : 'Rekod baharu';
     $('modal-sub').textContent = kod;
     alertEl.className = 'alert';
     alertEl.textContent = '';
-    alertEl.removeAttribute('role');
     buildForm(row);
     modal.hidden = false;
     modal.classList.add('show');
@@ -240,7 +248,11 @@
   function closeModal() {
     modal.classList.remove('show');
     modal.hidden = true;
-    $('btn-baru')?.focus();
+    const back = modalOpener && document.contains(modalOpener)
+      ? modalOpener
+      : $('btn-baru');
+    modalOpener = null;
+    back?.focus();
   }
 
   function readForm() {
@@ -344,16 +356,34 @@
     });
   }
 
-  $('btn-baru')?.addEventListener('click', () => openModal(null));
+  $('btn-baru')?.addEventListener('click', (e) => openModal(null, e.currentTarget));
   $('btn-cari')?.addEventListener('click', () => load(1));
   $('cari')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); load(1); }
   });
   modal?.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal && !modal.hidden) {
+    if (!modal || modal.hidden) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       closeModal();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const panel = modal.querySelector('.modal');
+    const list = focusableIn(panel);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   });
   body?.addEventListener('click', async (e) => {
@@ -361,7 +391,7 @@
     const del = e.target.closest('[data-del]');
     if (edit) {
       const row = rowCache.get(edit.getAttribute('data-edit'));
-      if (row) openModal(row);
+      if (row) openModal(row, edit);
     }
     if (del) {
       const id = del.getAttribute('data-del');
