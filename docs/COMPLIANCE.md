@@ -27,9 +27,18 @@ Guna sebagai lampiran UAT / pen-test / semakan dalaman.
 | Rahsia | Kawalan kunci | `NAME_FILE` / Docker secrets | `services/secrets.rs`, compose contoh |
 | a11y smoke | Ketercapaian | Playwright + axe pada `/login` + halaman admin (CI e2e) | `e2e/` |
 
+## Sasaran skor (rujukan dalaman)
+
+| Metrik | Kod sahaja | + UAT/HTTPS/DR evidence | + KMS + pen-test |
+|--------|------------|-------------------------|------------------|
+| Gov readiness | ~60% | **≥80%** (sasaran gate) | ~90–95% |
+| Kematangan | ~80% | ~88–92% | **~95–100%** |
+
+Paket bukti: [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md).
+
 ## Residual risk (akui)
 
-1. Tiada Vault/KMS pusat — kunci masih fail/env/`*_FILE` (bukan HSM); putar manual.
+1. Tiada Vault/KMS pusat — kunci masih fail/env/`*_FILE` (bukan HSM); putar manual. **Had utama untuk kematangan ≥95%.**
 2. Offsite backup bergantung ops (rclone/AWS/SCP dikonfigur jabatan) — bukan SaaS terurus.
 3. E2E SoD/MFA penuh masih nipis — ada smoke jabatan + SoD preset + admin axe; MFA end-to-end & SoD pelulus berasingan masih UAT manual.
 4. Enkripsi medan opt-in per `sensitive`; klasifikasi sahaja tidak auto-encrypt semua lajur.

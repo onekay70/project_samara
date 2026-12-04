@@ -1,6 +1,7 @@
 # UAT Gov Gate — SAMARA (Fasa K)
 
-Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
+Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.  
+**Sesi praktikal (urutan + masa):** [`UAT_STAGING_RUN.md`](UAT_STAGING_RUN.md).
 
 ## Pra-syarat
 

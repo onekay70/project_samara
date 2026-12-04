@@ -151,8 +151,9 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] `GET /api/jabatan` + dropdown `/admin/pengguna` + master `org_jabatan`
 - [x] Inventori skop Unit A ≠ Unit B (ujian `domain_modules` + e2e `jabatan-scope`)
 - [x] Letterhead override unit + dokumen upload fail (`/api/dokumen/upload`)
-- [ ] UAT staging manual ditandatangani (`UAT_GOV.md`) + drill backup staging direkod
+- [ ] UAT staging manual ditandatangani (`UAT_GOV.md`) + drill backup staging direkod — lihat [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md)
 - [ ] Aduan/peminjaman Unit A ≠ Unit B disahkan pada staging hidup
+- [x] Skrip bukti: `uat-smoke-local.ps1`, `https-evidence.ps1`, `restore-drill.ps1`, `record-gate-evidence.ps1`
 
 ### Smoke harden lampiran + a11y
 

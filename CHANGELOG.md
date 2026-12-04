@@ -8,6 +8,7 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Evidence pack UAT/HTTPS/DR** — `docs/EVIDENCE_PACK.md`, runbook `UAT_STAGING_RUN.md`, skrip `uat-smoke-local.ps1` / `https-evidence.ps1` / `restore-drill.ps1` / `record-gate-evidence.ps1` (sasaran Gov ≥80%).
 - **Fasa Q (baki)** — letterhead override per unit (`org_letterhead_unit`); dokumen muat naik fail sebenar (`/api/dokumen/upload` + `/fail/:nama`); e2e Playwright skop Unit A vs B (+ seed auto) & smoke SoD preset.
 - **Maturity residual / Fasa Q** — rahsia `*_FILE` / Docker secrets; backup offsite + `restore-drill`; UI dual-control + daftar insiden; `FieldSpec.sensitive` AES-GCM; skop jabatan pada modul domain; `docs/STAGING.md` + seed staging.
 - **Maturity P2** — dual-control purge/lupus; Playwright smoke + axe a11y (CI e2e).

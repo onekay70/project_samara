@@ -124,7 +124,9 @@ Panduan enjin & corak merge: [crates/samara_core/README.md](crates/samara_core/R
 | [CHANGELOG.md](CHANGELOG.md) | Sejarah perubahan produk & enjin |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Bootstrap, env, keselamatan |
 | [docs/RELEASE.md](docs/RELEASE.md) | Checklist release + smoke |
-| [docs/UAT_GOV.md](docs/UAT_GOV.md) / [STAGING.md](docs/STAGING.md) | UAT gov + staging jabatan |
+| [docs/UAT_STAGING_RUN.md](docs/UAT_STAGING_RUN.md) | Runbook sesi UAT staging (ticklist) |
+| [docs/EVIDENCE_PACK.md](docs/EVIDENCE_PACK.md) | UAT + HTTPS/DR evidence → Gov ≥80% |
+| [docs/UAT_GOV.md](docs/UAT_GOV.md) / [STAGING.md](docs/STAGING.md) | Senario gov + boot staging |
 | [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | Matriks PDPA/ISMS + residual risk |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | API key, webhook, OpenAPI |
 | [e2e/README.md](e2e/README.md) | Playwright smoke / jabatan / SoD |

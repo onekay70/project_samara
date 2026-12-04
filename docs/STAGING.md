@@ -58,6 +58,12 @@ Cipta melalui `/admin/pengguna` (dropdown jabatan dari `org_jabatan`).
 - Dokumen AWAM+AKTIF kekal dibaca merentas unit; DALAMAN ikut skop.
 - Master: `GET /api/jabatan`, urus Super `GET|POST /api/admin/jabatan`.
 
+## Runbook sesi
+
+Urutan ticklist masa nyata: [`docs/UAT_STAGING_RUN.md`](UAT_STAGING_RUN.md) (smoke 30–60 min → senario penuh → HTTPS/DR).
+
+Smoke API lokal pantas (selepas boot): `powershell -ExecutionPolicy Bypass -File scripts/uat-smoke-local.ps1`
+
 ## Selepas UAT
 
 Isi tandatangan dalam `docs/UAT_GOV.md` dan semak `docs/RELEASE.md` Fasa Q.
