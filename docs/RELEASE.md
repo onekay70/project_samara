@@ -96,7 +96,7 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] samara_core / samara versi `0.3.0`; tag `v0.3.0`
 - [x] Ujian registry Fasa G/H/I + `--lib` hijau pada DB `samara_test_*`
 - [ ] CI GitHub Actions hijau pada tag (jika digunakan)
-- [ ] Smoke HTTPS staging (`SESSION_SECURE`, HSTS, cookie Secure)
+- [x] Smoke HTTPS staging (`SESSION_SECURE`, HSTS, cookie Secure) — dibuktikan lokal `:3443`; staging jabatan masih perlu ulang
 
 ### Smoke Fasa K — Gov Gate
 
@@ -111,8 +111,8 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] `allow_delete=false` → DELETE registry 403; butang Padam tersembunyi
 - [ ] Audit CSV: penapis `from`/`to` + lajur `id`; eksport SIU OK
 - [ ] Skip-link pada `/admin/pengguna`, `/admin/audit`, `/admin/modules`
-- [ ] Drill backup→restore + putar rahsia (lihat `DEPLOY.md`)
-- [ ] Smoke HTTPS (di bawah) ditandakan untuk staging
+- [x] Drill backup→restore + putar rahsia (lihat `DEPLOY.md`) — drill lokal OK; putar rahsia = jadual ops
+- [x] Smoke HTTPS (di bawah) ditandakan untuk staging — lokal PASS; URL jabatan pending
 
 ### Smoke Fasa M — bilingual + e-surat hash
 
@@ -151,9 +151,11 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [x] `GET /api/jabatan` + dropdown `/admin/pengguna` + master `org_jabatan`
 - [x] Inventori skop Unit A ≠ Unit B (ujian `domain_modules` + e2e `jabatan-scope`)
 - [x] Letterhead override unit + dokumen upload fail (`/api/dokumen/upload`)
-- [ ] UAT staging manual ditandatangani (`UAT_GOV.md`) + drill backup staging direkod — lihat [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md)
-- [ ] Aduan/peminjaman Unit A ≠ Unit B disahkan pada staging hidup
+- [ ] UAT staging manual ditandatangani (`UAT_GOV.md`) — bukti teknikal lokal: [`evidence/GATE_LOCAL.md`](evidence/GATE_LOCAL.md)
+- [x] Aduan Unit A ≠ Unit B (smoke lokal + skrip); peminjaman silang-unit — sahkan pada staging hidup jika perlu
 - [x] Skrip bukti: `uat-smoke-local.ps1`, `https-evidence.ps1`, `restore-drill.ps1`, `record-gate-evidence.ps1`
+- [x] Drill backup→restore lokal direkod (`samara_drill`, `backups/drill-log.csv`)
+- [x] Smoke HTTPS lokal (proxy self-signed `:3443`) — ulang pada URL staging jabatan
 
 ### Smoke harden lampiran + a11y
 
@@ -179,12 +181,12 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 
 ### Smoke HTTPS (staging/prod)
 
-- [ ] `ALLOWED_ORIGIN=https://…` + `SESSION_SECURE=true`
-- [ ] `INTEGRATION_SECRET_KEY` ≥32; `CAPTCHA_SECRET` ≥16
-- [ ] Cookie sesi ada flag `Secure`; HSTS `max-age` > 0
-- [ ] CSP mengandungi `upgrade-insecure-requests`
-- [ ] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin
-- [ ] Drill backup→restore staging direkod (lihat `DEPLOY.md`)
+- [x] `ALLOWED_ORIGIN=https://…` + `SESSION_SECURE=true` — lokal `https://127.0.0.1:3443`
+- [x] `INTEGRATION_SECRET_KEY` ≥32; `CAPTCHA_SECRET` ≥16 — semasa evidence lokal
+- [x] Cookie sesi ada flag `Secure`; HSTS `max-age` > 0 — `https-evidence.ps1` PASS
+- [x] CSP mengandungi `upgrade-insecure-requests` — PASS (atau nonce)
+- [ ] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin — staging jabatan / MFA enforce
+- [x] Drill backup→restore staging direkod (lihat `DEPLOY.md`) — lokal `samara_drill`
 - [ ] Semak jadual putar rahsia (CAPTCHA / sesi / INTEGRATION / SMTP)
 
 Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.

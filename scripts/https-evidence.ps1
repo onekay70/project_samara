@@ -2,7 +2,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/https-evidence.ps1 -BaseUrl https://staging.example
 param(
   [Parameter(Mandatory = $true)][string]$BaseUrl,
-  [string]$OutDir = $(if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { "backups" })
+  [string]$OutDir = $(if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { "backups" }),
+  [switch]$SkipCertCheck
 )
 $ErrorActionPreference = "Stop"
 $BaseUrl = $BaseUrl.TrimEnd('/')
@@ -10,15 +11,17 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $out = Join-Path $OutDir "evidence-https-$stamp.md"
 
-function Get-Head([string]$url) {
-  try {
-    $r = Invoke-WebRequest -Uri $url -Method Head -MaximumRedirection 0 -TimeoutSec 20 -UseBasicParsing -ErrorAction SilentlyContinue
-    if (-not $r) { $r = Invoke-WebRequest -Uri $url -Method Get -TimeoutSec 20 -UseBasicParsing }
-    return $r
-  } catch {
-    if ($_.Exception.Response) { return $_.Exception.Response }
-    throw
-  }
+if ($SkipCertCheck) {
+  # PS 5.1 / Core: abaikan ralat sijil self-signed untuk bukti lokal
+  add-type @"
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+public class TrustAll : ICertificatePolicy {
+  public bool CheckValidationResult(ServicePoint s, X509Certificate c, WebRequest r, int p) { return true; }
+}
+"@ -ErrorAction SilentlyContinue
+  [System.Net.ServicePointManager]::CertificatePolicy = New-Object TrustAll
+  [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 }
 
 $isHttps = $BaseUrl -match '^https://'

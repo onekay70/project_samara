@@ -60,8 +60,12 @@ Kemudian lengkapkan senario C manual dalam [`UAT_GOV.md`](UAT_GOV.md) (SoD, dual
 
 ### Langkah 2 — Bukti HTTPS
 
+**Lokal (self-signed):** `prep-local-https.ps1` → boot `SESSION_SECURE` + `node scripts/local-https-proxy.mjs` →  
+`https-evidence.ps1 -BaseUrl https://127.0.0.1:3443 -SkipCertCheck` (atau `boot-https-local.ps1`).
+
+**Staging jabatan:**
+
 ```powershell
-# Ganti URL staging sebenar:
 powershell -ExecutionPolicy Bypass -File scripts/https-evidence.ps1 -BaseUrl https://staging.contoh.gov.my
 # Output → backups/evidence-https-*.md
 ```

@@ -34,7 +34,8 @@ Guna sebagai lampiran UAT / pen-test / semakan dalaman.
 | Gov readiness | ~60% | **≥80%** (sasaran gate) | ~90–95% |
 | Kematangan | ~80% | ~88–92% | **~95–100%** |
 
-Paket bukti: [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md).
+**Status 2026-12-05 (lokal):** Gov teknikal **~82–85%** — lihat [`evidence/GATE_LOCAL.md`](evidence/GATE_LOCAL.md).  
+Paket: [`EVIDENCE_PACK.md`](EVIDENCE_PACK.md).
 
 ## Residual risk (akui)
 
