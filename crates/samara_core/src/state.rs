@@ -5,7 +5,7 @@ use tokio::sync::broadcast;
 use crate::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    services::{modules::ModuleFlags, Mailer},
+    services::{modules::ModuleFlags, oidc::OidcRuntime, Mailer},
 };
 
 #[derive(Clone)]
@@ -26,4 +26,6 @@ pub struct AppState {
     pub app_name: String,
     /// Bendera enable/disable modul (runtime).
     pub modules: ModuleFlags,
+    /// OIDC SSO (Fasa O) — `None` = dinyahaktif.
+    pub oidc: Option<Arc<OidcRuntime>>,
 }

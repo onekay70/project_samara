@@ -44,6 +44,7 @@ const DICT = {
     'login.captcha':     'Pengesahan Keselamatan',
     'login.captcha_ph':  'Jawapan',
     'login.submit':      'Log Masuk',
+    'login.sso':         'Log masuk dengan SSO',
     'login.forgot':      'Lupa kata laluan?',
     'login.register':    'Daftar akaun',
 
@@ -120,6 +121,7 @@ const DICT = {
     'login.captcha':     'Security Check',
     'login.captcha_ph':  'Answer',
     'login.submit':      'Log In',
+    'login.sso':         'Sign in with SSO',
     'login.forgot':      'Forgot password?',
     'login.register':    'Register account',
 

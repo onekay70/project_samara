@@ -142,6 +142,7 @@ impl TestApp {
             trust_proxy: false,
             app_name: DEFAULT_APP_NAME.into(),
             modules,
+            oidc: None,
         };
         let cfg = AppConfig {
             secure: false,

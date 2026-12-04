@@ -45,10 +45,17 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(handlers::auth::get_profile).patch(handlers::auth::update_profile),
         );
 
+    // ==== OIDC SSO (404 jika dinyahaktif) ====
+    let oidc = Router::new()
+        .route("/auth/oidc/start", get(handlers::oidc::start))
+        .route("/auth/oidc/callback", get(handlers::oidc::callback))
+        .route_layer(middleware::from_fn_with_state(state.clone(), login_rate_limit));
+
     register
         .merge(login)
         .merge(forgot)
         .merge(change_pw)
         .merge(captcha)
         .merge(misc)
+        .merge(oidc)
 }

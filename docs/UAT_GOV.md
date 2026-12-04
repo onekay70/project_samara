@@ -46,14 +46,21 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 2. Setiap orang cipta rekod → senarai/CSV/get/patch/delete hanya nampak unit sendiri (silang unit → 404).
 3. Pegawai tanpa jabatan → hanya rekod sendiri.
 4. Super Admin nampak semua.
-5. **SSO:** belum aktif — semak placeholder `OIDC_*` dalam `.env.example` / `DEPLOY.md` sahaja.
+5. **SSO off:** tanpa env OIDC, `/login` tiada butang SSO; `/auth/oidc/start` → 404.
+
+## Senario 7 — Fasa O (OIDC SSO)
+
+1. Tetapkan keempat-empat `OIDC_*` + redirect sepadan IdP staging; boot log “OIDC discovery”.
+2. `/login` papar **Log masuk dengan SSO** → authorize IdP → callback → sesi `/api/auth/me` OK; audit `LOGIN` `via=OIDC`.
+3. Akaun sedia ada (emel sama) dipaut `oidc_sub`; login SSO seterusnya guna sub.
+4. Emel belum verified / state rosak → redirect `/login?ralat=…`.
+5. Kosongkan env OIDC → tiada butang; start → 404.
 
 ## Senario 5 — Fasa M (bilingual / e-surat / a11y)
 
 1. `/login` + registry/wizard/audit/pengguna: butang BM/EN → chrome bertukar (bukan sel jadual JS).
 2. Skip-link pada Letterhead, Dashboard admin, Emel, MFA, Lookup.
 3. Surat: **Kod sah** 16 hex; `GET /api/registry/{kod}/surat/{id}/verify?sig=…` → `valid:true`; sig palsu → `valid:false`.
-4. SSO penuh masih luar skop (placeholder env sahaja — Senario 6).
 
 ## Senario 4 — Fasa L (ops)
 
@@ -75,6 +82,7 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | BM/EN chrome rasmi (login/registry/audit) | Ya |
 | Kod sah surat + verify API | Ya |
 | Skop jabatan registry (unit / sendiri / super) | Ya |
+| OIDC SSO opt-in (atau N/A jika dinyahaktif) | Ya / N/A |
 | Lampiran auth + magic-bytes | Ya |
 | Skip-link / fokus / Esc | Ya |
 | HTTPS staging (jika dalam skop) | Ya / N/A |

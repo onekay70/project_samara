@@ -8,6 +8,7 @@ pub mod module_presets;
 pub mod module_registry;
 pub mod modules;
 pub mod notifications;
+pub mod oidc;
 pub mod password_gen;
 pub mod rbac;
 pub mod retention;

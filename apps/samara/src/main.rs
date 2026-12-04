@@ -21,6 +21,7 @@ use samara_core::{
     run_app_migrations, run_migrations,
     services::{
         modules::{self, ModuleSpec},
+        oidc::{OidcRuntime, OidcSettings},
         session_store, Mailer,
     },
     state::AppState,
@@ -303,6 +304,22 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
+    let oidc = match OidcSettings::from_env() {
+        Ok(None) => {
+            tracing::info!("OIDC SSO dinyahaktif (env kosong).");
+            None
+        }
+        Ok(Some(settings)) => {
+            tracing::info!(issuer = %settings.issuer, "OIDC discovery…");
+            Some(Arc::new(
+                OidcRuntime::discover(settings)
+                    .await
+                    .context("OIDC discovery gagal")?,
+            ))
+        }
+        Err(e) => anyhow::bail!("{e}"),
+    };
+
     let state = AppState {
         db,
         login_limiter: Arc::new(RateLimiter::new(10, 60)),
@@ -317,6 +334,7 @@ async fn main() -> anyhow::Result<()> {
         trust_proxy,
         app_name: app_name.clone(),
         modules: module_flags,
+        oidc,
     };
 
     let cfg = AppConfig {

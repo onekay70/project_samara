@@ -112,8 +112,11 @@ Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + 
 - Medan `users.jabatan` (profil) menapis rekod registry: Super (`*`) nampak semua; unit sama nampak rekod pencipta seunit; **tiada jabatan** → rekod sendiri sahaja.
 - Letterhead `org_letterhead.jabatan` ialah teks kop surat — **bukan** skop akses.
 
-### SSO / OIDC readiness (Fasa N — belum aktif)
+### SSO / OIDC (Fasa O)
 
-- Log masuk kata laluan + CAPTCHA kekal lalai.
-- Placeholder env: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_SCOPES` (lihat `.env.example`).
-- Integrasi IdP kemudian: map claims → `users` / `user_roles` (+ pilihan `jabatan`); jangan aktifkan sehingga library + UAT jabatan siap.
+- Lalai: log masuk kata laluan + CAPTCHA. SSO **opt-in** — aktif hanya jika keempat-empat env wajib diisi.
+- Env: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` (contoh `https://host/auth/oidc/callback`); pilihan `OIDC_SCOPES` (lalai `openid profile email`).
+- Aliran: Authorization Code + PKCE + state/nonce → paut/cipta `users.oidc_sub` → sesi SAMARA biasa.
+- Emel IdP wajib; jika `email_verified=false` ditolak. Akaun sedia ada dipaut bila emel sepadan dan `oidc_sub` masih kosong.
+- Butang SSO pada `/login` muncul hanya bila OIDC aktif. Laluan `/auth/oidc/start` & `/auth/oidc/callback` (rate-limit login).
+- UAT staging dengan IdP sebenar sebelum produksi; jangan campur sebahagian env (boot gagal).

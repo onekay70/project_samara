@@ -120,12 +120,18 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Skip-link: letterhead, dashboard, emel, MFA, lookup
 - [ ] Surat papar Kod sah; verify `?sig=` → valid true/false
 
-### Smoke Fasa N — skop jabatan + SSO readiness
+### Smoke Fasa N — skop jabatan
 
 - [ ] Pegawai Unit A tidak nampak / tidak boleh ubah rekod Unit B (404)
 - [ ] Tiada jabatan → hanya rekod sendiri; Super nampak semua
 - [ ] `GET /api/auth/me` pulangkan `jabatan`
-- [ ] `.env.example` ada `OIDC_*` dikomen; `DEPLOY.md` seksyen SSO readiness
+
+### Smoke Fasa O — OIDC SSO
+
+- [ ] Tanpa `OIDC_*`: `/auth/oidc/start` 404; login tiada butang SSO
+- [ ] Dengan IdP staging: start → callback → sesi; audit `via=OIDC`
+- [ ] Paut akaun emel sedia ada; emel unverified ditolak
+- [ ] `.env.example` + `DEPLOY.md` seksyen SSO Fasa O
 
 ### Smoke harden lampiran + a11y
 

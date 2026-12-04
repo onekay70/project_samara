@@ -12,6 +12,7 @@ pub mod mfa;
 pub mod module_wizard;
 pub mod modules;
 pub mod notifications;
+pub mod oidc;
 pub mod portal;
 pub mod portal_card;
 pub mod portal_settings;

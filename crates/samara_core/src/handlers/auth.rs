@@ -86,7 +86,7 @@ fn ua_of(headers: &HeaderMap) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn sess_err(e: impl std::fmt::Display) -> AppError {
+pub fn sess_err(e: impl std::fmt::Display) -> AppError {
     AppError::Internal(e.to_string())
 }
 
@@ -95,7 +95,7 @@ fn sess_err(e: impl std::fmt::Display) -> AppError {
 /// - Pegawai dalaman → dashboard domain
 /// - Peranan admin khas (`admin.akses`) → shell admin
 /// - Lain-lain (awam) → portal
-fn redirect_for_user(is_super: bool, is_pegawai: bool, is_admin: bool) -> &'static str {
+pub fn redirect_for_user(is_super: bool, is_pegawai: bool, is_admin: bool) -> &'static str {
     if is_super {
         "/admin/dashboard"
     } else if is_pegawai {
@@ -105,6 +105,24 @@ fn redirect_for_user(is_super: bool, is_pegawai: bool, is_admin: bool) -> &'stat
     } else {
         "/portal/dashboard"
     }
+}
+
+/// Cipta sesi log masuk (dikongsi password + OIDC).
+pub async fn establish_login_session(
+    session: &Session,
+    user_id: Uuid,
+    session_version: i32,
+) -> Result<(), AppError> {
+    session.cycle_id().await.map_err(sess_err)?;
+    session
+        .insert(SESSION_USER_ID, user_id)
+        .await
+        .map_err(sess_err)?;
+    session
+        .insert(SESSION_VERSION, session_version)
+        .await
+        .map_err(sess_err)?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------
@@ -544,15 +562,7 @@ pub async fn login(
 
     // Sesi baharu (cycle id → elak session fixation). Hanya identiti & versi
     // sesi disimpan; roles/status sentiasa dibaca terkini dari DB.
-    session.cycle_id().await.map_err(sess_err)?;
-    session
-        .insert(SESSION_USER_ID, row.id)
-        .await
-        .map_err(sess_err)?;
-    session
-        .insert(SESSION_VERSION, row.session_version)
-        .await
-        .map_err(sess_err)?;
+    establish_login_session(&session, row.id, row.session_version).await?;
 
     log_audit(
         &state.db,
