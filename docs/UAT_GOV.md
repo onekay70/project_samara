@@ -48,6 +48,13 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 4. Super Admin nampak semua.
 5. **SSO off:** tanpa env OIDC, `/login` tiada butang SSO; `/auth/oidc/start` → 404.
 
+## Senario 8 — Fasa P (retensi + jabatan UI)
+
+1. Modul dengan `retention_years`: senarai papar lajur Jabatan; Super boleh penapis jabatan.
+2. Rekod melebihi tempoh → lencana **Layak lupus**; penapis “Layak lupus sahaja” / `?lupus=1`.
+3. Super: **Retensi…** → dry-run → `confirm:LUPUS` soft-delete; Pegawai → 403 pada `/retention`.
+4. `allow_delete=false` kekal halang butang Padam; lupus retensi Super masih dibenarkan selepas tempoh.
+
 ## Senario 7 — Fasa O (OIDC SSO)
 
 1. Tetapkan keempat-empat `OIDC_*` + redirect sepadan IdP staging; boot log “OIDC discovery”.
@@ -83,6 +90,7 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 | Kod sah surat + verify API | Ya |
 | Skop jabatan registry (unit / sendiri / super) | Ya |
 | OIDC SSO opt-in (atau N/A jika dinyahaktif) | Ya / N/A |
+| Retensi layak-lupus + penapis jabatan | Ya |
 | Lampiran auth + magic-bytes | Ya |
 | Skip-link / fokus / Esc | Ya |
 | HTTPS staging (jika dalam skop) | Ya / N/A |

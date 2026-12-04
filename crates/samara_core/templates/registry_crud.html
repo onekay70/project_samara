@@ -69,7 +69,14 @@
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;" role="search">
         <label class="sr-only" for="cari">Cari rekod</label>
         <input type="search" id="cari" class="input" data-i18n-placeholder="reg.search" placeholder="Cari…" style="min-width:220px;" aria-controls="reg-table" />
+        <label class="sr-only" for="penapis-jabatan">Jabatan</label>
+        <input type="search" id="penapis-jabatan" class="input" data-i18n-placeholder="reg.jabatan_ph" placeholder="Jabatan…" style="min-width:140px;display:none;" aria-controls="reg-table" />
+        <label style="display:none;align-items:center;gap:6px;font-size:13px;" id="wrap-lupus">
+          <input type="checkbox" id="penapis-lupus" />
+          <span data-i18n="reg.lupus_only">Layak lupus sahaja</span>
+        </label>
         <button type="button" class="btn btn-secondary" id="btn-cari" data-i18n="common.search">Cari</button>
+        <button type="button" class="btn btn-ghost" id="btn-retensi" style="display:none;" data-i18n="reg.retention_btn">Retensi…</button>
         <span class="muted" aria-live="polite"><span data-i18n="reg.total">Jumlah:</span> <strong id="jumlah">0</strong></span>
       </div>
       <div class="table-wrap">

@@ -8,6 +8,7 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Fasa P** — retensi rekod (`layak_lupus`, penapis, dry-run/lupus Super); lajur + penapis jabatan pada registry.
 - **Fasa O** — OIDC SSO opt-in (PKCE + state/nonce); `users.oidc_sub`; `/auth/oidc/start|callback`; butang SSO pada login.
 - **Fasa N** — skop registry ikut `users.jabatan`; SSO/OIDC readiness (docs + env stubs).
 - **Fasa M** — bilingual lite (chrome rasmi), e-surat Kod sah (HMAC) + verify API, skip-link baki admin.

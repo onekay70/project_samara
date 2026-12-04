@@ -133,6 +133,13 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] Paut akaun emel sedia ada; emel unverified ditolak
 - [ ] `.env.example` + `DEPLOY.md` seksyen SSO Fasa O
 
+### Smoke Fasa P — retensi + jabatan UI
+
+- [ ] Senarai registry: lajur Jabatan; Super penapis jabatan
+- [ ] Modul ber-retensi: lencana layak lupus; `?lupus=1`
+- [ ] Super dry-run + purge `confirm:LUPUS`; Pegawai 403 `/retention`
+- [ ] Padam CRUD masih hormati `allow_delete=false`
+
 ### Smoke harden lampiran + a11y
 
 - [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)

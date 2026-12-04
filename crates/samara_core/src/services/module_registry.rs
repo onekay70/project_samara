@@ -125,7 +125,7 @@ pub struct GovernanceSpec {
     /// Benarkan soft-delete. `false` = rekod rasmi (larang padam).
     #[serde(default = "default_true")]
     pub allow_delete: bool,
-    /// Tempoh simpan (tahun); paparan surat / meta.
+    /// Tempoh simpan (tahun); paparan + penapis/lupus Fasa P.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention_years: Option<u16>,
     /// Klasifikasi: TERBUKA | TERHAD | SULIT | RAHSIA.

@@ -17,8 +17,20 @@
   let fields = [];
   let modalOpener = null;
   let allowDelete = true;
+  let retentionYears = null;
+  let isSuper = false;
   const rowCache = new Map();
   const lookupCache = new Map();
+
+  function t(key, fallback) {
+    try {
+      if (window.samaraI18n && typeof window.samaraI18n.t === 'function') {
+        const v = window.samaraI18n.t(key);
+        if (v && v !== key) return v;
+      }
+    } catch (_) { /* ignore */ }
+    return fallback;
+  }
 
   function focusableIn(root) {
     if (!root) return [];
@@ -272,16 +284,50 @@
     return data;
   }
 
-  async function loadMeta() {
-    const r = await fetch('/api/registry/' + encodeURIComponent(kod) + '/meta', {
-      credentials: 'same-origin',
+  function colCount() {
+    return fields.length + 2; // jabatan + tindakan
+  }
+
+  function listQueryParams() {
+    const q = new URLSearchParams({
+      page: String(page),
+      per_page: String(perPage),
+      q: ($('cari')?.value || '').trim(),
     });
-    if (!r.ok) throw new Error('Gagal muat meta');
-    const d = await r.json();
+    if (isSuper) {
+      const j = ($('penapis-jabatan')?.value || '').trim();
+      if (j) q.set('jabatan', j);
+    }
+    if (retentionYears && $('penapis-lupus')?.checked) q.set('lupus', '1');
+    return q;
+  }
+
+  function syncCsvHref() {
+    const csv = $('btn-csv');
+    if (!csv) return;
+    const q = listQueryParams();
+    q.delete('page');
+    q.delete('per_page');
+    const qs = q.toString();
+    csv.href = '/api/registry/' + encodeURIComponent(kod) + '/export.csv' + (qs ? '?' + qs : '');
+  }
+
+  async function loadMeta() {
+    const [rMeta, rMe] = await Promise.all([
+      fetch('/api/registry/' + encodeURIComponent(kod) + '/meta', { credentials: 'same-origin' }),
+      fetch('/api/auth/me', { credentials: 'same-origin' }),
+    ]);
+    if (!rMeta.ok) throw new Error('Gagal muat meta');
+    const d = await rMeta.json();
+    if (rMe.ok) {
+      const me = await rMe.json();
+      isSuper = Array.isArray(me.permissions) && me.permissions.includes('*');
+    }
     fields = d.fields || [];
     $('reg-title').textContent = d.nama || kod;
     const g = d.governance;
     allowDelete = !(g && g.allow_delete === false);
+    retentionYears = g && g.retention_years ? Number(g.retention_years) : null;
     const sub = $('reg-sub');
     if (sub) {
       if (g && (g.sod || g.allow_delete === false || g.classification || g.retention_years)) {
@@ -294,27 +340,25 @@
       }
     }
     head.innerHTML = fields.map((f) => `<th>${esc(fieldLabel(f))}</th>`).join('')
+      + `<th>${esc(t('reg.jabatan', 'Jabatan'))}</th>`
       + '<th style="text-align:right">Tindakan</th>';
     const cetak = $('btn-cetak');
     if (cetak) cetak.href = '/registry/' + encodeURIComponent(kod) + '/cetak';
-    const csv = $('btn-csv');
-    if (csv) {
-      csv.href = '/api/registry/' + encodeURIComponent(kod) + '/export.csv';
-    }
+    if (isSuper && $('penapis-jabatan')) $('penapis-jabatan').style.display = '';
+    if (retentionYears && $('wrap-lupus')) $('wrap-lupus').style.display = 'inline-flex';
+    if (isSuper && retentionYears && $('btn-retensi')) $('btn-retensi').style.display = '';
+    syncCsvHref();
   }
 
   async function load(p) {
     page = p || page;
-    const q = new URLSearchParams({
-      page: String(page),
-      per_page: String(perPage),
-      q: $('cari').value.trim(),
-    });
+    const q = listQueryParams();
+    syncCsvHref();
     const r = await fetch('/api/registry/' + encodeURIComponent(kod) + '?' + q, {
       credentials: 'same-origin',
     });
     if (!r.ok) {
-      body.innerHTML = `<tr><td colspan="${fields.length + 1}"><div class="empty">Gagal memuat data.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="${colCount()}"><div class="empty">Gagal memuat data.</div></td></tr>`;
       return;
     }
     const d = await r.json();
@@ -332,7 +376,7 @@
       });
     }
     if (!d.data?.length) {
-      body.innerHTML = `<tr><td colspan="${fields.length + 1}"><div class="empty">Tiada rekod.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="${colCount()}"><div class="empty">Tiada rekod.</div></td></tr>`;
       return;
     }
     body.textContent = '';
@@ -349,10 +393,15 @@
         }
         return `<td>${esc(v ?? '—')}</td>`;
       }).join('');
+      const jab = row.created_by_jabatan || '—';
+      const badge = row.layak_lupus
+        ? ` <span class="muted" style="color:var(--danger,#b42318);font-weight:600;">[${esc(t('reg.lupus_badge', 'Layak lupus'))}]</span>`
+        : '';
       const delBtn = allowDelete
         ? `<button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}" aria-label="Padam rekod">Padam</button>`
         : '';
       tr.innerHTML = cells
+        + `<td>${esc(jab)}${badge}</td>`
         + `<td style="text-align:right">
             <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener" aria-label="Surat rekod">Surat</a>
             <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}?print=1" target="_blank" rel="noopener" aria-label="Cetak PDF rekod">PDF</a>
@@ -367,6 +416,55 @@
   $('btn-cari')?.addEventListener('click', () => load(1));
   $('cari')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); load(1); }
+  });
+  $('penapis-jabatan')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); load(1); }
+  });
+  $('penapis-lupus')?.addEventListener('change', () => load(1));
+  $('btn-retensi')?.addEventListener('click', async () => {
+    const prev = await fetch('/api/registry/' + encodeURIComponent(kod) + '/retention', {
+      credentials: 'same-origin',
+    });
+    const pj = await prev.json().catch(() => ({}));
+    if (!prev.ok) {
+      toast(pj.ralat || 'Gagal pratonton retensi', false);
+      return;
+    }
+    const n = pj.eligible ?? 0;
+    if (!confirm(`Pratonton retensi: ${n} rekod layak lupus (simpan ${pj.retention_years} thn).\n\nOK = dry-run; batalkan jika tidak mahu teruskan.`)) {
+      return;
+    }
+    const dry = await fetch('/api/registry/' + encodeURIComponent(kod) + '/retention', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: true }),
+    });
+    const dj = await dry.json().catch(() => ({}));
+    if (!dry.ok) {
+      toast(dj.ralat || 'Dry-run gagal', false);
+      return;
+    }
+    if (!dj.eligible) {
+      toast('Tiada rekod layak lupus', true);
+      return;
+    }
+    if (!confirm(`Dry-run: ${dj.eligible} rekod. Lupus (soft-delete) sekarang?\nTaip LUPUS akan dihantar.`)) {
+      return;
+    }
+    const run = await fetch('/api/registry/' + encodeURIComponent(kod) + '/retention', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: false, confirm: 'LUPUS' }),
+    });
+    const rj = await run.json().catch(() => ({}));
+    if (!run.ok) {
+      toast(rj.ralat || 'Lupus gagal', false);
+      return;
+    }
+    toast(`Dilupus: ${rj.purged ?? 0}`, true);
+    load(1);
   });
   modal?.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
   modal?.addEventListener('click', (e) => {

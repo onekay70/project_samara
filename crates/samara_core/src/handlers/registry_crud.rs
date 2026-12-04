@@ -8,10 +8,11 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use chrono::NaiveDate;
+use chrono::{Months, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sqlx::{Postgres, QueryBuilder, Row};
+use sqlx::{PgPool, Postgres, QueryBuilder, Row};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::{
@@ -58,6 +59,10 @@ pub struct ListQuery {
     pub page: i64,
     #[serde(default = "d_pp")]
     pub per_page: i64,
+    /// Penapis jabatan pencipta (Super Admin sahaja).
+    pub jabatan: Option<String>,
+    /// `true` / `1` → hanya rekod layak lupus (perlu `retention_years`).
+    pub lupus: Option<String>,
 }
 
 fn d_page() -> i64 {
@@ -65,6 +70,23 @@ fn d_page() -> i64 {
 }
 fn d_pp() -> i64 {
     20
+}
+
+fn query_flag_true(v: Option<&str>) -> bool {
+    matches!(
+        v.map(str::trim).map(|s| s.to_ascii_lowercase()).as_deref(),
+        Some("1") | Some("true") | Some("ya") | Some("yes")
+    )
+}
+
+fn retention_years_of(m: &ResolvedModule) -> Option<u16> {
+    m.governance.as_ref().and_then(|g| g.retention_years)
+}
+
+fn is_layak_lupus(created_at: chrono::DateTime<Utc>, years: u16) -> bool {
+    created_at
+        .checked_add_months(Months::new(u32::from(years) * 12))
+        .is_some_and(|due| due <= Utc::now())
 }
 
 async fn load_mod(state: &AppState, kod: &str) -> Result<ResolvedModule, AppError> {
@@ -108,6 +130,118 @@ fn push_jabatan_scope(qb: &mut QueryBuilder<Postgres>, u: &AuthUser) {
             qb.push(")");
         }
     }
+}
+
+/// Penapis jabatan (Fasa P) — Super Admin sahaja; diabaikan untuk lain.
+fn push_filter_jabatan(
+    qb: &mut QueryBuilder<Postgres>,
+    u: &AuthUser,
+    jabatan: Option<&str>,
+) {
+    if !u.is_super() {
+        return;
+    }
+    let Some(j) = jabatan.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    qb.push(
+        " AND EXISTS (SELECT 1 FROM users cu WHERE cu.id = created_by \
+         AND NULLIF(BTRIM(cu.jabatan), '') = ",
+    );
+    qb.push_bind(j.to_string());
+    qb.push(")");
+}
+
+/// Penapis layak lupus mengikut `created_at + retention_years`.
+fn push_filter_lupus(qb: &mut QueryBuilder<Postgres>, years: u16) {
+    qb.push(" AND created_at + (");
+    qb.push_bind(format!("{years} years"));
+    qb.push(")::interval <= NOW()");
+}
+
+fn push_search_needle(
+    qb: &mut QueryBuilder<Postgres>,
+    searchable: &[&FieldSpec],
+    needle: &str,
+) {
+    if searchable.is_empty() {
+        return;
+    }
+    qb.push(" AND (");
+    for (i, f) in searchable.iter().enumerate() {
+        if i > 0 {
+            qb.push(" OR ");
+        }
+        match f.field_type {
+            FieldType::Text
+            | FieldType::Textarea
+            | FieldType::Url
+            | FieldType::Lookup
+            | FieldType::Select
+            | FieldType::Integer
+            | FieldType::Decimal => {
+                qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
+                qb.push_bind(needle.to_string());
+                qb.push(" || '%'");
+            }
+            _ => {
+                let _ = qb.push("FALSE");
+            }
+        }
+    }
+    qb.push(")");
+}
+
+async fn enrich_registry_rows(
+    db: &PgPool,
+    rows: &mut [Value],
+    retention_years: Option<u16>,
+) -> Result<(), AppError> {
+    let mut ids: Vec<Uuid> = Vec::new();
+    for row in rows.iter() {
+        if let Some(id) = row
+            .get("created_by")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+        {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    let mut jab_map: HashMap<Uuid, Option<String>> = HashMap::new();
+    if !ids.is_empty() {
+        let fetched: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT id, NULLIF(BTRIM(jabatan), '') FROM users WHERE id = ANY($1)",
+        )
+        .bind(&ids)
+        .fetch_all(db)
+        .await?;
+        for (id, j) in fetched {
+            jab_map.insert(id, j);
+        }
+    }
+    for row in rows.iter_mut() {
+        let Some(obj) = row.as_object_mut() else {
+            continue;
+        };
+        let cb = obj
+            .get("created_by")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok());
+        let jab = cb.and_then(|id| jab_map.get(&id).cloned()).flatten();
+        obj.insert("created_by_jabatan".into(), json!(jab));
+
+        let layak = match (retention_years, obj.get("created_at").and_then(|v| v.as_str())) {
+            (Some(y), Some(ts)) => chrono::DateTime::parse_from_rfc3339(ts)
+                .ok()
+                .map(|dt| is_layak_lupus(dt.with_timezone(&Utc), y))
+                .unwrap_or(false),
+            _ => false,
+        };
+        obj.insert("layak_lupus".into(), json!(layak));
+    }
+    Ok(())
 }
 
 fn col_list(fields: &[FieldSpec]) -> String {
@@ -331,6 +465,8 @@ pub async fn letter_verify(
 #[derive(Debug, Deserialize)]
 pub struct ExportQuery {
     pub q: Option<String>,
+    pub jabatan: Option<String>,
+    pub lupus: Option<String>,
 }
 
 /// GET /api/registry/:kod/export.csv
@@ -349,6 +485,13 @@ pub async fn export_csv(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
+    let years = retention_years_of(&m);
+    let want_lupus = query_flag_true(q.lupus.as_deref());
+    if want_lupus && years.is_none() {
+        return Err(AppError::BadRequest(
+            "Modul tiada governance.retention_years — penapis lupus tidak sah.".into(),
+        ));
+    }
 
     let cols = col_list(&m.fields);
     let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -356,34 +499,39 @@ pub async fn export_csv(
         m.table_name
     ));
     if let Some(ref n) = needle {
-        if !searchable.is_empty() {
-            list_qb.push(" AND (");
-            for (i, f) in searchable.iter().enumerate() {
-                if i > 0 {
-                    list_qb.push(" OR ");
-                }
-                list_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
-                list_qb.push_bind(n.clone());
-                list_qb.push(" || '%'");
-            }
-            list_qb.push(")");
-        }
+        push_search_needle(&mut list_qb, &searchable, n);
     }
     push_jabatan_scope(&mut list_qb, &u);
+    push_filter_jabatan(&mut list_qb, &u, q.jabatan.as_deref());
+    if want_lupus {
+        if let Some(y) = years {
+            push_filter_lupus(&mut list_qb, y);
+        }
+    }
     list_qb.push(" ORDER BY updated_at DESC LIMIT 5000");
 
     let rows = list_qb.build().fetch_all(&s.db).await?;
+    let mut data = Vec::with_capacity(rows.len());
+    for row in &rows {
+        data.push(row_to_json(row, &m.fields)?);
+    }
+    enrich_registry_rows(&s.db, &mut data, years).await?;
+
     let mut out = String::from("\u{FEFF}"); // BOM Excel
     let mut header = vec!["id".to_string()];
     for f in &m.fields {
         header.push(f.display_label().to_string());
     }
-    header.extend(["created_at".into(), "updated_at".into()]);
+    header.extend([
+        "jabatan".into(),
+        "layak_lupus".into(),
+        "created_at".into(),
+        "updated_at".into(),
+    ]);
     out.push_str(&header.join(","));
     out.push('\n');
 
-    for row in rows {
-        let v = row_to_json(&row, &m.fields)?;
+    for v in data {
         let mut cells = Vec::with_capacity(header.len());
         cells.push(csv_cell(v["id"].as_str().unwrap_or("")));
         for f in &m.fields {
@@ -402,6 +550,14 @@ pub async fn export_csv(
             };
             cells.push(csv_cell(&cell));
         }
+        cells.push(csv_cell(
+            v["created_by_jabatan"].as_str().unwrap_or(""),
+        ));
+        cells.push(csv_cell(if v["layak_lupus"].as_bool() == Some(true) {
+            "Ya"
+        } else {
+            "Tidak"
+        }));
         cells.push(csv_cell(v["created_at"].as_str().unwrap_or("")));
         cells.push(csv_cell(v["updated_at"].as_str().unwrap_or("")));
         out.push_str(&cells.join(","));
@@ -546,6 +702,13 @@ pub async fn list(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string());
+    let years = retention_years_of(&m);
+    let want_lupus = query_flag_true(q.lupus.as_deref());
+    if want_lupus && years.is_none() {
+        return Err(AppError::BadRequest(
+            "Modul tiada governance.retention_years — penapis lupus tidak sah.".into(),
+        ));
+    }
 
     let searchable: Vec<&FieldSpec> = m.fields.iter().filter(|f| f.searchable).collect();
     let cols = col_list(&m.fields);
@@ -556,33 +719,15 @@ pub async fn list(
         m.table_name
     ));
     if let Some(ref n) = needle {
-        if !searchable.is_empty() {
-            count_qb.push(" AND (");
-            for (i, f) in searchable.iter().enumerate() {
-                if i > 0 {
-                    count_qb.push(" OR ");
-                }
-                match f.field_type {
-                    FieldType::Text
-                    | FieldType::Textarea
-                    | FieldType::Url
-                    | FieldType::Lookup
-                    | FieldType::Select
-                    | FieldType::Integer
-                    | FieldType::Decimal => {
-                        count_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
-                        count_qb.push_bind(n.clone());
-                        count_qb.push(" || '%'");
-                    }
-                    _ => {
-                        let _ = count_qb.push("FALSE");
-                    }
-                }
-            }
-            count_qb.push(")");
-        }
+        push_search_needle(&mut count_qb, &searchable, n);
     }
     push_jabatan_scope(&mut count_qb, &u);
+    push_filter_jabatan(&mut count_qb, &u, q.jabatan.as_deref());
+    if want_lupus {
+        if let Some(y) = years {
+            push_filter_lupus(&mut count_qb, y);
+        }
+    }
     let (total,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
 
     let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -590,33 +735,15 @@ pub async fn list(
         m.table_name
     ));
     if let Some(ref n) = needle {
-        if !searchable.is_empty() {
-            list_qb.push(" AND (");
-            for (i, f) in searchable.iter().enumerate() {
-                if i > 0 {
-                    list_qb.push(" OR ");
-                }
-                match f.field_type {
-                    FieldType::Text
-                    | FieldType::Textarea
-                    | FieldType::Url
-                    | FieldType::Lookup
-                    | FieldType::Select
-                    | FieldType::Integer
-                    | FieldType::Decimal => {
-                        list_qb.push(format!("COALESCE({}::text,'') ILIKE '%' || ", f.name));
-                        list_qb.push_bind(n.clone());
-                        list_qb.push(" || '%'");
-                    }
-                    _ => {
-                        let _ = list_qb.push("FALSE");
-                    }
-                }
-            }
-            list_qb.push(")");
-        }
+        push_search_needle(&mut list_qb, &searchable, n);
     }
     push_jabatan_scope(&mut list_qb, &u);
+    push_filter_jabatan(&mut list_qb, &u, q.jabatan.as_deref());
+    if want_lupus {
+        if let Some(y) = years {
+            push_filter_lupus(&mut list_qb, y);
+        }
+    }
     list_qb.push(" ORDER BY updated_at DESC LIMIT ");
     list_qb.push_bind(pp);
     list_qb.push(" OFFSET ");
@@ -627,6 +754,7 @@ pub async fn list(
     for row in &rows {
         data.push(row_to_json(row, &m.fields)?);
     }
+    enrich_registry_rows(&s.db, &mut data, years).await?;
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({
         "data": data,
@@ -657,7 +785,122 @@ pub async fn get_one(
         .fetch_optional(&s.db)
         .await?
         .ok_or(AppError::NotFound)?;
-    Ok(Json(row_to_json(&row, &m.fields)?))
+    let mut data = vec![row_to_json(&row, &m.fields)?];
+    enrich_registry_rows(&s.db, &mut data, retention_years_of(&m)).await?;
+    Ok(Json(data.remove(0)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RetentionPurgeBody {
+    #[serde(default)]
+    pub dry_run: bool,
+    pub confirm: Option<String>,
+}
+
+/// GET /api/registry/:kod/retention — pratonton rekod layak lupus (Super).
+pub async fn retention_preview(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(kod): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    if !u.is_super() {
+        return Err(AppError::Forbidden);
+    }
+    let m = load_mod(&s, &kod).await?;
+    authorize_read(&u, &m)?;
+    let years = retention_years_of(&m).ok_or_else(|| {
+        AppError::BadRequest("Modul tiada governance.retention_years.".into())
+    })?;
+
+    let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut count_qb, years);
+    let (eligible,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
+
+    let mut sample_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT id::text FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut sample_qb, years);
+    sample_qb.push(" ORDER BY created_at ASC LIMIT 10");
+    let sample: Vec<(String,)> = sample_qb.build_query_as().fetch_all(&s.db).await?;
+
+    Ok(Json(json!({
+        "kod": m.kod,
+        "retention_years": years,
+        "allow_delete": m.governance.as_ref().map(|g| g.allow_delete).unwrap_or(true),
+        "eligible": eligible,
+        "sample_ids": sample.into_iter().map(|r| r.0).collect::<Vec<_>>(),
+    })))
+}
+
+/// POST /api/registry/:kod/retention/purge — dry-run atau soft-delete layak lupus (Super).
+pub async fn retention_purge(
+    State(s): State<AppState>,
+    u: AuthUser,
+    ctx: ClientCtx,
+    Path(kod): Path<String>,
+    Json(body): Json<RetentionPurgeBody>,
+) -> Result<Json<Value>, AppError> {
+    if !u.is_super() {
+        return Err(AppError::Forbidden);
+    }
+    let m = load_mod(&s, &kod).await?;
+    authorize_write(&u, &m)?;
+    let years = retention_years_of(&m).ok_or_else(|| {
+        AppError::BadRequest("Modul tiada governance.retention_years.".into())
+    })?;
+
+    let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut count_qb, years);
+    let (eligible,): (i64,) = count_qb.build_query_as().fetch_one(&s.db).await?;
+
+    if body.dry_run {
+        return Ok(Json(json!({
+            "dry_run": true,
+            "eligible": eligible,
+            "purged": 0,
+            "retention_years": years,
+        })));
+    }
+
+    if body.confirm.as_deref() != Some("LUPUS") {
+        return Err(AppError::BadRequest(
+            "Sahkan dengan confirm:\"LUPUS\" (atau dry_run:true).".into(),
+        ));
+    }
+
+    let mut del_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
+        "UPDATE {} SET deleted_at = NOW(), updated_at = NOW() WHERE deleted_at IS NULL",
+        m.table_name
+    ));
+    push_filter_lupus(&mut del_qb, years);
+    let purged = del_qb.build().execute(&s.db).await?.rows_affected();
+
+    log_audit(
+        &s.db,
+        Some(u.id),
+        Some(&u.nama_penuh),
+        "RETENTION_PURGE",
+        &m.kod,
+        Some(&m.table_name),
+        Some(&format!("purged={purged}; years={years}")),
+        Some(&ctx.ip),
+        ctx.ua.as_deref(),
+    )
+    .await;
+
+    Ok(Json(json!({
+        "dry_run": false,
+        "eligible": eligible,
+        "purged": purged,
+        "retention_years": years,
+    })))
 }
 
 pub async fn create(

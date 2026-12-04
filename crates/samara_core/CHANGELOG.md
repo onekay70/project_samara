@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa P: `layak_lupus` + `created_by_jabatan` pada list/get/CSV; penapis `?lupus=` / `?jabatan=`; `GET|POST /api/registry/:kod/retention` (Super, confirm `LUPUS`).
 - Fasa O: OIDC Authorization Code + PKCE (`openidconnect`); migrasi `oidc_sub`; start/callback; paut/cipta akaun; sesi SAMARA; butang SSO bila env aktif.
 - Fasa N: skop rekod registry ikut `users.jabatan` (super bypass; tiada jabatan → sendiri); `jabatan` pada `/api/auth/me`; SSO readiness docs + `OIDC_*` stubs.
 - Fasa M: bilingual lite BM/EN (login + chrome registry/wizard/audit/pengguna); e-surat `Kod sah` HMAC + `GET …/surat/:id/verify`; skip-link letterhead/dashboard/emel/MFA/lookup.

@@ -74,6 +74,11 @@ const DICT = {
 
     'reg.sub':           'Modul registry — CRUD bersama (carian, paginasi, soft-delete).',
     'reg.search':        'Cari…',
+    'reg.jabatan_ph':    'Jabatan…',
+    'reg.jabatan':       'Jabatan',
+    'reg.lupus_only':    'Layak lupus sahaja',
+    'reg.lupus_badge':   'Layak lupus',
+    'reg.retention_btn': 'Retensi…',
     'reg.total':         'Jumlah:',
     'reg.modal_new':     'Rekod baharu',
     'reg.modal_edit':    'Kemaskini rekod',
@@ -149,6 +154,11 @@ const DICT = {
 
     'reg.sub':           'Registry module — shared CRUD (search, pagination, soft-delete).',
     'reg.search':        'Search…',
+    'reg.jabatan_ph':    'Department…',
+    'reg.jabatan':       'Department',
+    'reg.lupus_only':    'Eligible for disposal only',
+    'reg.lupus_badge':   'Due for disposal',
+    'reg.retention_btn': 'Retention…',
     'reg.total':         'Total:',
     'reg.modal_new':     'New record',
     'reg.modal_edit':    'Edit record',

@@ -120,3 +120,10 @@ Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + 
 - Emel IdP wajib; jika `email_verified=false` ditolak. Akaun sedia ada dipaut bila emel sepadan dan `oidc_sub` masih kosong.
 - Butang SSO pada `/login` muncul hanya bila OIDC aktif. Laluan `/auth/oidc/start` & `/auth/oidc/callback` (rate-limit login).
 - UAT staging dengan IdP sebenar sebelum produksi; jangan campur sebahagian env (boot gagal).
+- Logout IdP (RP-initiated / end_session) belum disokong — log keluar SAMARA sahaja.
+
+### Retensi rekod registry (Fasa P)
+
+- `governance.retention_years` → penapis/lencana **layak lupus**; Super: `GET|POST /api/registry/:kod/retention` (dry-run atau `confirm:"LUPUS"` soft-delete).
+- Padam biasa masih hormati `allow_delete`; lupus retensi ialah tindakan Super selepas tempoh.
+- Penapis `?jabatan=` (Super) pada list/CSV.
