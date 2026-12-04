@@ -64,7 +64,9 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 3. Setiap pegawai cipta aset inventori + aduan (sebagai pengurus).
 4. Pegawai A **tidak** nampak aset/aduan Unit B (list total); Super nampak semua.
 5. Dokumen AWAM+AKTIF masih nampak merentas unit; DALAMAN ikut skop.
-6. Ikut `docs/STAGING.md` smoke order sebelum promote.
+6. `/admin/letterhead`: simpan override unit — surat rekod pencipta Unit X guna prefix/kop unit.
+7. Dokumen: muat naik PDF sebenar (bukan URL sahaja) → pautan `/api/dokumen/fail/…` berfungsi selepas login.
+8. Ikut `docs/STAGING.md` smoke order sebelum promote. Playwright: `e2e/tests/jabatan-scope.spec.ts` (env `E2E_PEGAWAI_A_*` / `E2E_PEGAWAI_B_*`).
 
 ## Senario 7 — Fasa O (OIDC SSO)
 

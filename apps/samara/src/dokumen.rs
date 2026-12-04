@@ -1,10 +1,12 @@
 //! Dokumen / fail — pegawai urus; awam baca skop AWAM+AKTIF.
+//! Sokong pautan luaran **atau** muat naik fail sebenar (`UPLOAD_DIR/dokumen`).
 
 use axum::{
-    extract::{Path, Query, State},
-    http::StatusCode,
-    response::Html,
-    routing::get,
+    body::Body,
+    extract::{Multipart, Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
     Json, Router,
 };
 use chrono::{DateTime, Utc};
@@ -18,6 +20,7 @@ use samara_core::{
     error::AppError,
     middleware::{audit_admin, AuthUser, ClientCtx, PageUser},
     services::modules,
+    services::uploads,
     services::validation::validate_public_url_opt,
     state::AppState,
 };
@@ -92,6 +95,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/dokumen", get(page))
         .route("/api/dokumen", get(list).post(create))
+        .route("/api/dokumen/upload", post(upload_file))
+        .route("/api/dokumen/fail/:nama", get(download_file))
         .route(
             "/api/dokumen/:id",
             get(get_one).patch(update).delete(delete),
@@ -123,6 +128,47 @@ fn is_pengurus(u: &AuthUser) -> bool {
 }
 fn boleh_baca(u: &AuthUser) -> bool {
     u.can(perms::LIHAT) || u.can(perms::URUS) || u.is_super()
+}
+
+/// Normalisasi fail_nama/fail_url: jika fail_nama ialah nama tersimpan, pastikan URL muat turun dalaman.
+fn resolve_fail_fields(
+    fail_nama: Option<&str>,
+    fail_url: Option<&str>,
+) -> Result<(Option<String>, Option<String>), AppError> {
+    let nama = fail_nama.map(str::trim).filter(|s| !s.is_empty());
+    let url_raw = fail_url.map(str::trim).filter(|s| !s.is_empty());
+
+    if let Some(n) = nama {
+        if uploads::looks_like_stored(n) {
+            let url = format!("/api/dokumen/fail/{n}");
+            return Ok((Some(n.to_string()), Some(url)));
+        }
+    }
+
+    let url = match url_raw {
+        Some(u) if u.starts_with("/api/dokumen/fail/") => {
+            let stored = u.trim_start_matches("/api/dokumen/fail/");
+            uploads::validate_stored_name(stored).map_err(AppError::BadRequest)?;
+            Some(format!("/api/dokumen/fail/{stored}"))
+        }
+        Some(u) => validate_public_url_opt(Some(u), allow_http_local())?,
+        None => None,
+    };
+
+    Ok((nama.map(str::to_string), url))
+}
+
+fn stored_from_row(fail_nama: Option<&str>, fail_url: Option<&str>) -> Option<String> {
+    if let Some(n) = fail_nama.filter(|s| uploads::looks_like_stored(s)) {
+        return Some(n.to_string());
+    }
+    if let Some(u) = fail_url.filter(|s| s.starts_with("/api/dokumen/fail/")) {
+        let stored = u.trim_start_matches("/api/dokumen/fail/");
+        if uploads::looks_like_stored(stored) {
+            return Some(stored.to_string());
+        }
+    }
+    None
 }
 
 async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<String>, AppError> {
@@ -231,6 +277,122 @@ async fn get_one(
     Ok(Json(row))
 }
 
+/// POST /api/dokumen/upload — multipart `file`.
+async fn upload_file(
+    State(s): State<AppState>,
+    me: AuthUser,
+    mut multipart: Multipart,
+) -> Result<Json<Value>, AppError> {
+    gate(&s).await?;
+    me.require(perms::URUS)?;
+
+    let mut file_name: Option<String> = None;
+    let mut bytes: Option<Vec<u8>> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| AppError::BadRequest(format!("multipart rosak: {e}")))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "file" {
+            file_name = field
+                .file_name()
+                .map(|s| s.to_string())
+                .filter(|s| !s.is_empty());
+            let data = field
+                .bytes()
+                .await
+                .map_err(|e| AppError::BadRequest(format!("fail: {e}")))?;
+            bytes = Some(data.to_vec());
+        }
+    }
+
+    let original = file_name.unwrap_or_else(|| "fail.bin".into());
+    let data = bytes.ok_or_else(|| AppError::BadRequest("fail wajib".into()))?;
+    let stored = uploads::save_dokumen_file(&original, &data)
+        .await
+        .map_err(AppError::BadRequest)?;
+
+    Ok(Json(json!({
+        "value": stored,
+        "nama": uploads::display_name(&stored),
+        "url": format!("/api/dokumen/fail/{stored}"),
+    })))
+}
+
+/// GET /api/dokumen/fail/:nama — muat turun (auth + skop).
+async fn download_file(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(nama): Path<String>,
+) -> Result<Response, AppError> {
+    gate(&s).await?;
+    if !boleh_baca(&u) {
+        return Err(AppError::Forbidden);
+    }
+    uploads::validate_stored_name(&nama).map_err(AppError::BadRequest)?;
+
+    // Pastikan fail dirujuk oleh sekurang-kurangnya satu rekod yang boleh dibaca.
+    let awam_only = !is_pengurus(&u);
+    let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, is_pengurus(&u));
+    let (own, oid, unit, jab) = samara_core::services::jabatan_scope::scope_binds(&scope);
+    let url_path = format!("/api/dokumen/fail/{nama}");
+    let allowed: Option<(i32,)> = sqlx::query_as(
+        r#"SELECT 1 FROM dokumen
+           WHERE (fail_nama = $1 OR fail_url = $2)
+             AND (
+               (skop = 'AWAM' AND status = 'AKTIF')
+               OR (
+                 NOT $3
+                 AND (
+                   (NOT $4 AND NOT $6)
+                   OR ($4 AND created_by = $5)
+                   OR ($6 AND EXISTS (
+                     SELECT 1 FROM users cu WHERE cu.id = created_by
+                       AND NULLIF(BTRIM(cu.jabatan), '') = $7))
+                 )
+               )
+             )
+           LIMIT 1"#,
+    )
+    .bind(&nama)
+    .bind(&url_path)
+    .bind(awam_only)
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
+    .fetch_optional(&s.db)
+    .await?;
+    if allowed.is_none() {
+        // Fail baru dimuat naik (belum dikait) — hanya pengurus boleh ambil sementara.
+        if !is_pengurus(&u) {
+            return Err(AppError::NotFound);
+        }
+    }
+
+    let path = uploads::dokumen_absolute_path(&nama).map_err(AppError::BadRequest)?;
+    let data = tokio::fs::read(&path)
+        .await
+        .map_err(|_| AppError::NotFound)?;
+    let disp = uploads::display_name(&nama);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!(
+            "attachment; filename=\"{}\"",
+            disp.replace('"', "")
+        ))
+        .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    Ok((StatusCode::OK, headers, Body::from(data)).into_response())
+}
+
 async fn create(
     State(s): State<AppState>,
     me: AuthUser,
@@ -258,7 +420,9 @@ async fn create(
         .unwrap_or("DRAF");
     validate_status(status)?;
 
-    let fail_url = validate_public_url_opt(p.fail_url.as_deref(), allow_http_local())?;
+    let (fail_nama, fail_url) =
+        resolve_fail_fields(p.fail_nama.as_deref(), p.fail_url.as_deref())?;
+
     let row: Rekod = sqlx::query_as(
         r#"INSERT INTO dokumen (tajuk, keterangan, fail_nama, fail_url, skop, status, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -266,7 +430,7 @@ async fn create(
     )
     .bind(&tajuk)
     .bind(p.keterangan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(p.fail_nama.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(fail_nama.as_deref())
     .bind(fail_url.as_deref())
     .bind(skop).bind(status).bind(me.id)
     .fetch_one(&s.db).await?;
@@ -300,14 +464,29 @@ async fn update(
         validate_status(st.trim())?;
     }
     let tajuk = p.tajuk.as_deref().map(clean).filter(|s| !s.is_empty());
-    let fail_url = validate_public_url_opt(p.fail_url.as_deref(), allow_http_local())?;
+
+    let prev: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT fail_nama, fail_url FROM dokumen WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((old_nama, old_url)) = prev else {
+        return Err(AppError::NotFound);
+    };
+
+    let fail_touch = p.fail_nama.is_some() || p.fail_url.is_some();
+    let (fail_nama, fail_url) = if fail_touch {
+        resolve_fail_fields(p.fail_nama.as_deref(), p.fail_url.as_deref())?
+    } else {
+        (None, None)
+    };
 
     let row: Option<Rekod> = sqlx::query_as(
         r#"UPDATE dokumen SET
              tajuk = COALESCE($2, tajuk),
              keterangan = COALESCE($3, keterangan),
-             fail_nama = COALESCE($4, fail_nama),
-             fail_url = COALESCE($5, fail_url),
+             fail_nama = CASE WHEN $8 THEN $4 ELSE fail_nama END,
+             fail_url = CASE WHEN $8 THEN $5 ELSE fail_url END,
              skop = COALESCE($6, skop),
              status = COALESCE($7, status),
              updated_at = NOW()
@@ -316,13 +495,25 @@ async fn update(
     )
     .bind(id).bind(tajuk.as_deref())
     .bind(p.keterangan.as_deref().map(str::trim))
-    .bind(p.fail_nama.as_deref().map(str::trim))
+    .bind(fail_nama.as_deref())
     .bind(fail_url.as_deref())
     .bind(p.skop.as_deref().map(str::trim))
     .bind(p.status.as_deref().map(str::trim))
+    .bind(fail_touch)
     .fetch_optional(&s.db).await?;
 
     let row = row.ok_or(AppError::NotFound)?;
+
+    if fail_touch {
+        let old_stored = stored_from_row(old_nama.as_deref(), old_url.as_deref());
+        let new_stored = stored_from_row(row.fail_nama.as_deref(), row.fail_url.as_deref());
+        if let Some(old) = old_stored {
+            if new_stored.as_deref() != Some(old.as_str()) {
+                uploads::delete_dokumen_stored(&old).await;
+            }
+        }
+    }
+
     audit_admin(
         &s,
         &me,
@@ -344,17 +535,21 @@ async fn delete(
 ) -> Result<StatusCode, AppError> {
     gate(&s).await?;
     me.require(perms::URUS)?;
-    let prev: Option<(String,)> = sqlx::query_as("SELECT tajuk FROM dokumen WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&s.db)
-        .await?;
-    let Some((tajuk,)) = prev else {
+    let prev: Option<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT tajuk, fail_nama, fail_url FROM dokumen WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((tajuk, fail_nama, fail_url)) = prev else {
         return Err(AppError::NotFound);
     };
     sqlx::query("DELETE FROM dokumen WHERE id = $1")
         .bind(id)
         .execute(&s.db)
         .await?;
+    if let Some(stored) = stored_from_row(fail_nama.as_deref(), fail_url.as_deref()) {
+        uploads::delete_dokumen_stored(&stored).await;
+    }
     audit_admin(
         &s,
         &me,

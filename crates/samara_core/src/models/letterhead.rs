@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-/// Letterhead rasmi (satu baris).
+/// Letterhead rasmi (satu baris lalai, atau override unit tanpa `id`).
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct OrgLetterhead {
     pub id: i16,
@@ -21,4 +21,7 @@ pub struct UpdateOrgLetterhead {
     pub alamat: Option<String>,
     pub rujukan_prefix: Option<String>,
     pub sign_label: Option<String>,
+    /// Jika ditetapkan → simpan/kemaskini override untuk unit ini (nama master jabatan).
+    #[serde(default)]
+    pub untuk_jabatan: Option<String>,
 }

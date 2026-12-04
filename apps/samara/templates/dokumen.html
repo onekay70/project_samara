@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+<a class="skip-link" href="#main-content" data-i18n="a11y.skip">Langkau ke kandungan</a>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><div class="brand-mark">PS</div><div><div class="brand-name">{{APP_NAME}}</div><div class="brand-sub">Dokumen</div></div></div>
@@ -16,11 +17,11 @@
 </header>
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
-  <main class="container" style="max-width:none;margin:0;width:100%;min-width:0;">
+  <main id="main-content" class="container" style="max-width:none;margin:0;width:100%;min-width:0;" tabindex="-1">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
   <div>
     <h1>Dokumen / Fail</h1>
-    <p id="page-desc-pegawai">Metadata fail. Skop AWAM boleh dibaca pengguna luar; DALAMAN untuk staf.</p>
+    <p id="page-desc-pegawai">Muat naik fail atau pautan. Skop AWAM boleh dibaca pengguna luar; DALAMAN untuk staf.</p>
     <p id="page-desc-awam" hidden>Dokumen awam yang aktif sahaja. Baca sahaja — tiada muat naik dari akaun awam.</p>
   </div>
   <button class="btn btn-primary" id="btn-tambah">+ Dokumen</button>
@@ -39,8 +40,10 @@
 <form id="form-rekod">
 <div class="field"><label>Tajuk *</label><input name="tajuk" required minlength="2" /></div>
 <div class="field"><label>Keterangan</label><textarea name="keterangan" rows="2"></textarea></div>
-<div class="field"><label>Nama fail</label><input name="fail_nama" /></div>
-<div class="field"><label>URL / pautan</label><input name="fail_url" placeholder="https://…" /></div>
+<div class="field"><label>Muat naik fail</label><input type="file" id="fail-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" />
+<div class="hint" id="fail-hint">PDF / imej / teks · maks 5&nbsp;MiB. Atau guna pautan di bawah.</div></div>
+<input type="hidden" name="fail_nama" />
+<div class="field"><label>URL / pautan (pilihan)</label><input name="fail_url" placeholder="https://… atau biar kosong selepas muat naik" /></div>
 <div class="field"><label>Skop</label><select name="skop"><option value="DALAMAN">Dalaman</option><option value="AWAM">Awam</option></select></div>
 <div class="field"><label>Status</label><select name="status"><option value="DRAF">Draf</option><option value="AKTIF">Aktif</option><option value="ARKIB">Arkib</option></select></div>
 </form></div>
@@ -51,6 +54,6 @@
 <footer class="foot">© 2026 {{APP_NAME}}</footer>
 {{ADMIN_SCRIPTS}}
 <script src="/static/js/pagination.js"></script>
-<script src="/app-static/js/dokumen.js"></script>
+<script src="/app-static/js/dokumen.js?v=20261204h"></script>
 </body>
 </html>

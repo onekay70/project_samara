@@ -47,6 +47,7 @@ Cipta melalui `/admin/pengguna` (dropdown jabatan dari `org_jabatan`).
 3. `/admin/letterhead`, `/admin/emel`, `/admin/dual-control`, `/admin/insiden`
 4. Registry: skop Unit A vs B (UAT_GOV senario 6)
 5. Domain: inventori / aduan / peminjaman — Unit A tidak nampak ciptaan Unit B (senario 9)
+6. Letterhead override unit + dokumen muat naik fail; e2e `jabatan-scope.spec.ts` jika env pegawai A/B diset
 6. Backup: `scripts/backup.*` + optional offsite; drill `restore-drill.sh` pada salinan staging
 
 ## Skop jabatan (Fasa Q)

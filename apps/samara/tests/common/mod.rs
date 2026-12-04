@@ -269,6 +269,58 @@ impl Client {
         self.send(Method::DELETE, path, None).await
     }
 
+    /// POST multipart (satu medan `file`).
+    pub async fn post_multipart_file(&mut self, path: &str, filename: &str, bytes: &[u8]) -> Resp {
+        let boundary = format!("----SamaraTest{}", uuid::Uuid::new_v4().simple());
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+        let mut b = Request::builder().method(Method::POST).uri(path);
+        if !self.cookies.is_empty() {
+            let c = self
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            b = b.header(header::COOKIE, c);
+        }
+        let req = b
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))
+            .unwrap();
+        let mut req = req;
+        req.extensions_mut().insert(ConnectInfo(self.addr));
+
+        let resp = self.router.clone().oneshot(req).await.unwrap();
+        let (parts, body) = resp.into_parts();
+        for v in parts.headers.get_all(header::SET_COOKIE) {
+            let s = v.to_str().unwrap();
+            let first = s.split(';').next().unwrap();
+            if let Some((k, val)) = first.split_once('=') {
+                if val.is_empty() {
+                    self.cookies.remove(k);
+                } else {
+                    self.cookies.insert(k.into(), val.into());
+                }
+            }
+        }
+        let bytes = body.collect().await.unwrap().to_bytes();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let json = serde_json::from_str(&text).unwrap_or(Value::Null);
+        Resp {
+            status: parts.status,
+            json,
+        }
+    }
+
     pub async fn get_api_key(&mut self, path: &str, key: &str) -> Resp {
         self.send_headers(Method::GET, path, None, &[("x-api-key", key)]).await
     }

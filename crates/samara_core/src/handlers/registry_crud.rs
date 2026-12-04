@@ -359,7 +359,15 @@ pub async fn letter_page(
             return Err(AppError::NotFound);
         }
     }
-    let lh = letterhead::load(&s.db).await?;
+    let creator_jab: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT NULLIF(BTRIM(u.jabatan), '') FROM {} r LEFT JOIN users u ON u.id = r.created_by WHERE r.id = $1 AND r.deleted_at IS NULL",
+        m.table_name
+    ))
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?
+    .flatten();
+    let lh = letterhead::load_for_jabatan(&s.db, creator_jab.as_deref()).await?;
     let pub_lh = to_public_json(&lh, &s.app_name);
     let org = pub_lh["org_name"].as_str().unwrap_or(&s.app_name);
     let jabatan = pub_lh["jabatan"].as_str().unwrap_or("");
@@ -432,7 +440,15 @@ pub async fn letter_verify(
             return Err(AppError::NotFound);
         }
     }
-    let lh = letterhead::load(&s.db).await?;
+    let creator_jab: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT NULLIF(BTRIM(u.jabatan), '') FROM {} r LEFT JOIN users u ON u.id = r.created_by WHERE r.id = $1 AND r.deleted_at IS NULL",
+        m.table_name
+    ))
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?
+    .flatten();
+    let lh = letterhead::load_for_jabatan(&s.db, creator_jab.as_deref()).await?;
     let prefix = if lh.rujukan_prefix.trim().is_empty() {
         "SAMARA"
     } else {

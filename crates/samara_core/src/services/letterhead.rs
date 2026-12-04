@@ -21,6 +21,76 @@ pub async fn load(db: &PgPool) -> Result<OrgLetterhead, AppError> {
     Ok(row)
 }
 
+/// Letterhead untuk unit: override `org_letterhead_unit` jika wujud, else lalai.
+pub async fn load_for_jabatan(
+    db: &PgPool,
+    jabatan_nama: Option<&str>,
+) -> Result<OrgLetterhead, AppError> {
+    let Some(j) = jabatan_nama.map(str::trim).filter(|s| !s.is_empty()) else {
+        return load(db).await;
+    };
+    let override_row: Option<(String, String, String, String, String, chrono::DateTime<Utc>)> =
+        sqlx::query_as(
+            r#"SELECT org_name, jabatan, alamat, rujukan_prefix, sign_label, updated_at
+               FROM org_letterhead_unit WHERE jabatan_nama = $1"#,
+        )
+        .bind(j)
+        .fetch_optional(db)
+        .await?;
+    if let Some((org_name, jabatan, alamat, rujukan_prefix, sign_label, updated_at)) = override_row
+    {
+        return Ok(OrgLetterhead {
+            id: 0,
+            org_name,
+            jabatan: if jabatan.trim().is_empty() {
+                j.to_string()
+            } else {
+                jabatan
+            },
+            alamat,
+            rujukan_prefix,
+            sign_label,
+            updated_at,
+        });
+    }
+    let mut base = load(db).await?;
+    if base.jabatan.trim().is_empty() {
+        base.jabatan = j.to_string();
+    }
+    Ok(base)
+}
+
+pub async fn list_unit_overrides(db: &PgPool) -> Result<Vec<Value>, AppError> {
+    let rows: Vec<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        chrono::DateTime<Utc>,
+    )> = sqlx::query_as(
+        r#"SELECT jabatan_nama, org_name, jabatan, alamat, rujukan_prefix, sign_label, updated_at
+           FROM org_letterhead_unit ORDER BY jabatan_nama"#,
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(jn, org, jab, alamat, pref, sign, at)| {
+            json!({
+                "jabatan_nama": jn,
+                "org_name": org,
+                "jabatan": jab,
+                "alamat": alamat,
+                "rujukan_prefix": pref,
+                "sign_label": sign,
+                "updated_at": at,
+            })
+        })
+        .collect())
+}
+
 /// Nombor fail: `{PREFIX}/{MODUL}/{YYYY}/{8-uuid}`.
 pub fn fail_number(prefix: &str, modul_kod: &str, id: Uuid) -> String {
     let pre = prefix.trim();

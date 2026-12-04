@@ -26,34 +26,82 @@
   <main id="main-content" class="container admin-fluid" tabindex="-1">
     <div class="page-head">
       <h1>Letterhead Surat Rasmi</h1>
-      <p>Digunakan pada halaman surat modul (`/registry/…/surat/…`). Kosongkan nama organisasi untuk guna nama aplikasi.</p>
+      <p>Digunakan pada halaman surat modul (`/registry/…/surat/…`). Override unit ikut jabatan pencipta rekod. Kosongkan nama organisasi untuk guna nama aplikasi.</p>
     </div>
-    <div class="card" style="padding:20px;">
-      <div id="alert" class="alert"></div>
-      <form id="form-lh">
-        <div class="field">
-          <label for="org_name">Nama organisasi</label>
-          <input id="org_name" name="org_name" class="input" maxlength="200" placeholder="cth. Jabatan XXX" />
+
+    <div class="form-rail">
+      <div class="card" style="padding:20px;">
+        <h2 style="font-size:16px;margin:0 0 12px;">Lalai organisasi</h2>
+        <div id="alert" class="alert"></div>
+        <form id="form-lh">
+          <div class="grid-2">
+            <div class="field">
+              <label for="org_name">Nama organisasi</label>
+              <input id="org_name" name="org_name" class="input" maxlength="200" placeholder="cth. Jabatan XXX" />
+            </div>
+            <div class="field">
+              <label for="jabatan">Jabatan / Bahagian</label>
+              <input id="jabatan" name="jabatan" class="input" maxlength="200" />
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label for="alamat">Alamat</label>
+              <textarea id="alamat" name="alamat" class="input" rows="3" maxlength="500"></textarea>
+            </div>
+            <div class="field">
+              <label for="rujukan_prefix">Awalan nombor fail</label>
+              <input id="rujukan_prefix" name="rujukan_prefix" class="input" maxlength="32" placeholder="SAMARA" />
+              <div class="hint">Format: PREFIX/MODUL/TAHUN/8-UUID</div>
+            </div>
+            <div class="field">
+              <label for="sign_label">Label tandatangan</label>
+              <input id="sign_label" name="sign_label" class="input" maxlength="80" placeholder="Disahkan oleh" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Simpan lalai</button>
+        </form>
+      </div>
+
+      <div class="card" style="padding:20px;">
+        <h2 style="font-size:16px;margin:0 0 12px;">Override per unit</h2>
+        <div id="alert-unit" class="alert"></div>
+        <form id="form-unit">
+          <div class="field">
+            <label for="untuk_jabatan">Unit (master jabatan)</label>
+            <select id="untuk_jabatan" name="untuk_jabatan" class="input" required>
+              <option value="">— pilih unit —</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="u_org_name">Nama organisasi</label>
+              <input id="u_org_name" name="org_name" class="input" maxlength="200" />
+            </div>
+            <div class="field">
+              <label for="u_jabatan">Jabatan pada kop</label>
+              <input id="u_jabatan" name="jabatan" class="input" maxlength="200" />
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label for="u_alamat">Alamat</label>
+              <textarea id="u_alamat" name="alamat" class="input" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="field">
+              <label for="u_rujukan_prefix">Awalan nombor fail</label>
+              <input id="u_rujukan_prefix" name="rujukan_prefix" class="input" maxlength="32" />
+            </div>
+            <div class="field">
+              <label for="u_sign_label">Label tandatangan</label>
+              <input id="u_sign_label" name="sign_label" class="input" maxlength="80" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Simpan override</button>
+        </form>
+        <div class="tbl-wrap" style="margin-top:16px;">
+          <table class="tbl">
+            <thead><tr><th>Unit</th><th>Prefix</th><th>Kop jabatan</th><th></th></tr></thead>
+            <tbody id="body-units"><tr><td colspan="4"><div class="empty">Tiada override.</div></td></tr></tbody>
+          </table>
         </div>
-        <div class="field">
-          <label for="jabatan">Jabatan / Bahagian</label>
-          <input id="jabatan" name="jabatan" class="input" maxlength="200" />
-        </div>
-        <div class="field">
-          <label for="alamat">Alamat</label>
-          <textarea id="alamat" name="alamat" class="input" rows="3" maxlength="500"></textarea>
-        </div>
-        <div class="field">
-          <label for="rujukan_prefix">Awalan nombor fail</label>
-          <input id="rujukan_prefix" name="rujukan_prefix" class="input" maxlength="32" placeholder="SAMARA" />
-          <div class="hint">Format: PREFIX/MODUL/TAHUN/8-UUID — contoh SAMARA/ADUAN/2026/A1B2C3D4</div>
-        </div>
-        <div class="field">
-          <label for="sign_label">Label tandatangan</label>
-          <input id="sign_label" name="sign_label" class="input" maxlength="80" placeholder="Disahkan oleh" />
-        </div>
-        <button type="submit" class="btn btn-primary">Simpan</button>
-      </form>
+      </div>
     </div>
   </main>
 </div>
@@ -61,17 +109,69 @@
 <script>
 (() => {
   const form = document.getElementById('form-lh');
+  const formUnit = document.getElementById('form-unit');
   const alertEl = document.getElementById('alert');
-  async function load() {
-    const r = await fetch('/api/admin/letterhead', { credentials: 'same-origin' });
-    if (!r.ok) return;
-    const d = await r.json();
+  const alertUnit = document.getElementById('alert-unit');
+  const bodyUnits = document.getElementById('body-units');
+  const sel = document.getElementById('untuk_jabatan');
+  let unitsCache = [];
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+  function fillDefault(d) {
     form.org_name.value = d.org_name || '';
     form.jabatan.value = d.jabatan || '';
     form.alamat.value = d.alamat || '';
     form.rujukan_prefix.value = d.rujukan_prefix || 'SAMARA';
     form.sign_label.value = d.sign_label || 'Disahkan oleh';
   }
+
+  function renderUnits(list) {
+    unitsCache = list || [];
+    if (!unitsCache.length) {
+      bodyUnits.innerHTML = '<tr><td colspan="4"><div class="empty">Tiada override.</div></td></tr>';
+      return;
+    }
+    bodyUnits.textContent = '';
+    unitsCache.forEach((u) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${esc(u.jabatan_nama)}</td><td>${esc(u.rujukan_prefix)}</td>
+        <td>${esc(u.jabatan)}</td>
+        <td style="text-align:right"><button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(u.jabatan_nama)}">Edit</button></td>`;
+      bodyUnits.appendChild(tr);
+    });
+  }
+
+  function applyUnit(u) {
+    sel.value = u.jabatan_nama || '';
+    formUnit.org_name.value = u.org_name || '';
+    formUnit.jabatan.value = u.jabatan || u.jabatan_nama || '';
+    formUnit.alamat.value = u.alamat || '';
+    formUnit.rujukan_prefix.value = u.rujukan_prefix || 'SAMARA';
+    formUnit.sign_label.value = u.sign_label || 'Disahkan oleh';
+  }
+
+  async function loadJabatan() {
+    const r = await fetch('/api/jabatan', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    (d.items || []).forEach((j) => {
+      const o = document.createElement('option');
+      o.value = j.nama;
+      o.textContent = j.nama;
+      sel.appendChild(o);
+    });
+  }
+
+  async function load() {
+    const r = await fetch('/api/admin/letterhead', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    fillDefault(d.default || d);
+    renderUnits(d.units || []);
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const payload = {
@@ -93,9 +193,55 @@
       return;
     }
     alertEl.className = 'alert show alert-ok';
-    alertEl.textContent = 'Letterhead disimpan.';
+    alertEl.textContent = 'Letterhead lalai disimpan.';
+    if (d.default) fillDefault(d.default);
   });
-  load();
+
+  formUnit.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const unit = sel.value.trim();
+    if (!unit) return;
+    const payload = {
+      untuk_jabatan: unit,
+      org_name: formUnit.org_name.value,
+      jabatan: formUnit.jabatan.value.trim() || unit,
+      alamat: formUnit.alamat.value,
+      rujukan_prefix: formUnit.rujukan_prefix.value.trim() || 'SAMARA',
+      sign_label: formUnit.sign_label.value.trim() || 'Disahkan oleh',
+    };
+    const r = await fetch('/api/admin/letterhead', {
+      method: 'PATCH', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      alertUnit.className = 'alert show alert-error';
+      alertUnit.textContent = d.ralat || 'Gagal simpan override.';
+      return;
+    }
+    alertUnit.className = 'alert show alert-ok';
+    alertUnit.textContent = 'Override unit disimpan.';
+    await load();
+  });
+
+  bodyUnits.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-edit]');
+    if (!btn) return;
+    const nama = btn.getAttribute('data-edit');
+    const u = unitsCache.find((x) => x.jabatan_nama === nama);
+    if (u) applyUnit(u);
+  });
+
+  sel.addEventListener('change', () => {
+    const u = unitsCache.find((x) => x.jabatan_nama === sel.value);
+    if (u) applyUnit(u);
+    else if (sel.value) {
+      formUnit.jabatan.value = sel.value;
+    }
+  });
+
+  loadJabatan().then(load);
 })();
 </script>
 </body>

@@ -20,6 +20,11 @@ pub fn module_dir(kod: &str) -> PathBuf {
     root_dir().join("registry").join(kod)
 }
 
+/// Folder fail modul dokumen (bukan registry).
+pub fn dokumen_dir() -> PathBuf {
+    root_dir().join("dokumen")
+}
+
 pub fn validate_stored_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 220 {
         return Err("nama fail tidak sah".into());
@@ -172,6 +177,49 @@ pub async fn delete_stored(kod: &str, stored: &str) {
     }
     let path = module_dir(kod).join(stored);
     let _ = tokio::fs::remove_file(path).await;
+}
+
+/// Tulis fail dokumen; pulangkan nama tersimpan `uuid_asal.ext`.
+pub async fn save_dokumen_file(original_name: &str, bytes: &[u8]) -> Result<String, String> {
+    if bytes.is_empty() {
+        return Err("fail kosong".into());
+    }
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("fail melebihi {} bait", MAX_BYTES));
+    }
+    let ext = extension_ok(original_name)?;
+    sniff_matches_ext(bytes, &ext)?;
+    let safe = sanitize_original_name(original_name);
+    let stem = safe.rsplit_once('.').map(|(s, _)| s).unwrap_or(&safe);
+    let stored = format!("{}_{}.{}", Uuid::new_v4(), stem, ext);
+
+    let dir = dokumen_dir();
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| format!("gagal cipta folder upload: {e}"))?;
+    let path = dir.join(&stored);
+    tokio::fs::write(&path, bytes)
+        .await
+        .map_err(|e| format!("gagal simpan fail: {e}"))?;
+    Ok(stored)
+}
+
+pub fn dokumen_absolute_path(stored: &str) -> Result<PathBuf, String> {
+    validate_stored_name(stored)?;
+    Ok(dokumen_dir().join(stored))
+}
+
+pub async fn delete_dokumen_stored(stored: &str) {
+    if validate_stored_name(stored).is_err() {
+        return;
+    }
+    let path = dokumen_dir().join(stored);
+    let _ = tokio::fs::remove_file(path).await;
+}
+
+/// True jika nilai nampak seperti nama fail tersimpan sistem.
+pub fn looks_like_stored(name: &str) -> bool {
+    validate_stored_name(name).is_ok()
 }
 
 #[cfg(test)]

@@ -940,3 +940,55 @@ async fn jabatan_scope_inventori_unit_a_vs_b(db: PgPool) {
     assert_eq!(all.status, StatusCode::OK, "{}", all.json);
     assert!(all.json["total"].as_i64().unwrap_or(0) >= 2);
 }
+
+#[sqlx::test(migrations = "../../crates/samara_core/migrations")]
+async fn dokumen_upload_fail_sebenar(db: PgPool) {
+    let upload_root = std::env::temp_dir().join(format!("samara_dok_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&upload_root).unwrap();
+    std::env::set_var("UPLOAD_DIR", &upload_root);
+
+    let app = boot(db).await;
+    let mut peg = app.logged_in("dok-up@ujian.test", "PEGAWAI").await;
+
+    let pdf = b"%PDF-1.4 ujian dokumen";
+    let up = peg
+        .post_multipart_file("/api/dokumen/upload", "panduan.pdf", pdf)
+        .await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.json);
+    let stored = up.json["value"].as_str().expect("value").to_string();
+    let url = up.json["url"].as_str().expect("url").to_string();
+    assert!(url.ends_with(&stored));
+
+    let created = peg
+        .post(
+            "/api/dokumen",
+            json!({
+                "tajuk": "Panduan Muat Naik",
+                "skop": "AWAM",
+                "status": "AKTIF",
+                "fail_nama": stored,
+                "fail_url": url,
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.json);
+    assert_eq!(created.json["fail_url"], url);
+
+    let dl = peg.get(&url).await;
+    assert_eq!(dl.status, StatusCode::OK, "{}", dl.json);
+
+    // Luaran boleh muat turun AWAM+AKTIF
+    let mut luar = app
+        .logged_in("dok-luar@ujian.test", "PENGGUNA_LUARAN")
+        .await;
+    let dl_luar = luar.get(&url).await;
+    assert_eq!(dl_luar.status, StatusCode::OK, "{}", dl_luar.json);
+
+    // Extensi/isi tidak sepadan ditolak
+    let bad = peg
+        .post_multipart_file("/api/dokumen/upload", "palsu.pdf", b"bukan pdf")
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.json);
+
+    let _ = std::fs::remove_dir_all(&upload_root);
+}

@@ -26,12 +26,13 @@ async fn letterhead_and_official_letter(db: PgPool) {
         )
         .await;
     assert_eq!(upd.status, StatusCode::OK, "{}", upd.json);
-    assert_eq!(upd.json["org_name"], "Jabatan Ujian SAMARA");
-    assert_eq!(upd.json["rujukan_prefix"], "JUS");
+    assert_eq!(upd.json["default"]["org_name"], "Jabatan Ujian SAMARA");
+    assert_eq!(upd.json["default"]["rujukan_prefix"], "JUS");
 
     let get = sa.get("/api/admin/letterhead").await;
     assert_eq!(get.status, StatusCode::OK);
-    assert_eq!(get.json["jabatan"], "Bahagian ICT");
+    assert_eq!(get.json["default"]["jabatan"], "Bahagian ICT");
+    assert!(get.json["units"].as_array().is_some());
 
     let pub_lh = peg.get("/api/letterhead").await;
     assert_eq!(pub_lh.status, StatusCode::OK, "{}", pub_lh.json);
