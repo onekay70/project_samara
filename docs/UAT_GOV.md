@@ -6,16 +6,28 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 
 1. Boot app: log `Migrasi selesai`, `/health` dan `/health/ready` OK.
 2. Super Admin: tetapkan `/admin/letterhead` (org, jabatan, prefix).
-3. HTTPS staging (jika ada): `ALLOWED_ORIGIN=https://…`, `SESSION_SECURE=true`, cookie `Secure`, HSTS.
+3. HTTPS staging (jika ada): ikut senarai **Smoke HTTPS** dalam [`RELEASE.md`](RELEASE.md) (`ALLOWED_ORIGIN`, `SESSION_SECURE`, cookie `Secure`, HSTS).
 
 ## Senario 1 — Modul dengan SoD (cadangan: preset Permohonan)
 
-1. Super Admin → `/admin/module-wizard` → preset **Permohonan** → Cipta terus (atau Isi borang).
-2. Semak checklist: `{kod}.lihat`, `{kod}.urus`, `{kod}.lulus` wujud.
-3. **Pegawai A** cipta rekod (status awal `BARU`).
-4. Pegawai A cuba tukar status ke `DILULUSKAN` terus (jika transisi dibenarkan) → **ditolak SoD** (pencipta ≠ pelulus).
-5. **Pegawai B** (akaun berbeza) kemaskini status `BARU → DISEMAK → DILULUSKAN` → **OK**.
-6. Buka `/registry/{kod}/surat/{id}`: No. Fail, klasifikasi **TERHAD**, tempoh simpan 7 tahun.
+1. Super Admin → `/admin/module-wizard` → preset **Permohonan** → Cipta terus (atau Isi borang + SoD).
+2. Semak checklist: `{kod}.lihat` + `{kod}.urus` OK. Item `{kod}.lulus` bersifat **nasihat** — wizard **tidak** memberi `.lulus` automatik.
+3. Berikan `{kod}.lulus` kepada peranan pelulus (cth. via data peranan / Super Admin) — **bukan** kepada semua penulis.
+4. **Pegawai A** (ada `.urus`, tiada `.lulus`) cipta rekod → status awal `BARU` (cipta dengan `DILULUSKAN` dipaksa ke awal).
+5. Pegawai A cuba `→ DILULUSKAN` → **403** (tiada `.lulus`). Transisi `→ DISEMAK` masih OK.
+6. Selepas `.lulus` diberi kepada peranan pelulus: Pegawai A (pencipta) cuba lulus → **ditolak SoD**.
+7. **Pegawai B** (akaun berbeza, ada `.lulus`) kemaskini ke `DILULUSKAN` → **OK**.
+8. Buka `/registry/{kod}/surat/{id}`: No. Fail, **Klasifikasi: TERHAD**, **Tempoh simpan: 7 tahun**.
+
+### Matriks ringkas
+
+| Pelaku | Kebenaran | Tindakan | Dijangka |
+|---|---|---|---|
+| Penulis | `.urus` | cipta / DISEMAK | OK |
+| Penulis | `.urus` sahaja | → DILULUSKAN | 403 |
+| Pencipta | `.urus` + `.lulus`, SoD on | → DILULUSKAN | 400 SoD |
+| Pelulus lain | `.urus` + `.lulus` | → DILULUSKAN | OK |
+| Sesiapa | `.urus` mengganti `.lulus`? | — | **Tidak** |
 
 ## Senario 2 — Lampiran & a11y
 
@@ -32,7 +44,9 @@ Panduan ringkas untuk Super Admin / Pegawai sebelum promote staging jabatan.
 
 | Kriteria | Terima |
 |---|---|
+| `.lulus` wajib untuk kelulusan (bukan `.urus`) | Ya |
 | SoD halang self-approve | Ya |
+| Cipta tidak boleh bypass status lulus | Ya |
 | Surat papar klasifikasi + retensi | Ya |
 | Lampiran auth + magic-bytes | Ya |
 | Skip-link / fokus / Esc | Ya |

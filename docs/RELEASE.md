@@ -100,9 +100,10 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 
 ### Smoke Fasa K — Gov Gate
 
-- [ ] Wizard: SoD + klasifikasi + retensi; kebenaran `{kod}.lulus`
-- [ ] Pegawai A cipta; Pegawai A lulus sendiri → 400 SoD
-- [ ] Pegawai B lulus → OK; surat papar TERHAD / tempoh simpan
+- [ ] Wizard: SoD + klasifikasi + retensi; `{kod}.lulus` diberi manual kepada pelulus
+- [ ] Penulis tanpa `.lulus` → 403 pada status kelulusan; `.urus` tidak cukup
+- [ ] Pegawai A (ada `.lulus`) lulus sendiri → 400 SoD
+- [ ] Pegawai B lulus → OK; surat papar Klasifikasi / Tempoh simpan
 - [ ] Ikut checklist `docs/UAT_GOV.md`
 
 ### Smoke harden lampiran + a11y

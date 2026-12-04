@@ -172,6 +172,19 @@ impl TestApp {
         );
         c
     }
+
+    /// Tambah kebenaran pada peranan (cth. `{kod}.lulus` untuk pelulus).
+    pub async fn grant_role_perm(&self, role: &str, perm: &str) {
+        sqlx::query(
+            "UPDATE roles SET kebenaran = array_append(kebenaran, $1)
+             WHERE kod = $2 AND NOT ($1 = ANY(kebenaran))",
+        )
+        .bind(perm)
+        .bind(role)
+        .execute(&self.db)
+        .await
+        .unwrap();
+    }
 }
 
 pub struct Resp {

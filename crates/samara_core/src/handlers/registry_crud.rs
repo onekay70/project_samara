@@ -200,7 +200,12 @@ pub async fn letter_page(
     let autoprint = matches!(q.print.as_deref(), Some("1") | Some("true") | Some("yes"));
     let (klas, retensi) = match &m.governance {
         Some(g) => {
-            let k = g.classification.clone().unwrap_or_default();
+            let k = g
+                .classification
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .map(|s| format!("Klasifikasi: {s}"))
+                .unwrap_or_default();
             let r = g
                 .retention_years
                 .map(|y| format!("Tempoh simpan: {y} tahun"))
@@ -565,16 +570,9 @@ pub async fn create(
         .cloned()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
 
-    // Workflow: set status awal jika tiada
+    // Workflow: sentiasa mula pada status awal (elak bypass cipta terus sebagai diluluskan)
     if let Some(ref wf) = m.workflow {
-        let empty = match obj.get(&wf.field) {
-            None | Some(Value::Null) => true,
-            Some(Value::String(s)) if s.trim().is_empty() => true,
-            _ => false,
-        };
-        if empty {
-            obj.insert(wf.field.clone(), json!(wf.initial));
-        }
+        obj.insert(wf.field.clone(), json!(wf.initial));
     }
 
     validate_lookup_refs(&s.db, &m.fields, &obj).await?;
@@ -640,6 +638,8 @@ pub async fn update(
         .cloned()
         .ok_or_else(|| AppError::BadRequest("body mesti objek JSON".into()))?;
 
+    let mut tx = s.db.begin().await?;
+
     // Workflow + tadbir urus (SoD / lulus) jika medan status diubah
     if let Some(ref wf) = m.workflow {
         if let Some(new_raw) = obj.get(&wf.field) {
@@ -654,12 +654,12 @@ pub async fn update(
                 .as_str()
                 .ok_or_else(|| AppError::BadRequest("status tidak sah".into()))?;
             let sql_cur = format!(
-                "SELECT {}, created_by FROM {} WHERE id = $1 AND deleted_at IS NULL",
+                "SELECT {}, created_by FROM {} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
                 wf.field, m.table_name
             );
             let cur: Option<(Option<String>, Option<Uuid>)> = sqlx::query_as(&sql_cur)
                 .bind(id)
-                .fetch_optional(&s.db)
+                .fetch_optional(&mut *tx)
                 .await?;
             let (from_opt, created_by) = cur.ok_or(AppError::NotFound)?;
             let from = from_opt.unwrap_or_default();
@@ -692,7 +692,7 @@ pub async fn update(
         );
         let row = sqlx::query(&sql)
             .bind(id)
-            .fetch_optional(&s.db)
+            .fetch_optional(&mut *tx)
             .await?
             .ok_or(AppError::NotFound)?;
         let cur = row_to_json(&row, &m.fields)?;
@@ -748,7 +748,7 @@ pub async fn update(
         );
         if let Some(row) = sqlx::query(&sql)
             .bind(id)
-            .fetch_optional(&s.db)
+            .fetch_optional(&mut *tx)
             .await?
         {
             for (name, _, new_val) in &file_updates {
@@ -778,10 +778,11 @@ pub async fn update(
 
     let row = qb
         .build()
-        .fetch_optional(&s.db)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or(AppError::NotFound)?;
     let out = row_to_json(&row, &m.fields)?;
+    tx.commit().await?;
 
     for old in replace_old {
         uploads::delete_stored(&m.kod, &old).await;

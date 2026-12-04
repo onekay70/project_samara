@@ -548,9 +548,7 @@ UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.urus')
 WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
   AND NOT ('{kod}.urus' = ANY(kebenaran));
 
-UPDATE roles SET kebenaran = array_append(kebenaran, '{kod}.lulus')
-WHERE kod = ANY(ARRAY[{roles_sql}]::text[])
-  AND NOT ('{kod}.lulus' = ANY(kebenaran));
+-- {kod}.lulus TIDAK diberi automatik — berikan kepada peranan pelulus sahaja (Super Admin / Roles).
 "#,
         sort = spec.sort_order,
     ))
@@ -590,13 +588,7 @@ pub fn perm_lulus(kod: &str) -> String {
     format!("{kod}.lulus")
 }
 
-const DEFAULT_APPROVE_STATUSES: &[&str] = &[
-    "DILULUSKAN",
-    "DILULUS",
-    "LULUS",
-    "SELESAI",
-    "DITUTUP",
-];
+const DEFAULT_APPROVE_STATUSES: &[&str] = &["DILULUSKAN", "DILULUS", "LULUS", "APPROVED"];
 
 impl GovernanceSpec {
     pub fn is_approve_status(&self, status: &str) -> bool {
@@ -765,10 +757,10 @@ fn parse_governance_config(config: &Value) -> Result<Option<GovernanceSpec>, App
     }
 }
 
-/// Kelulusan: `{kod}.lulus` atau `{kod}.urus` (super sentiasa OK).
+/// Kelulusan: `{kod}.lulus` sahaja (`*` / super OK). `{kod}.urus` tidak menggantikan.
 pub fn authorize_lulus(
     permissions: &[String],
-    user_roles: &[String],
+    _user_roles: &[String],
     is_super: bool,
     m: &ResolvedModule,
 ) -> Result<(), AppError> {
@@ -776,15 +768,10 @@ pub fn authorize_lulus(
         return Ok(());
     }
     let lulus = perm_lulus(&m.kod);
-    let urus = perm_urus(&m.kod);
-    if permissions.iter().any(|p| p == &lulus || p == &urus) {
+    if permissions.iter().any(|p| p == &lulus) {
         return Ok(());
     }
-    let lihat = perm_lihat(&m.kod);
-    if permissions.iter().any(|p| p == &lihat || p == &urus || p == &lulus) {
-        return Err(AppError::Forbidden);
-    }
-    authorize_roles(user_roles, false, &m.role_permissions)
+    Err(AppError::Forbidden)
 }
 
 /// SoD: pelulus tidak boleh sama dengan pencipta rekod.
@@ -1019,7 +1006,10 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
     items.push(json!({
         "id": "perm_lulus",
         "ok": lulus_ok,
-        "label": format!("kebenaran {lulus}")
+        "advisory": true,
+        "label": format!(
+            "kebenaran {lulus} (berikan kepada peranan pelulus — tidak auto)"
+        )
     }));
 
     let print_url = format!("/registry/{kod}/cetak");
@@ -1043,7 +1033,9 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
         "url": menu_url
     }));
 
-    let all_ok = items.iter().all(|i| i["ok"].as_bool().unwrap_or(false));
+    let all_ok = items.iter().all(|i| {
+        i["advisory"].as_bool().unwrap_or(false) || i["ok"].as_bool().unwrap_or(false)
+    });
     json!({ "kod": kod, "ok": all_ok, "items": items })
 }
 
