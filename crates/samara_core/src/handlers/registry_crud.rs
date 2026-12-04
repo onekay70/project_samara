@@ -706,6 +706,39 @@ pub async fn update(
         return Err(AppError::BadRequest("tiada medan untuk dikemaskini".into()));
     }
 
+    // Fail lama yang diganti — padam selepas UPDATE berjaya.
+    let mut replace_old: Vec<String> = Vec::new();
+    let file_updates: Vec<&(String, FieldType, Value)> = values
+        .iter()
+        .filter(|(_, ty, _)| *ty == FieldType::File)
+        .collect();
+    if !file_updates.is_empty() {
+        let cols = file_updates
+            .iter()
+            .map(|(n, _, _)| n.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+            m.table_name
+        );
+        if let Some(row) = sqlx::query(&sql)
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+        {
+            for (name, _, new_val) in &file_updates {
+                let old: Option<String> = row.try_get(name.as_str()).unwrap_or(None);
+                let new_s = new_val.as_str().unwrap_or("");
+                if let Some(old_s) = old {
+                    if !old_s.is_empty() && old_s != new_s {
+                        replace_old.push(old_s);
+                    }
+                }
+            }
+        }
+    }
+
     let mut qb: QueryBuilder<Postgres> =
         QueryBuilder::new(format!("UPDATE {} SET updated_at = NOW()", m.table_name));
     for (name, ty, val) in &values {
@@ -725,6 +758,10 @@ pub async fn update(
         .await?
         .ok_or(AppError::NotFound)?;
     let out = row_to_json(&row, &m.fields)?;
+
+    for old in replace_old {
+        uploads::delete_stored(&m.kod, &old).await;
+    }
 
     log_audit(
         &s.db,
@@ -751,6 +788,38 @@ pub async fn soft_delete(
     let m = load_mod(&s, &kod).await?;
     authorize_write(&u, &m)?;
 
+    // Ambil nilai medan file sebelum soft-delete untuk bersihkan disk.
+    let file_fields: Vec<&FieldSpec> = m
+        .fields
+        .iter()
+        .filter(|f| f.field_type == FieldType::File)
+        .collect();
+    let mut to_delete: Vec<String> = Vec::new();
+    if !file_fields.is_empty() {
+        let cols = file_fields
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let fetch_sql = format!(
+            "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
+            m.table_name
+        );
+        if let Some(row) = sqlx::query(&fetch_sql)
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+        {
+            for f in &file_fields {
+                if let Ok(Some(name)) = row.try_get::<Option<String>, _>(f.name.as_str()) {
+                    if !name.is_empty() {
+                        to_delete.push(name);
+                    }
+                }
+            }
+        }
+    }
+
     let sql = format!(
         "UPDATE {} SET deleted_at = NOW(), updated_at = NOW()
          WHERE id = $1 AND deleted_at IS NULL
@@ -763,6 +832,10 @@ pub async fn soft_delete(
         .await?
         .ok_or(AppError::NotFound)?;
     let deleted_id: Uuid = row.try_get("id")?;
+
+    for name in to_delete {
+        uploads::delete_stored(&m.kod, &name).await;
+    }
 
     log_audit(
         &s.db,

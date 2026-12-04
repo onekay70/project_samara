@@ -4,6 +4,10 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 
 ## [Unreleased]
 
+### Ditambah
+- Harden lampiran: semakan magic-bytes; padam fail disk pada soft-delete / ganti fail.
+- A11y asas registry/wizard/surat: skip-link, `sr-only`, label `for`/`id`, fokus modal, `aria-*`.
+
 ## [0.3.0] — 2026-12-04
 
 Kilang modul registry + harden operasi untuk pilot jabatan.

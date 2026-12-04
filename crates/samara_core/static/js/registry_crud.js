@@ -89,7 +89,9 @@
   function fieldInput(f, value, row) {
     const wrap = document.createElement('div');
     wrap.className = 'field';
+    const id = 'fld-' + f.name;
     const lab = document.createElement('label');
+    lab.setAttribute('for', id);
     lab.textContent = fieldLabel(f) + (f.required ? ' *' : '');
     wrap.appendChild(lab);
 
@@ -119,13 +121,18 @@
       const hidden = document.createElement('input');
       hidden.type = 'hidden';
       hidden.name = f.name;
+      hidden.id = id;
       if (value) hidden.value = String(value);
       const file = document.createElement('input');
       file.type = 'file';
+      file.id = id + '-pick';
       file.accept = '.pdf,.png,.jpg,.jpeg,.webp,.txt';
+      file.setAttribute('aria-label', 'Pilih ' + fieldLabel(f));
       const hint = document.createElement('div');
       hint.className = 'hint';
+      hint.id = id + '-hint';
       hint.style.marginTop = '6px';
+      hint.setAttribute('aria-live', 'polite');
       if (value) {
         const a = document.createElement('a');
         a.href = '/api/registry/' + encodeURIComponent(kod) + '/fail/' + encodeURIComponent(value);
@@ -187,7 +194,9 @@
       if (value != null) el.value = String(value);
     }
     el.name = f.name;
+    el.id = id;
     el.required = !!f.required;
+    if (f.required) el.setAttribute('aria-required', 'true');
     wrap.appendChild(el);
     return wrap;
   }
@@ -220,12 +229,18 @@
     $('modal-sub').textContent = kod;
     alertEl.className = 'alert';
     alertEl.textContent = '';
+    alertEl.removeAttribute('role');
     buildForm(row);
+    modal.hidden = false;
     modal.classList.add('show');
+    const first = form.querySelector('input:not([type=hidden]), select, textarea');
+    setTimeout(() => first?.focus(), 30);
   }
 
   function closeModal() {
     modal.classList.remove('show');
+    modal.hidden = true;
+    $('btn-baru')?.focus();
   }
 
   function readForm() {
@@ -309,10 +324,10 @@
       }).join('');
       tr.innerHTML = cells
         + `<td style="text-align:right">
-            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener">Surat</a>
-            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}?print=1" target="_blank" rel="noopener">PDF</a>
-            <button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}">Edit</button>
-            <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}">Padam</button>
+            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}" target="_blank" rel="noopener" aria-label="Surat rekod">Surat</a>
+            <a class="btn btn-sm btn-ghost" href="/registry/${encodeURIComponent(kod)}/surat/${esc(row.id)}?print=1" target="_blank" rel="noopener" aria-label="Cetak PDF rekod">PDF</a>
+            <button type="button" class="btn btn-sm btn-secondary" data-edit="${esc(row.id)}" aria-label="Edit rekod">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-del="${esc(row.id)}" aria-label="Padam rekod">Padam</button>
           </td>`;
       body.appendChild(tr);
     });
@@ -357,6 +372,7 @@
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       alertEl.className = 'alert alert-err';
+      alertEl.setAttribute('role', 'alert');
       alertEl.textContent = j.ralat || 'Gagal simpan';
       return;
     }

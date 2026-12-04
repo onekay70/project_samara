@@ -98,6 +98,12 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] CI GitHub Actions hijau pada tag (jika digunakan)
 - [ ] Smoke HTTPS staging (`SESSION_SECURE`, HSTS, cookie Secure)
 
+### Smoke harden lampiran + a11y
+
+- [x] Upload fail palsu (extensi tidak sepadan magic-bytes) ditolak (unit test)
+- [x] Soft-delete / ganti fail bersihkan disk
+- [x] Skip-link + fokus modal + label for/id + aria-label tindakan
+
 ### Smoke Fasa I — label + lampiran + retention
 
 - [x] Wizard: label BM + jenis `file`; header CRUD papar label
@@ -136,4 +142,5 @@ Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga
 - [ ] Semak log ralat 15–30 min pertama
 - [ ] Catat tag/commit dalam changelog operasi dalaman
 - [ ] Tutup atau kemas kini isu yang disertakan dalam release
+
 

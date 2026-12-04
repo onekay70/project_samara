@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body data-registry-kod="{{MODUL_KOD}}">
+<a class="skip-link" href="#main-content">Langkau ke kandungan</a>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -51,27 +52,29 @@
 <div class="layout-admin">
   <aside class="sidebar" id="sidebar"></aside>
 
-  <main class="container" style="max-width:none; margin:0; width:100%; min-width:0;">
+  <main id="main-content" class="container" style="max-width:none; margin:0; width:100%; min-width:0;" tabindex="-1">
     <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
       <div>
         <h1 id="reg-title">{{MODUL_NAMA}}</h1>
         <p>Modul registry — CRUD bersama (carian, paginasi, soft-delete).</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn btn-ghost" id="btn-csv" href="#">CSV</a>
-        <a class="btn btn-ghost" id="btn-cetak" href="#">Cetak</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;" role="group" aria-label="Tindakan modul">
+        <a class="btn btn-ghost" id="btn-csv" href="#" aria-label="Muat turun CSV">CSV</a>
+        <a class="btn btn-ghost" id="btn-cetak" href="#" aria-label="Halaman cetak senarai">Cetak</a>
         <button type="button" class="btn btn-primary" id="btn-baru">+ Rekod baharu</button>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px;">
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
-        <input type="search" id="cari" class="input" placeholder="Cari…" style="min-width:220px;" />
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;" role="search">
+        <label class="sr-only" for="cari">Cari rekod</label>
+        <input type="search" id="cari" class="input" placeholder="Cari…" style="min-width:220px;" aria-controls="reg-table" />
         <button type="button" class="btn btn-secondary" id="btn-cari">Cari</button>
-        <span class="muted">Jumlah: <strong id="jumlah">0</strong></span>
+        <span class="muted" aria-live="polite">Jumlah: <strong id="jumlah">0</strong></span>
       </div>
       <div class="table-wrap">
-        <table class="table" id="reg-table">
+        <table class="table" id="reg-table" aria-labelledby="reg-title">
+          <caption class="sr-only">Senarai rekod {{MODUL_NAMA}}</caption>
           <thead><tr id="reg-head"></tr></thead>
           <tbody id="reg-body">
             <tr><td><div class="empty">Memuat…</div></td></tr>
@@ -86,14 +89,14 @@
   </main>
 </div>
 
-<div class="modal-backdrop" id="modal-reg">
-  <div class="modal" role="dialog" aria-modal="true">
+<div class="modal-backdrop" id="modal-reg" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-sub">
     <div class="modal-head">
       <div>
         <h2 id="modal-title">Rekod baharu</h2>
         <p id="modal-sub" class="muted">Isi medan modul.</p>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" data-close aria-label="Tutup">✕</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-close aria-label="Tutup dialog">✕</button>
     </div>
     <div class="modal-body">
       <div id="modal-alert" class="alert"></div>
