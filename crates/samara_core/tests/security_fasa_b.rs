@@ -90,10 +90,30 @@ fn csp_nonce_helper_shapes() {
     assert!(n.chars().all(|c| c.is_ascii_hexdigit()));
     let dir = samara_core::app::script_src_with_nonce(&n);
     assert!(dir.contains(&format!("'nonce-{n}'")));
-    let http = samara_core::app::csp_header_value(false);
-    let https = samara_core::app::csp_header_value(true);
-    let http_s = http.to_str().unwrap();
-    let https_s = https.to_str().unwrap();
-    assert!(!http_s.contains("upgrade-insecure-requests"));
-    assert!(https_s.contains("upgrade-insecure-requests"));
+    assert!(!dir.contains("unsafe-inline"));
+    let http = samara_core::app::csp_policy_with_nonce(false, &n);
+    let https = samara_core::app::csp_policy_with_nonce(true, &n);
+    assert!(!http.contains("upgrade-insecure-requests"));
+    assert!(https.contains("upgrade-insecure-requests"));
+    assert!(http.contains(&format!("'nonce-{n}'")));
+    assert!(!http.contains("script-src 'self' 'unsafe-inline'"));
+}
+
+#[sqlx::test]
+async fn html_pages_get_script_nonce(db: sqlx::PgPool) {
+    let app = TestApp::new(db);
+    let mut c = app.client();
+    let r = c.get("/login").await;
+    assert_eq!(r.status, StatusCode::OK);
+    let csp = r
+        .headers
+        .get("content-security-policy")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(csp.contains("nonce-"), "CSP: {csp}");
+    assert!(!csp.contains("script-src 'self' 'unsafe-inline'"));
+    assert!(
+        r.text.contains("nonce="),
+        "HTML patut ada nonce pada script"
+    );
 }

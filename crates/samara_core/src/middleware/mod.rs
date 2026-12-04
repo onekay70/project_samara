@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod client_ctx;
+pub mod csp;
 pub mod enforce_pw_change;
 pub mod origin_check;
 pub mod rate_limit;
@@ -7,6 +8,7 @@ pub mod track_visitor;
 
 pub use auth::*;
 pub use client_ctx::{audit_admin, ClientCtx};
+pub use csp::{csp_nonce_middleware, CspLayerConfig};
 pub use enforce_pw_change::enforce_pw_change;
 pub use track_visitor::track_visitor;
 

@@ -20,14 +20,10 @@ use crate::{
     state::AppState,
 };
 
-/// Content-Security-Policy peringkat 1.
-/// Template sedia ada menggunakan skrip/gaya inline, jadi 'unsafe-inline'
-/// masih dibenarkan buat masa ini — semua sumber lain dihadkan kepada 'self'.
-///
-/// Langkah 1 Fasa B: dalam mod HTTPS, tambah `upgrade-insecure-requests`.
-/// Nonce penuh (buang unsafe-inline) ditangguh — memecahkan skrip inline sedia ada.
+/// Content-Security-Policy asas (tanpa nonce) — ujian / rujukan sahaja.
+/// Produksi runtime guna [`csp_policy_with_nonce`] melalui middleware.
 pub const CSP: &str = "default-src 'self'; \
-    script-src 'self' 'unsafe-inline'; \
+    script-src 'self'; \
     style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; \
     font-src 'self' data:; \
@@ -37,24 +33,7 @@ pub const CSP: &str = "default-src 'self'; \
     form-action 'self'; \
     frame-ancestors 'none'";
 
-/// Bina CSP mengikut mod secure (langkah 1).
-pub fn csp_header_value(secure: bool) -> HeaderValue {
-    const CSP_SECURE: &str = "default-src 'self'; \
-    script-src 'self' 'unsafe-inline'; \
-    style-src 'self' 'unsafe-inline'; \
-    img-src 'self' data:; \
-    font-src 'self' data:; \
-    connect-src 'self'; \
-    object-src 'none'; \
-    base-uri 'self'; \
-    form-action 'self'; \
-    frame-ancestors 'none'; \
-    upgrade-insecure-requests";
-    HeaderValue::from_static(if secure { CSP_SECURE } else { CSP })
-}
-
-/// Jana nonce CSP (hex, 16 bait) — helper langkah 1 untuk migrasi
-/// skrip inline → `script-src 'nonce-…'` pada fasa kemudian.
+/// Jana nonce CSP (hex, 16 bait).
 pub fn generate_csp_nonce() -> String {
     use rand::RngCore;
     let mut buf = [0u8; 16];
@@ -62,10 +41,35 @@ pub fn generate_csp_nonce() -> String {
     hex::encode(buf)
 }
 
-/// Bina arahan `script-src` dengan nonce (belum diguna di header global —
-/// template masih `'unsafe-inline'`).
+/// Arahan `script-src` dengan nonce (tiada `'unsafe-inline'`).
 pub fn script_src_with_nonce(nonce: &str) -> String {
     format!("script-src 'self' 'nonce-{nonce}'")
+}
+
+/// Dasar CSP penuh dengan nonce (Fasa C langkah 2).
+pub fn csp_policy_with_nonce(secure: bool, nonce: &str) -> String {
+    let mut p = format!(
+        "default-src 'self'; \
+         script-src 'self' 'nonce-{nonce}'; \
+         style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data:; \
+         font-src 'self' data:; \
+         connect-src 'self'; \
+         object-src 'none'; \
+         base-uri 'self'; \
+         form-action 'self'; \
+         frame-ancestors 'none'"
+    );
+    if secure {
+        p.push_str("; upgrade-insecure-requests");
+    }
+    p
+}
+
+/// Header CSP statik (fallback / ujian tanpa middleware nonce).
+pub fn csp_header_value(secure: bool) -> HeaderValue {
+    let policy = csp_policy_with_nonce(secure, "static-fallback-not-for-inline");
+    HeaderValue::from_str(&policy).unwrap_or_else(|_| HeaderValue::from_static(CSP))
 }
 
 /// Had saiz body permintaan (JSON sahaja — 64 KB lebih daripada cukup).
@@ -154,7 +158,7 @@ pub fn build_app(
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::COOKIE])
         .allow_credentials(true);
 
-    // ---- Header keselamatan ----
+    // ---- Header keselamatan (CSP dinamik + nonce dalam middleware berasingan) ----
     let security = tower::ServiceBuilder::new()
         .layer(SetResponseHeaderLayer::overriding(
             header::X_FRAME_OPTIONS,
@@ -171,11 +175,9 @@ pub fn build_app(
         .layer(SetResponseHeaderLayer::overriding(
             header::HeaderName::from_static("permissions-policy"),
             HeaderValue::from_static("geolocation=(), microphone=(), camera=()"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::CONTENT_SECURITY_POLICY,
-            csp_header_value(cfg.secure),
         ));
+
+    let csp_cfg = crate::middleware::CspLayerConfig { secure: cfg.secure };
 
     // HSTS hanya bermakna (dan selamat) di atas HTTPS
     let hsts = SetResponseHeaderLayer::if_not_present(
@@ -208,6 +210,10 @@ pub fn build_app(
         ))
         .layer(session_layer)
         .layer(cors)
+        .layer(axum::middleware::from_fn_with_state(
+            csp_cfg,
+            crate::middleware::csp_nonce_middleware,
+        ))
         .layer(security)
         .layer(hsts)
         .layer(TraceLayer::new_for_http()))

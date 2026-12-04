@@ -58,13 +58,30 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 - [ ] `/admin/integrasi` — Super Admin; webhook secret tidak dipulangkan mentah
 - [ ] Aduan/dokumen: tolak `javascript:` / URL bukan https (prod)
 
+### Smoke Fasa B/C — keselamatan
+
+- [ ] Migrasi `024_user_totp` + `025_mail_mfa_menus` applied (`totp_*` pada `users`; menu `/admin/emel`, `/admin/mfa`)
+- [ ] `/admin/emel` — Super Admin: status SMTP (password masked) + ujian hantar
+- [ ] `/admin/mfa` — setup/confirm TOTP; login dengan `totp_code` bila aktif
+- [ ] Audit purge API tolak tanpa `confirm: "PURGE"`
+- [ ] Header `Content-Security-Policy` ada `nonce-…`; `script-src` **tanpa** `'unsafe-inline'`; HTML `<script nonce="…">`
+- [ ] Kata laluan baharu: min 12 + kelas aksara
+
+### Smoke HTTPS (staging/prod)
+
+- [ ] `ALLOWED_ORIGIN=https://…` + `SESSION_SECURE=true`
+- [ ] `INTEGRATION_SECRET_KEY` ≥32; `CAPTCHA_SECRET` ≥16
+- [ ] Cookie sesi ada flag `Secure`; HSTS `max-age` > 0
+- [ ] CSP mengandungi `upgrade-insecure-requests`
+- [ ] Log masuk + CAPTCHA + MFA (jika diaktifkan) melalui HTTPS origin
+
 Nota: pengguna yang dicipta admin dilencong ke `/kemaskini-kata-laluan` sehingga kata laluan ditukar — API domain akan nampak HTML 200 jika langkah ini dilangkau.
 
 ## 5. Deploy
 
 - [ ] Reverse proxy → app; probe liveness `/health`, readiness `/health/ready`
 - [ ] Log / metrik asas tersedia
-- [ ] Backup DB dijadualkan
+- [ ] Backup DB dijadualkan (lihat [DEPLOY.md](./DEPLOY.md) § Backup)
 - [ ] Rollback: binary lama + DB restore (migrasi maju sahaja; tiada down migration automatik)
 
 ## 6. Selepas release

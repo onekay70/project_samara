@@ -5,6 +5,7 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa C: middleware CSP nonce per-request; suntik `nonce` ke `<script>` HTML; `script-src` tanpa `'unsafe-inline'` (style masih inline). Docs backup + smoke HTTPS/Fasa B–C dalam `RELEASE.md` / `DEPLOY.md`.
 - Fasa B keselamatan: polisi kata laluan (min 12 + kelas aksara), CAPTCHA julat lebih besar + rate-limit, TOTP MFA Super Admin (`/admin/mfa`, login `totp_code`), tetapan/ujian emel env-backed (`/admin/emel`), audit purge `confirm:"PURGE"`, log `FORBIDDEN` Super Admin, CSP `upgrade-insecure-requests` (HTTPS) + helper nonce.
 - Module Registry: jadual `module_registry`, spek medan JSON v1, shared CRUD `/api/registry/:kod*`, halaman `/registry/:kod`.
 - Inbox notifikasi: `notifications` / `notification_recipients`; `/api/notifications*`; SSE `InboxChanged` wakeup (`AuthUser`).

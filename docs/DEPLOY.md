@@ -55,3 +55,25 @@ Menu domain **tidak** diikat pada `SUPER_ADMIN` — pentadbir nampak semua melal
 - Jangan commit `.env` atau rahsia.
 - `PEGAWAI` tiada `admin.akses` (migrasi enjin `…19_admin_role_separation`) — login lencong ke `/dashboard`.
 - `PENGGUNA_LUARAN`: aduan (sendiri), dokumen AWAM, tempahan aset (sendiri) — sahkan selepas migrasi portal awam.
+- CSP (Fasa C): `script-src` guna nonce per-request (tiada `'unsafe-inline'` pada skrip). `style-src` masih `'unsafe-inline'`. HTTPS menambah `upgrade-insecure-requests`.
+- Super Admin: `/admin/emel` (SMTP env), `/admin/mfa` (TOTP).
+
+## Backup
+
+Folder `backups/` di root repo diabaikan git. Contoh dump semasa (Windows / `pg_dump` dalam PATH):
+
+```powershell
+# Pastikan DATABASE_URL menunjuk DB app (bukan samara_test_*).
+$pgBin = "C:\Program Files\PostgreSQL\17\bin"   # laraskan versi
+New-Item -ItemType Directory -Force backups | Out-Null
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+& "$pgBin\pg_dump.exe" --dbname=$env:DATABASE_URL --format=custom --file="backups/samara-$stamp.dump"
+```
+
+Restore (staging sahaja; jangan overwrite prod tanpa pengesahan):
+
+```powershell
+& "$pgBin\pg_restore.exe" --clean --if-exists --dbname=$env:DATABASE_URL "backups/samara-YYYYMMDD-HHMMSS.dump"
+```
+
+Jadualkan dump harian + simpan luar mesin app. Rollback release = binary lama + restore DB ke titik sebelum migrasi baharu.
