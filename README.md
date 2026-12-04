@@ -10,9 +10,10 @@ Produk semasa (`apps/samara`) merangkumi inventori aset, peminjaman, aduan, doku
 
 | Lapisan | Apa yang ada |
 |---|---|
-| **Enjin** (`samara_core`) | Login/daftar, CAPTCHA, sesi DB, kunci akaun, RBAC, menu bertingkat, audit, mailer, lookup alamat, modul enable/disable, SSE notifikasi |
-| **Produk** (`apps/samara`) | Dashboard, inventori, peminjaman (tempahan→kelulusan), aduan, dokumen, notis, penyelenggaraan, laporan, carian global |
-| **Portal awam** | `/daftar` + `/login` → `/portal/dashboard`; tempahan aset & aduan (rekod sendiri) |
+| **Enjin** (`samara_core`) | Login/daftar, CAPTCHA, sesi DB, MFA/OIDC, RBAC, menu bertingkat, audit, dual-control, mailer, Module Registry, letterhead, lookup, SSE, metrics |
+| **Produk** (`apps/samara`) | Dashboard, inventori, peminjaman, aduan, dokumen (upload fail), notis, penyelenggaraan, laporan, carian; skop jabatan unit |
+| **Portal awam** | `/daftar` + `/login` → `/portal/dashboard`; tempahan aset & aduan (rekod sendiri); dokumen AWAM |
+| **Gov / staging** | SoD + retensi + klasifikasi; UAT [`docs/UAT_GOV.md`](docs/UAT_GOV.md); staging [`docs/STAGING.md`](docs/STAGING.md); compliance [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) |
 | **Integrasi** | OpenAPI/Swagger, API key, webhook keluar — lihat [docs/INTEGRATION.md](docs/INTEGRATION.md) |
 | **CLI** (`samara_cli`) | Scaffold app baharu & modul domain |
 
@@ -86,9 +87,12 @@ cargo run -p samara_demo
 ```bash
 cargo test -p samara_core
 cargo test -p samara --test domain_modules
+
+# E2E (app mesti hidup; lihat e2e/README.md)
+cd e2e && npm test
 ```
 
-CI: `.github/workflows/ci.yml`.
+CI: `.github/workflows/ci.yml` (check + e2e Playwright).
 
 ## Peranan & modul (produk)
 
@@ -120,10 +124,13 @@ Panduan enjin & corak merge: [crates/samara_core/README.md](crates/samara_core/R
 | [CHANGELOG.md](CHANGELOG.md) | Sejarah perubahan produk & enjin |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Bootstrap, env, keselamatan |
 | [docs/RELEASE.md](docs/RELEASE.md) | Checklist release + smoke |
+| [docs/UAT_GOV.md](docs/UAT_GOV.md) / [STAGING.md](docs/STAGING.md) | UAT gov + staging jabatan |
+| [docs/COMPLIANCE.md](docs/COMPLIANCE.md) | Matriks PDPA/ISMS + residual risk |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | API key, webhook, OpenAPI |
+| [e2e/README.md](e2e/README.md) | Playwright smoke / jabatan / SoD |
 | [crates/samara_core/CHANGELOG.md](crates/samara_core/CHANGELOG.md) | Changelog enjin semver |
 
 ## Lesen & status
 
-Kod workspace dalam pembangunan aktif (`samara` / `samara_core` **0.2.x**).  
+Kod workspace dalam pembangunan aktif (`samara` / `samara_core` **0.3.x**; post-`0.3.0` dalam `[Unreleased]` — Fasa K–Q + maturity).  
 Jangan commit `.env` atau rahsia.

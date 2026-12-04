@@ -29,12 +29,12 @@ Guna sebagai lampiran UAT / pen-test / semakan dalaman.
 
 ## Residual risk (akui)
 
-1. Tiada Vault/KMS pusat — kunci masih fail/env (bukan HSM); putar manual.
+1. Tiada Vault/KMS pusat — kunci masih fail/env/`*_FILE` (bukan HSM); putar manual.
 2. Offsite backup bergantung ops (rclone/AWS/SCP dikonfigur jabatan) — bukan SaaS terurus.
-3. E2E login+SoD+MFA penuh masih nipis (smoke admin + awam).
+3. E2E SoD/MFA penuh masih nipis — ada smoke jabatan + SoD preset + admin axe; MFA end-to-end & SoD pelulus berasingan masih UAT manual.
 4. Enkripsi medan opt-in per `sensitive`; klasifikasi sahaja tidak auto-encrypt semua lajur.
 5. OIDC logout bergantung sokongan IdP (`end_session_endpoint`).
-6. Pemakluman PDP/subjek = prosedur manusia; SAMARA hanya jejak tarikh.
+6. Pemakluman PDP/subjek = prosedur manusia; SAMARA hanya jejak tarikh (`/admin/insiden`).
 
 ## Semakan berkala
 

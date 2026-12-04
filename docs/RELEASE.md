@@ -147,10 +147,12 @@ Disahkan lokal pada `127.0.0.1:3500` (commit `c2cfd16`, 2026-11-24):
 
 ### Smoke Fasa Q — staging jabatan + skop domain
 
-- [ ] `docs/STAGING.md` + `.env.staging.example` digunakan
-- [ ] `GET /api/jabatan` + dropdown `/admin/pengguna`
-- [ ] Inventori/aduan/peminjaman: Unit A ≠ Unit B (UAT_GOV senario 9)
-- [ ] `scripts/seed-staging.sql` (pilihan) + drill backup staging
+- [x] `docs/STAGING.md` + `.env.staging.example` + seed `scripts/seed-staging.sql` (kod)
+- [x] `GET /api/jabatan` + dropdown `/admin/pengguna` + master `org_jabatan`
+- [x] Inventori skop Unit A ≠ Unit B (ujian `domain_modules` + e2e `jabatan-scope`)
+- [x] Letterhead override unit + dokumen upload fail (`/api/dokumen/upload`)
+- [ ] UAT staging manual ditandatangani (`UAT_GOV.md`) + drill backup staging direkod
+- [ ] Aduan/peminjaman Unit A ≠ Unit B disahkan pada staging hidup
 
 ### Smoke harden lampiran + a11y
 

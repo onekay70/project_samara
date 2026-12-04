@@ -21,6 +21,14 @@ Env:
 |-----|--------|
 | `E2E_BASE_URL` | `http://127.0.0.1:3500` |
 | `E2E_ADMIN_EMEL` / `ADMIN_EMEL` | `e2e-admin@samara.test` (CI) |
-| `E2E_ADMIN_PASSWORD` / `ADMIN_PASSWORD` | wajib untuk `admin-pages.spec.ts` |
+| `E2E_ADMIN_PASSWORD` / `ADMIN_PASSWORD` | wajib untuk ujian admin / jabatan / SoD |
+| `E2E_PEGAWAI_A_EMEL` / `E2E_PEGAWAI_B_EMEL` | pilihan; lalai `e2e-unit-a@…` / `e2e-unit-b@…` (auto-provision) |
 
-CI: job `e2e` dalam `.github/workflows/ci.yml`.
+Ujian:
+
+- `smoke.spec.ts` — portal + login a11y
+- `admin-pages.spec.ts` — chrome admin + axe
+- `jabatan-scope.spec.ts` — Unit A ≠ Unit B (inventori); seed pegawai melalui Super Admin
+- `sod-smoke.spec.ts` — preset permohonan; patch `DILULUSKAN` tanpa `.lulus` → 400/403
+
+CI: job `e2e` dalam `.github/workflows/ci.yml` (jalan semua spec di atas).

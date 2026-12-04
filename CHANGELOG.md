@@ -8,6 +8,10 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 ## [Unreleased]
 
 ### Ditambah
+- **Fasa Q (baki)** — letterhead override per unit (`org_letterhead_unit`); dokumen muat naik fail sebenar (`/api/dokumen/upload` + `/fail/:nama`); e2e Playwright skop Unit A vs B (+ seed auto) & smoke SoD preset.
+- **Maturity residual / Fasa Q** — rahsia `*_FILE` / Docker secrets; backup offsite + `restore-drill`; UI dual-control + daftar insiden; `FieldSpec.sensitive` AES-GCM; skop jabatan pada modul domain; `docs/STAGING.md` + seed staging.
+- **Maturity P2** — dual-control purge/lupus; Playwright smoke + axe a11y (CI e2e).
+- **Maturity P0/P1** — glass SOP UI bersama; Docker Compose; MFA enforce roles; OIDC logout; `/metrics`; CSP nonce.
 - **Fasa P** — retensi rekod (`layak_lupus`, penapis, dry-run/lupus Super); lajur + penapis jabatan pada registry.
 - **Fasa O** — OIDC SSO opt-in (PKCE + state/nonce); `users.oidc_sub`; `/auth/oidc/start|callback`; butang SSO pada login.
 - **Fasa N** — skop registry ikut `users.jabatan`; SSO/OIDC readiness (docs + env stubs).
@@ -29,6 +33,7 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 
 ### Ditangguh
 - Media library / video-audio CMS, RSS, layout drag-drop (fasa kemudian).
+- Vault/KMS pusat (rahsia kekal env/`*_FILE`; putar manual) — lihat residual [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md).
 
 ### Diubah
 - **Pemisahan peranan admin vs operasi:** menu domain (aset, operasi, laporan, dashboard pegawai) diikat pada `PEGAWAI` / `PENGGUNA_LUARAN` sahaja; `/admin/*` + API Docs untuk `SUPER_ADMIN`.
@@ -36,6 +41,10 @@ Versi enjin terperinci: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHA
 - SUPER_ADMIN kekal nampak semua menu melalui kebenaran `*`.
 - Buang sisa kebenaran/modul demo (`dewan`, `hello`) dari produk.
 - CLI / demo: modul baharu lalai `PEGAWAI` (bukan SUPER_ADMIN).
+
+## [0.3.0] — 2026-12-04
+
+Kilang modul registry (Fasa D–I) + harden B/C. Butiran enjin: [crates/samara_core/CHANGELOG.md](crates/samara_core/CHANGELOG.md). Produk domain + portal awam kekal pada app `samara` **0.3.0**.
 
 ## [0.2.0] — 2026-11-24
 

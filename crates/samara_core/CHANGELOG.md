@@ -5,6 +5,10 @@ Format mengikut [Keep a Changelog](https://keepachangelog.com/). Versi semantik:
 ## [Unreleased]
 
 ### Ditambah
+- Fasa Q baki: `org_letterhead_unit` + admin override; surat/`/api/letterhead` ikut jabatan pencipta; `save_dokumen_file` + route upload/download dokumen (produk).
+- Maturity residual: `services/secrets` (`*_FILE`); backup offsite env + `restore-drill.sh`; dual-control UI; `/admin/insiden`; `FieldSpec.sensitive` → AES-GCM; master `org_jabatan` + skop domain.
+- Maturity P2: dual-control pada purge/lupus; Playwright e2e + axe.
+- Maturity P0/P1: chrome glass SOP; MFA enforce; OIDC RP-logout; `/metrics`; CSP nonce; Docker Compose.
 - Fasa P: `layak_lupus` + `created_by_jabatan` pada list/get/CSV; penapis `?lupus=` / `?jabatan=`; `GET|POST /api/registry/:kod/retention` (Super, confirm `LUPUS`).
 - Fasa O: OIDC Authorization Code + PKCE (`openidconnect`); migrasi `oidc_sub`; start/callback; paut/cipta akaun; sesi SAMARA; butang SSO bila env aktif.
 - Fasa N: skop rekod registry ikut `users.jabatan` (super bypass; tiada jabatan → sendiri); `jabatan` pada `/api/auth/me`; SSO readiness docs + `OIDC_*` stubs.
