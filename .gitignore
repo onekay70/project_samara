@@ -10,3 +10,6 @@ e2e/.auth/
 secrets/
 
 data/uploads/
+
+*.bat
+!*.example.bat
