@@ -50,10 +50,11 @@ jobs:
             node --check "$f" || fail=1
           done
           exit $fail
-      # Skrip inline dalam template HTML tidak diliputi `node --check` di atas.
-      # Ekstrak setiap <script> inline dari crates/samara_core/templates dan
-      # apps/samara/templates, lalu sahkan sintaksnya dengan vm.Script.
-      - name: Inline JS syntax check (templates)
+      # Skrip inline dalam template HTML dan string halaman Rust tidak
+      # diliputi `node --check` di atas. Ekstrak setiap <script> inline dari
+      # template (termasuk kit _templates) dan fail .rs, lalu sahkan
+      # sintaksnya dengan vm.Script. Gagal jika sifar skrip ditemui.
+      - name: Inline JS syntax check (templates + Rust)
         run: node scripts/check-inline-js.mjs
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
