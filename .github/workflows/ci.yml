@@ -37,6 +37,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: cargo fmt
         run: cargo fmt --all -- --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # Semak sintaks JS projek (bukan vendor) — kesilapan seperti
+      # `});` di hujung fungsi hanya jelas bila fail dimuat dalam pelayar.
+      - name: JS syntax check
+        run: |
+          fail=0
+          for f in crates/samara_core/static/js/*.js apps/samara/static/js/*.js; do
+            echo "checking $f"
+            node --check "$f" || fail=1
+          done
+          exit $fail
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # TODO(security): cargo audit is non-blocking until both issues below
