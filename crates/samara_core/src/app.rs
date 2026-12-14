@@ -77,9 +77,15 @@ pub fn csp_header_value(secure: bool) -> HeaderValue {
     HeaderValue::from_str(&policy).unwrap_or_else(|_| HeaderValue::from_static(CSP))
 }
 
-/// Had saiz body permintaan (JSON sahaja — 64 KB lebih daripada cukup).
-/// Had badan request (JSON + muat naik lampiran registry ≤5 MiB).
+/// Had badan request global (JSON + muat naik lampiran registry ≤5 MiB).
+/// Route auth yang tidak perlukan saiz ini guna had lebih ketat:
+/// [`AUTH_MAX_BODY_BYTES`].
 pub const MAX_BODY_BYTES: usize = 6 * 1024 * 1024;
+
+/// Had badan request untuk route auth (`/api/auth/*`): JSON kecil sahaja.
+/// 64 KB lebih daripada cukup untuk login/daftar/profil dan elak body
+/// besar sampai ke handler auth. Upload registry kekal pada had global.
+pub const AUTH_MAX_BODY_BYTES: usize = 64 * 1024;
 
 /// Nama aplikasi lalai (boleh ditukar melalui env `APP_NAME`).
 pub const DEFAULT_APP_NAME: &str = "PROJECT SAMARA";

@@ -7,6 +7,7 @@ use crate::{
     state::AppState,
 };
 use axum::{
+    extract::DefaultBodyLimit,
     middleware,
     routing::{get, post},
     Router,
@@ -83,4 +84,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(captcha)
         .merge(misc)
         .merge(oidc)
+        // Had body ketat untuk semua route auth: JSON sahaja, tanpa upload.
+        // Layer ini lebih dalam daripada had global dalam build_app, jadi
+        // extension DefaultBodyLimitKind di sini yang extractor Json guna.
+        // Upload registry tidak lalu route ini dan kekal pada had 6 MiB global.
+        .layer(DefaultBodyLimit::max(crate::app::AUTH_MAX_BODY_BYTES))
 }
