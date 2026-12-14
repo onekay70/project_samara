@@ -50,6 +50,11 @@ jobs:
             node --check "$f" || fail=1
           done
           exit $fail
+      # Skrip inline dalam template HTML tidak diliputi `node --check` di atas.
+      # Ekstrak setiap <script> inline dari crates/samara_core/templates dan
+      # apps/samara/templates, lalu sahkan sintaksnya dengan vm.Script.
+      - name: Inline JS syntax check (templates)
+        run: node scripts/check-inline-js.mjs
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # TODO(security): cargo audit is non-blocking until both issues below
