@@ -141,7 +141,9 @@ function initUI() {
   lookupSub.textContent   = `Urus senarai ${cfg.title.toLowerCase()}.`;
 
   document.querySelectorAll('#lookup-tabs .tab').forEach(el => {
-    el.classList.toggle('active', el.dataset.jenis === jenis);
+    const isCurrent = el.dataset.jenis === jenis;
+    el.classList.toggle('active', isCurrent);
+    if (isCurrent) { el.setAttribute('aria-current', 'page'); } else { el.removeAttribute('aria-current'); }
   });
 
   thead.innerHTML = `<tr>${

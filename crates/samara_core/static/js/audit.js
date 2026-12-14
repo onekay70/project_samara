@@ -73,16 +73,33 @@ async function muatRingkas() {
   }
 }
 
-document.querySelectorAll('.tab').forEach(t => {
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    t.classList.add('active');
-    const key = t.dataset.tab;
-    $('panel-audit').style.display = key === 'audit' ? '' : 'none';
-    $('panel-mail').style.display  = key === 'mail'  ? '' : 'none';
-    if (key === 'audit' && !state.audit.loaded) muatAudit();
-    if (key === 'mail'  && !state.mail.loaded)  muatMail();
+document.querySelectorAll('[role="tab"][data-tab]').forEach(t => {
+  t.addEventListener('click', () => activateTab(t, true));
+  t.addEventListener('keydown', (e) => {
+    const tabs = [...document.querySelectorAll('[role="tab"][data-tab]')];
+    const idx = tabs.indexOf(t);
+    let next = null;
+    if (e.key === 'ArrowRight') next = tabs[(idx + 1) % tabs.length];
+    if (e.key === 'ArrowLeft') next = tabs[(idx - 1 + tabs.length) % tabs.length];
+    if (e.key === 'Home') next = tabs[0];
+    if (e.key === 'End') next = tabs[tabs.length - 1];
+    if (next) { e.preventDefault(); next.focus(); activateTab(next, true); }
   });
+});
+
+function activateTab(t, focusPanel) {
+  document.querySelectorAll('[role="tab"][data-tab]').forEach(x => {
+    const on = x === t;
+    x.classList.toggle('active', on);
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+    x.tabIndex = on ? 0 : -1;
+  });
+  const key = t.dataset.tab;
+  $('panel-audit').style.display = key === 'audit' ? '' : 'none';
+  $('panel-mail').style.display  = key === 'mail'  ? '' : 'none';
+  if (key === 'audit' && !state.audit.loaded) muatAudit();
+  if (key === 'mail'  && !state.mail.loaded)  muatMail();
+  if (focusPanel) $(key === 'audit' ? 'panel-audit' : 'panel-mail')?.focus({ preventScroll: true });
 });
 
 async function muatAudit() {

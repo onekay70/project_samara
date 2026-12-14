@@ -32,9 +32,9 @@
         <h1 data-i18n="audit.title">Audit &amp; Log Sistem</h1>
         <p data-i18n="audit.sub">Jejak aktiviti pengguna, log emel, eksport CSV dan penahanan rekod lama.</p>
       </div>
-      <div class="tabs">
-        <button class="tab active" data-tab="audit">Audit Trail</button>
-        <button class="tab" data-tab="mail">Mail Logs</button>
+      <div class="tabs" role="tablist" aria-label="Jenis log">
+        <button type="button" class="tab active" role="tab" id="tab-audit" aria-selected="true" aria-controls="panel-audit" data-tab="audit">Audit Trail</button>
+        <button type="button" class="tab" role="tab" id="tab-mail" aria-selected="false" aria-controls="panel-mail" tabindex="-1" data-tab="mail">Mail Logs</button>
       </div>
     </div>
 
@@ -51,7 +51,7 @@
     </div>
 
     <!-- ==== Panel Audit Trail ==== -->
-    <div class="card tab-panel" id="panel-audit">
+    <div class="card tab-panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" tabindex="0">
       <div class="card-head">
         <h2>Audit Trail</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -113,7 +113,7 @@
     </div>
 
     <!-- ==== Panel Mail Logs ==== -->
-    <div class="card tab-panel" id="panel-mail" style="display:none;">
+    <div class="card tab-panel" id="panel-mail" role="tabpanel" aria-labelledby="tab-mail" tabindex="0" style="display:none;">
       <div class="card-head">
         <h2>Mail Logs</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
