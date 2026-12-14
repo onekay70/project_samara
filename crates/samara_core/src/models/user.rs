@@ -10,8 +10,8 @@ use uuid::Uuid;
 //  peranan TERAS yang dibekalkan enjin.
 // =====================================================================
 pub mod roles {
-    pub const SUPER_ADMIN:     &str = "SUPER_ADMIN";
-    pub const PEGAWAI:         &str = "PEGAWAI";
+    pub const SUPER_ADMIN: &str = "SUPER_ADMIN";
+    pub const PEGAWAI: &str = "PEGAWAI";
     pub const PENGGUNA_LUARAN: &str = "PENGGUNA_LUARAN";
 }
 
@@ -47,45 +47,45 @@ pub const USER_VIEW_COLUMNS: &str = r#"
 
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct UserView {
-    pub id:                       Uuid,
-    pub nama_penuh:               String,
-    pub emel:                     String,
-    pub no_telefon:               Option<String>,
-    pub no_kp:                    Option<String>,
-    pub jabatan:                  Option<String>,
-    pub role:                     String,            // peranan utama (tahap tertinggi)
-    pub roles:                    Vec<String>,
-    pub status:                   String,
-    pub require_password_change:  bool,
-    pub created_at:               DateTime<Utc>,
+    pub id: Uuid,
+    pub nama_penuh: String,
+    pub emel: String,
+    pub no_telefon: Option<String>,
+    pub no_kp: Option<String>,
+    pub jabatan: Option<String>,
+    pub role: String, // peranan utama (tahap tertinggi)
+    pub roles: Vec<String>,
+    pub status: String,
+    pub require_password_change: bool,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow)]
 pub struct UserAuthRow {
-    pub id:                       Uuid,
-    pub nama_penuh:               String,
-    pub kata_laluan_hash:         String,
-    pub status:                   String,
-    pub require_password_change:  bool,
-    pub failed_attempts:          i32,
-    pub locked_until:             Option<DateTime<Utc>>,
-    pub session_version:          i32,
+    pub id: Uuid,
+    pub nama_penuh: String,
+    pub kata_laluan_hash: String,
+    pub status: String,
+    pub require_password_change: bool,
+    pub failed_attempts: i32,
+    pub locked_until: Option<DateTime<Utc>>,
+    pub session_version: i32,
 }
 
 // Snapshot untuk reset/forgot (No KP + Emel)
 #[derive(Debug, Clone, FromRow)]
 pub struct UserLookupRow {
-    pub id:         Uuid,
+    pub id: Uuid,
     pub nama_penuh: String,
-    pub emel:       String,
-    pub no_kp:      Option<String>,
+    pub emel: String,
+    pub no_kp: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct PagedUsers {
-    pub data:        Vec<UserView>,
-    pub total:       i64,
-    pub page:        i64,
-    pub per_page:    i64,
+    pub data: Vec<UserView>,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
     pub total_pages: i64,
 }

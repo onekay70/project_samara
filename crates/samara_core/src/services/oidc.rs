@@ -78,8 +78,8 @@ impl OidcSettings {
 
         let post_logout_redirect_uri = if post_logout.trim().is_empty() {
             // Fallback: asal app + /
-            let origin = std::env::var("ALLOWED_ORIGIN")
-                .unwrap_or_else(|_| "http://127.0.0.1:3500".into());
+            let origin =
+                std::env::var("ALLOWED_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3500".into());
             format!("{}/", origin.trim_end_matches('/'))
         } else {
             post_logout.trim().to_string()

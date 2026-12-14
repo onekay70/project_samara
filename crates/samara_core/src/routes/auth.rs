@@ -1,4 +1,3 @@
-use axum::{middleware, routing::{get, post}, Router};
 use crate::{
     handlers,
     middleware::{
@@ -7,27 +6,50 @@ use crate::{
     },
     state::AppState,
 };
+use axum::{
+    middleware,
+    routing::{get, post},
+    Router,
+};
 
 pub fn router(state: AppState) -> Router<AppState> {
     // ==== Register (rate-limit ketat) ====
     let register = Router::new()
         .route("/api/auth/register", post(handlers::auth::register))
-        .route_layer(middleware::from_fn_with_state(state.clone(), daftar_rate_limit));
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            daftar_rate_limit,
+        ));
 
     // ==== Login (rate-limit sederhana) ====
     let login = Router::new()
         .route("/api/auth/login", post(handlers::auth::login))
-        .route_layer(middleware::from_fn_with_state(state.clone(), login_rate_limit));
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            login_rate_limit,
+        ));
 
     // ==== Forgot password (rate-limit per-IP; per-emel dalam handler) ====
     let forgot = Router::new()
-        .route("/api/auth/forgot-password", post(handlers::auth::forgot_password))
-        .route_layer(middleware::from_fn_with_state(state.clone(), forgot_rate_limit));
+        .route(
+            "/api/auth/forgot-password",
+            post(handlers::auth::forgot_password),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            forgot_rate_limit,
+        ));
 
     // ==== Tukar kata laluan (elak brute-force kata laluan semasa) ====
     let change_pw = Router::new()
-        .route("/api/auth/change-password", post(handlers::auth::change_password))
-        .route_layer(middleware::from_fn_with_state(state.clone(), change_pw_rate_limit));
+        .route(
+            "/api/auth/change-password",
+            post(handlers::auth::change_password),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            change_pw_rate_limit,
+        ));
 
     let captcha = Router::new()
         .route("/api/auth/captcha", get(handlers::auth::get_captcha))
@@ -49,7 +71,10 @@ pub fn router(state: AppState) -> Router<AppState> {
     let oidc = Router::new()
         .route("/auth/oidc/start", get(handlers::oidc::start))
         .route("/auth/oidc/callback", get(handlers::oidc::callback))
-        .route_layer(middleware::from_fn_with_state(state.clone(), login_rate_limit));
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            login_rate_limit,
+        ));
 
     register
         .merge(login)

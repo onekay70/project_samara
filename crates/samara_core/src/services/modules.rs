@@ -1,6 +1,9 @@
 //! Daftar modul aplikasi: sync ke DB, bendera runtime, gate route, sync menu.
 
-use std::{collections::HashMap, sync::{Arc, RwLock}};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -10,11 +13,11 @@ use crate::{error::AppError, state::AppState};
 /// Kumpulan menu sidebar (induk). URL dalaman: `/__menu__/{key}`.
 #[derive(Debug, Clone)]
 pub struct MenuGroupSpec {
-    pub key:        &'static str,
-    pub title:      &'static str,
-    pub icon:       &'static str,
+    pub key: &'static str,
+    pub title: &'static str,
+    pub icon: &'static str,
     pub sort_order: i32,
-    pub roles:      &'static [&'static str],
+    pub roles: &'static [&'static str],
 }
 
 impl MenuGroupSpec {
@@ -26,17 +29,17 @@ impl MenuGroupSpec {
 /// Spesifikasi modul yang didaftarkan dari kod (boot).
 #[derive(Debug, Clone)]
 pub struct ModuleSpec {
-    pub kod:         &'static str,
-    pub nama:        &'static str,
-    pub keterangan:  &'static str,
-    pub sort_order:  i32,
-    pub menu_title:  Option<&'static str>,
-    pub menu_url:    Option<&'static str>,
-    pub menu_icon:   Option<&'static str>,
+    pub kod: &'static str,
+    pub nama: &'static str,
+    pub keterangan: &'static str,
+    pub sort_order: i32,
+    pub menu_title: Option<&'static str>,
+    pub menu_url: Option<&'static str>,
+    pub menu_icon: Option<&'static str>,
     /// Kunci kumpulan (`MenuGroupSpec.key`); `None` = top-level.
-    pub menu_group:  Option<&'static str>,
+    pub menu_group: Option<&'static str>,
     /// Kod peranan yang boleh nampak menu.
-    pub roles:       &'static [&'static str],
+    pub roles: &'static [&'static str],
 }
 
 /// Bendera enable/disable dalam memori (dikemas kini bila admin toggle).
@@ -46,15 +49,21 @@ pub struct ModuleFlags {
 }
 
 impl ModuleFlags {
-    pub fn empty() -> Self { Self::default() }
+    pub fn empty() -> Self {
+        Self::default()
+    }
 
     pub async fn from_db(db: &PgPool) -> Result<Self, sqlx::Error> {
-        let rows: Vec<(String, bool)> =
-            sqlx::query_as("SELECT kod, is_enabled FROM app_modules")
-                .fetch_all(db).await?;
+        let rows: Vec<(String, bool)> = sqlx::query_as("SELECT kod, is_enabled FROM app_modules")
+            .fetch_all(db)
+            .await?;
         let mut map = HashMap::new();
-        for (k, v) in rows { map.insert(k, v); }
-        Ok(Self { inner: Arc::new(RwLock::new(map)) })
+        for (k, v) in rows {
+            map.insert(k, v);
+        }
+        Ok(Self {
+            inner: Arc::new(RwLock::new(map)),
+        })
     }
 
     /// Modul yang tidak didaftarkan dianggap aktif (tiada gate).
@@ -76,10 +85,7 @@ impl ModuleFlags {
 }
 
 /// Upsert kumpulan menu induk (sidebar bertingkat).
-pub async fn sync_menu_groups(
-    db: &PgPool,
-    groups: &[MenuGroupSpec],
-) -> Result<(), sqlx::Error> {
+pub async fn sync_menu_groups(db: &PgPool, groups: &[MenuGroupSpec]) -> Result<(), sqlx::Error> {
     for g in groups {
         let roles: Vec<String> = g.roles.iter().map(|r| (*r).to_owned()).collect();
         let url = g.menu_url();
@@ -96,8 +102,13 @@ pub async fn sync_menu_groups(
                  sort_order = $5, is_active = TRUE, parent_id = NULL
                WHERE url = $2"#,
         )
-        .bind(g.title).bind(&url).bind(g.icon).bind(&roles).bind(g.sort_order)
-        .execute(db).await?;
+        .bind(g.title)
+        .bind(&url)
+        .bind(g.icon)
+        .bind(&roles)
+        .bind(g.sort_order)
+        .execute(db)
+        .await?;
     }
     Ok(())
 }
@@ -124,15 +135,23 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
                  role_permissions = EXCLUDED.role_permissions,
                  updated_at       = NOW()"#,
         )
-        .bind(s.kod).bind(s.nama).bind(s.keterangan).bind(s.sort_order)
-        .bind(s.menu_title).bind(s.menu_url).bind(s.menu_icon)
+        .bind(s.kod)
+        .bind(s.nama)
+        .bind(s.keterangan)
+        .bind(s.sort_order)
+        .bind(s.menu_title)
+        .bind(s.menu_url)
+        .bind(s.menu_icon)
         .bind(&roles)
-        .execute(db).await?;
+        .execute(db)
+        .await?;
 
         if let (Some(title), Some(url)) = (s.menu_title, s.menu_url) {
-            let enabled: bool = sqlx::query_scalar(
-                "SELECT is_enabled FROM app_modules WHERE kod = $1")
-                .bind(s.kod).fetch_one(db).await?;
+            let enabled: bool =
+                sqlx::query_scalar("SELECT is_enabled FROM app_modules WHERE kod = $1")
+                    .bind(s.kod)
+                    .fetch_one(db)
+                    .await?;
             let icon = s.menu_icon.unwrap_or("📦");
 
             let parent_id: Option<Uuid> = if let Some(gk) = s.menu_group {
@@ -140,10 +159,11 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
                 if let Some(id) = group_ids.get(&gurl) {
                     Some(*id)
                 } else {
-                    let id: Option<(Uuid,)> = sqlx::query_as(
-                        "SELECT id FROM sys_menus WHERE url = $1",
-                    )
-                    .bind(&gurl).fetch_optional(db).await?;
+                    let id: Option<(Uuid,)> =
+                        sqlx::query_as("SELECT id FROM sys_menus WHERE url = $1")
+                            .bind(&gurl)
+                            .fetch_optional(db)
+                            .await?;
                     if let Some((id,)) = id {
                         group_ids.insert(gurl, id);
                         Some(id)
@@ -173,9 +193,15 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
                      sort_order = $6, is_active = $7
                    WHERE url = $2"#,
             )
-            .bind(title).bind(url).bind(icon).bind(parent_id).bind(&roles)
-            .bind(s.sort_order).bind(enabled)
-            .execute(db).await?;
+            .bind(title)
+            .bind(url)
+            .bind(icon)
+            .bind(parent_id)
+            .bind(&roles)
+            .bind(s.sort_order)
+            .bind(enabled)
+            .execute(db)
+            .await?;
         }
     }
     ModuleFlags::from_db(db).await
@@ -183,13 +209,16 @@ pub async fn register(db: &PgPool, specs: &[ModuleSpec]) -> Result<ModuleFlags, 
 
 /// Semak status modul; `NotFound` jika dinyahaktifkan.
 pub async fn ensure_enabled(state: &AppState, kod: &str) -> Result<(), AppError> {
-    let enabled: Option<bool> = sqlx::query_scalar(
-        "SELECT is_enabled FROM app_modules WHERE kod = $1",
-    )
-    .bind(kod)
-    .fetch_optional(&state.db)
-    .await?;
-    if enabled.unwrap_or(true) { Ok(()) } else { Err(AppError::NotFound) }
+    let enabled: Option<bool> =
+        sqlx::query_scalar("SELECT is_enabled FROM app_modules WHERE kod = $1")
+            .bind(kod)
+            .fetch_optional(&state.db)
+            .await?;
+    if enabled.unwrap_or(true) {
+        Ok(())
+    } else {
+        Err(AppError::NotFound)
+    }
 }
 
 /// True jika URL ialah kumpulan menu sintetik.

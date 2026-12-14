@@ -7,7 +7,10 @@ use crate::{handlers, state::AppState};
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/portal/settings", get(handlers::portal_settings::public_bundle))
+        .route(
+            "/api/portal/settings",
+            get(handlers::portal_settings::public_bundle),
+        )
         .route(
             "/admin/portal-settings",
             get(handlers::portal_settings::admin_page),

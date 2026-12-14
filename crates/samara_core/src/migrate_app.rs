@@ -125,9 +125,11 @@ pub async fn run_app_migrations(db: &PgPool, migrator: &Migrator) -> Result<(), 
 
         let start = Instant::now();
         let mut tx = db.begin().await?;
-        sqlx::Executor::execute(&mut *tx, m.sql.as_ref()).await.map_err(|e| {
-            sqlx::Error::Protocol(format!("gagal jalankan migrasi app v{}: {e}", m.version))
-        })?;
+        sqlx::Executor::execute(&mut *tx, m.sql.as_ref())
+            .await
+            .map_err(|e| {
+                sqlx::Error::Protocol(format!("gagal jalankan migrasi app v{}: {e}", m.version))
+            })?;
         let elapsed = start.elapsed().as_nanos().min(i64::MAX as u128) as i64;
         sqlx::query(
             r#"
@@ -142,7 +144,11 @@ VALUES ($1, $2, TRUE, $3, $4)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        tracing::info!("Migrasi domain v{} ({}) diterapkan", m.version, m.description);
+        tracing::info!(
+            "Migrasi domain v{} ({}) diterapkan",
+            m.version,
+            m.description
+        );
     }
 
     Ok(())

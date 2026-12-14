@@ -90,9 +90,7 @@ pub const DEFAULT_SESSION_COOKIE: &str = "samara.sid";
 fn core_static_dir() -> std::path::PathBuf {
     std::env::var_os("SAMARA_CORE_STATIC")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/static"))
-        })
+        .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/static")))
 }
 
 /// Konfigurasi peringkat HTTP.

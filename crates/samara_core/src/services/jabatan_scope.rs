@@ -125,12 +125,11 @@ pub async fn creator_jabatan(
     db: &sqlx::PgPool,
     created_by: Uuid,
 ) -> Result<Option<String>, AppError> {
-    let j: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT NULLIF(BTRIM(jabatan), '') FROM users WHERE id = $1",
-    )
-    .bind(created_by)
-    .fetch_optional(db)
-    .await?;
+    let j: Option<Option<String>> =
+        sqlx::query_scalar("SELECT NULLIF(BTRIM(jabatan), '') FROM users WHERE id = $1")
+            .bind(created_by)
+            .fetch_optional(db)
+            .await?;
     Ok(j.flatten())
 }
 

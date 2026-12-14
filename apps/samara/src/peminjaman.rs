@@ -341,7 +341,10 @@ async fn list(
     ))
     .bind(needle)
     .bind(status)
-    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
     .fetch_one(&s.db)
     .await?;
 
@@ -360,7 +363,10 @@ async fn list(
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
         .bind(needle)
         .bind(status)
-        .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+        .bind(own)
+        .bind(oid)
+        .bind(unit)
+        .bind(jab.as_deref())
         .bind(pp)
         .bind(offset)
         .fetch_all(&s.db)
@@ -472,7 +478,10 @@ async fn export_csv(
     let rows: Vec<Peminjaman> = sqlx::query_as(&sql)
         .bind(needle)
         .bind(status)
-        .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+        .bind(own)
+        .bind(oid)
+        .bind(unit)
+        .bind(jab.as_deref())
         .fetch_all(&s.db)
         .await?;
 

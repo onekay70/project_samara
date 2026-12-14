@@ -9,7 +9,8 @@ use sqlx::PgPool;
 
 #[sqlx::test]
 async fn labels_file_and_retention(db: PgPool) {
-    let upload_root = std::env::temp_dir().join(format!("samara_upload_i_{}", uuid::Uuid::new_v4()));
+    let upload_root =
+        std::env::temp_dir().join(format!("samara_upload_i_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&upload_root).unwrap();
     std::env::set_var("UPLOAD_DIR", &upload_root);
 

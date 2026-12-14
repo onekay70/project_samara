@@ -66,9 +66,9 @@ fn parse_day(label: &str, raw: Option<&str>) -> Result<Option<NaiveDate>, AppErr
     let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").map(Some).map_err(|_| {
-        AppError::BadRequest(format!("{label} mesti YYYY-MM-DD"))
-    })
+    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+        .map(Some)
+        .map_err(|_| AppError::BadRequest(format!("{label} mesti YYYY-MM-DD")))
 }
 
 fn day_start(d: NaiveDate) -> DateTime<Utc> {
@@ -96,9 +96,7 @@ pub async fn list_audit(
     let to_d = parse_day("to", q.to.as_deref())?;
     if let (Some(a), Some(b)) = (from_d, to_d) {
         if a > b {
-            return Err(AppError::BadRequest(
-                "from tidak boleh selepas to".into(),
-            ));
+            return Err(AppError::BadRequest("from tidak boleh selepas to".into()));
         }
     }
     let from_ts = from_d.map(day_start);
@@ -169,9 +167,7 @@ pub async fn export_audit_csv(
     let to_d = parse_day("to", q.to.as_deref())?;
     if let (Some(a), Some(b)) = (from_d, to_d) {
         if a > b {
-            return Err(AppError::BadRequest(
-                "from tidak boleh selepas to".into(),
-            ));
+            return Err(AppError::BadRequest("from tidak boleh selepas to".into()));
         }
     }
     let from_ts = from_d.map(day_start);

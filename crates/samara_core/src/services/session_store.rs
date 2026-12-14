@@ -23,7 +23,9 @@ pub struct PgSessionStore {
 }
 
 impl PgSessionStore {
-    pub fn new(pool: PgPool) -> Self { Self { pool } }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
 
     /// Kunci dalam DB: hex(SHA-256(id)).
     fn key(id: &Id) -> String {
@@ -51,10 +53,14 @@ impl SessionStore for PgSessionStore {
             .bind(Self::key(&record.id))
             .bind(&data)
             .bind(record.expiry_date.unix_timestamp() as f64)
-            .execute(&self.pool).await.map_err(backend)?
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?
             .rows_affected();
 
-            if done == 1 { return Ok(()); }
+            if done == 1 {
+                return Ok(());
+            }
             record.id = Id::default();
         }
     }
@@ -72,7 +78,9 @@ impl SessionStore for PgSessionStore {
         .bind(Self::key(&record.id))
         .bind(&data)
         .bind(record.expiry_date.unix_timestamp() as f64)
-        .execute(&self.pool).await.map_err(backend)?;
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
         Ok(())
     }
 
@@ -82,30 +90,44 @@ impl SessionStore for PgSessionStore {
              FROM sessions WHERE id = $1 AND expiry_date > NOW()",
         )
         .bind(Self::key(id))
-        .fetch_optional(&self.pool).await.map_err(backend)?;
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?;
 
-        let Some((data, expiry)) = row else { return Ok(None) };
+        let Some((data, expiry)) = row else {
+            return Ok(None);
+        };
 
         let data: HashMap<String, serde_json::Value> = serde_json::from_value(data)
             .map_err(|e| session_store::Error::Decode(e.to_string()))?;
         let expiry_date = OffsetDateTime::from_unix_timestamp(expiry)
             .map_err(|e| session_store::Error::Decode(e.to_string()))?;
 
-        Ok(Some(Record { id: *id, data, expiry_date }))
+        Ok(Some(Record {
+            id: *id,
+            data,
+            expiry_date,
+        }))
     }
 
     async fn delete(&self, id: &Id) -> session_store::Result<()> {
         sqlx::query("DELETE FROM sessions WHERE id = $1")
             .bind(Self::key(id))
-            .execute(&self.pool).await.map_err(backend)?;
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
         Ok(())
     }
 }
 
 /// Buang sesi tamat. Pulangkan bilangan baris yang dibuang.
 pub async fn purge_expired(pool: &PgPool) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query("DELETE FROM sessions WHERE expiry_date <= NOW()")
-        .execute(pool).await?.rows_affected())
+    Ok(
+        sqlx::query("DELETE FROM sessions WHERE expiry_date <= NOW()")
+            .execute(pool)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// Tugas latar belakang: bersihkan sesi tamat secara berkala.

@@ -29,10 +29,7 @@ async fn surat_sig_verify_roundtrip(db: PgPool) {
     assert_eq!(created.status, StatusCode::OK, "{}", created.json);
 
     let row = peg
-        .post(
-            "/api/registry/x_surat_m",
-            json!({ "tajuk": "Surat ujian" }),
-        )
+        .post("/api/registry/x_surat_m", json!({ "tajuk": "Surat ujian" }))
         .await;
     assert_eq!(row.status, StatusCode::OK, "{}", row.json);
     let id = row.json["id"].as_str().unwrap();

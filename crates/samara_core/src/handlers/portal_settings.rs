@@ -14,8 +14,7 @@ use crate::{
     error::AppError,
     middleware::{audit_admin, ClientCtx, SuperAdmin, SuperAdminPage},
     models::{
-        CreateSocialLink, PortalSettings, PortalSocialLink, UpdatePortalSettings,
-        UpdateSocialLink,
+        CreateSocialLink, PortalSettings, PortalSocialLink, UpdatePortalSettings, UpdateSocialLink,
     },
     services::validation::validate_url,
     state::AppState,
@@ -36,26 +35,28 @@ pub async fn admin_page(
     State(s): State<AppState>,
     SuperAdminPage(_): SuperAdminPage,
 ) -> Html<String> {
-    html_page(include_str!("../../templates/portal_settings_admin.html"), &s.app_name)
+    html_page(
+        include_str!("../../templates/portal_settings_admin.html"),
+        &s.app_name,
+    )
 }
 
 /// GET /api/portal/settings — awam (tetapan + sosial aktif + footer pages)
-pub async fn public_bundle(
-    State(state): State<AppState>,
-) -> Result<Json<Value>, AppError> {
-    let settings: PortalSettings = sqlx::query_as(SELECT_SETTINGS)
-        .fetch_one(&state.db).await?;
+pub async fn public_bundle(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
+    let settings: PortalSettings = sqlx::query_as(SELECT_SETTINGS).fetch_one(&state.db).await?;
     let social: Vec<PortalSocialLink> = sqlx::query_as(&format!(
         "{SELECT_SOCIAL} WHERE is_active = TRUE ORDER BY sort_order ASC, created_at ASC"
     ))
-    .fetch_all(&state.db).await?;
+    .fetch_all(&state.db)
+    .await?;
     let footer_pages: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT slug, title FROM cms_pages
            WHERE is_published = TRUE AND show_in_footer = TRUE
            ORDER BY sort_order ASC, title ASC
            LIMIT 20"#,
     )
-    .fetch_all(&state.db).await?;
+    .fetch_all(&state.db)
+    .await?;
 
     Ok(Json(json!({
         "settings": settings,
@@ -70,8 +71,7 @@ pub async fn admin_get_settings(
     State(state): State<AppState>,
     SuperAdmin(_): SuperAdmin,
 ) -> Result<Json<PortalSettings>, AppError> {
-    let row: PortalSettings = sqlx::query_as(SELECT_SETTINGS)
-        .fetch_one(&state.db).await?;
+    let row: PortalSettings = sqlx::query_as(SELECT_SETTINGS).fetch_one(&state.db).await?;
     Ok(Json(row))
 }
 
@@ -81,13 +81,41 @@ pub async fn admin_update_settings(
     ctx: ClientCtx,
     Json(p): Json<UpdatePortalSettings>,
 ) -> Result<Json<PortalSettings>, AppError> {
-    let hero_title = p.hero_title.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let hero_sub = p.hero_sub.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let meta = p.meta_description.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let footer = p.footer_text.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let email = p.contact_email.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let phone = p.contact_phone.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let robots = p.robots_extra.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let hero_title = p
+        .hero_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let hero_sub = p
+        .hero_sub
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let meta = p
+        .meta_description
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let footer = p
+        .footer_text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let email = p
+        .contact_email
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let phone = p
+        .contact_phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let robots = p
+        .robots_extra
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let row: PortalSettings = sqlx::query_as(
         r#"UPDATE portal_settings SET
@@ -113,12 +141,19 @@ pub async fn admin_update_settings(
     .bind(phone)
     .bind(p.robots_extra.is_some())
     .bind(robots)
-    .fetch_one(&state.db).await?;
+    .fetch_one(&state.db)
+    .await?;
 
     audit_admin(
-        &state, &me, &ctx, "UPDATE", "PORTAL",
-        "portal_settings/1", "Kemaskini tetapan portal",
-    ).await;
+        &state,
+        &me,
+        &ctx,
+        "UPDATE",
+        "PORTAL",
+        "portal_settings/1",
+        "Kemaskini tetapan portal",
+    )
+    .await;
     Ok(Json(row))
 }
 
@@ -129,7 +164,8 @@ pub async fn admin_list_social(
     let rows: Vec<PortalSocialLink> = sqlx::query_as(&format!(
         "{SELECT_SOCIAL} ORDER BY sort_order ASC, created_at ASC"
     ))
-    .fetch_all(&state.db).await?;
+    .fetch_all(&state.db)
+    .await?;
     Ok(Json(json!({ "data": rows })))
 }
 
@@ -144,7 +180,12 @@ pub async fn admin_create_social(
         return Err(AppError::BadRequest("Label pautan terlalu pendek.".into()));
     }
     let url = validate_url(&p.url)?;
-    let icon = p.icon.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("🔗");
+    let icon = p
+        .icon
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("🔗");
     let order = p.sort_order.unwrap_or(0);
     let active = p.is_active.unwrap_or(true);
 
@@ -153,14 +194,24 @@ pub async fn admin_create_social(
            VALUES ($1,$2,$3,$4,$5)
            RETURNING id, label, url, icon, sort_order, is_active, created_at, updated_at"#,
     )
-    .bind(label).bind(&url).bind(icon).bind(order).bind(active)
-    .fetch_one(&state.db).await?;
+    .bind(label)
+    .bind(&url)
+    .bind(icon)
+    .bind(order)
+    .bind(active)
+    .fetch_one(&state.db)
+    .await?;
 
     audit_admin(
-        &state, &me, &ctx, "CREATE", "PORTAL",
+        &state,
+        &me,
+        &ctx,
+        "CREATE",
+        "PORTAL",
         &format!("portal_social/{}", row.id),
         &format!("Tambah pautan sosial {}", row.label),
-    ).await;
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -189,16 +240,26 @@ pub async fn admin_update_social(
            WHERE id = $1
            RETURNING id, label, url, icon, sort_order, is_active, created_at, updated_at"#,
     )
-    .bind(id).bind(label).bind(url.as_deref()).bind(icon)
-    .bind(p.sort_order).bind(p.is_active)
-    .fetch_optional(&state.db).await?;
+    .bind(id)
+    .bind(label)
+    .bind(url.as_deref())
+    .bind(icon)
+    .bind(p.sort_order)
+    .bind(p.is_active)
+    .fetch_optional(&state.db)
+    .await?;
 
     let row = row.ok_or(AppError::NotFound)?;
     audit_admin(
-        &state, &me, &ctx, "UPDATE", "PORTAL",
+        &state,
+        &me,
+        &ctx,
+        "UPDATE",
+        "PORTAL",
         &format!("portal_social/{id}"),
         &format!("Kemaskini pautan sosial {}", row.label),
-    ).await;
+    )
+    .await;
     Ok(Json(row))
 }
 
@@ -208,17 +269,27 @@ pub async fn admin_delete_social(
     ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let prev: Option<(String,)> = sqlx::query_as(
-        "SELECT label FROM portal_social_links WHERE id = $1",
-    )
-    .bind(id).fetch_optional(&state.db).await?;
-    let Some((label,)) = prev else { return Err(AppError::NotFound); };
+    let prev: Option<(String,)> =
+        sqlx::query_as("SELECT label FROM portal_social_links WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((label,)) = prev else {
+        return Err(AppError::NotFound);
+    };
     sqlx::query("DELETE FROM portal_social_links WHERE id = $1")
-        .bind(id).execute(&state.db).await?;
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     audit_admin(
-        &state, &me, &ctx, "DELETE", "PORTAL",
+        &state,
+        &me,
+        &ctx,
+        "DELETE",
+        "PORTAL",
         &format!("portal_social/{id}"),
         &format!("Padam pautan sosial {label}"),
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -46,7 +46,8 @@ pub async fn sitemap(
            WHERE is_published = TRUE
            ORDER BY sort_order ASC, slug ASC"#,
     )
-    .fetch_all(&state.db).await?;
+    .fetch_all(&state.db)
+    .await?;
 
     let static_paths = ["/", "/login", "/daftar"];
     let mut out = String::from(
@@ -70,7 +71,10 @@ pub async fn sitemap(
     out.push_str("</urlset>\n");
 
     Ok((
-        [(header::CONTENT_TYPE, HeaderValue::from_static("application/xml; charset=utf-8"))],
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/xml; charset=utf-8"),
+        )],
         out,
     )
         .into_response())
@@ -82,10 +86,10 @@ pub async fn robots(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let base = base_url(&headers);
-    let extra: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT robots_extra FROM portal_settings WHERE id = 1",
-    )
-    .fetch_optional(&state.db).await?;
+    let extra: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT robots_extra FROM portal_settings WHERE id = 1")
+            .fetch_optional(&state.db)
+            .await?;
 
     let mut out = format!(
         "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nDisallow: /portal\nSitemap: {base}/sitemap.xml\n"
@@ -100,7 +104,10 @@ pub async fn robots(
     }
 
     Ok((
-        [(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))],
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        )],
         out,
     )
         .into_response())

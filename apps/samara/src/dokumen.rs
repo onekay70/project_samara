@@ -431,8 +431,7 @@ async fn create(
         .unwrap_or("DRAF");
     validate_status(status)?;
 
-    let (fail_nama, fail_url) =
-        resolve_fail_fields(p.fail_nama.as_deref(), p.fail_url.as_deref())?;
+    let (fail_nama, fail_url) = resolve_fail_fields(p.fail_nama.as_deref(), p.fail_url.as_deref())?;
 
     let row: Rekod = sqlx::query_as(
         r#"INSERT INTO dokumen (tajuk, keterangan, fail_nama, fail_url, skop, status, created_by)

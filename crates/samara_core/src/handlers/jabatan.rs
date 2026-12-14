@@ -11,10 +11,7 @@ use crate::{
 };
 
 /// GET /api/jabatan — dropdown (pengguna log masuk).
-pub async fn list_public(
-    State(s): State<AppState>,
-    _u: AuthUser,
-) -> Result<Json<Value>, AppError> {
+pub async fn list_public(State(s): State<AppState>, _u: AuthUser) -> Result<Json<Value>, AppError> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT kod, nama FROM org_jabatan
            WHERE aktif = TRUE
@@ -88,12 +85,11 @@ pub async fn validate_jabatan_nama(db: &sqlx::PgPool, nama: Option<&str>) -> Res
     let Some(n) = nama.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(());
     };
-    let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM org_jabatan WHERE aktif AND nama = $1)",
-    )
-    .bind(n)
-    .fetch_one(db)
-    .await?;
+    let ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM org_jabatan WHERE aktif AND nama = $1)")
+            .bind(n)
+            .fetch_one(db)
+            .await?;
     if !ok {
         return Err(AppError::BadRequest(format!(
             "Jabatan `{n}` tidak dalam senarai master — pilih dari /api/jabatan."

@@ -29,7 +29,10 @@ pub async fn admin_page(
     State(s): State<AppState>,
     SuperAdminPage(_): SuperAdminPage,
 ) -> Html<String> {
-    html_page(include_str!("../../templates/cms_pages_admin.html"), &s.app_name)
+    html_page(
+        include_str!("../../templates/cms_pages_admin.html"),
+        &s.app_name,
+    )
 }
 
 /// Halaman awam HTML /halaman/:slug
@@ -42,7 +45,9 @@ pub async fn public_page(
         r#"SELECT slug, title, body, meta_description, updated_at
            FROM cms_pages WHERE slug = $1 AND is_published = TRUE"#,
     )
-    .bind(&slug).fetch_optional(&s.db).await?;
+    .bind(&slug)
+    .fetch_optional(&s.db)
+    .await?;
     let row = row.ok_or(AppError::NotFound)?;
 
     let meta = row.meta_description.as_deref().unwrap_or(&row.title);
@@ -106,17 +111,25 @@ pub async fn public_json(
         r#"SELECT slug, title, body, meta_description, updated_at
            FROM cms_pages WHERE slug = $1 AND is_published = TRUE"#,
     )
-    .bind(&slug).fetch_optional(&s.db).await?;
+    .bind(&slug)
+    .fetch_optional(&s.db)
+    .await?;
     Ok(Json(row.ok_or(AppError::NotFound)?))
 }
 
-fn d_page() -> i64 { 1 }
-fn d_pp() -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page: i64,
-    #[serde(default = "d_pp")] pub per_page: i64,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
     pub q: Option<String>,
 }
 
@@ -134,7 +147,9 @@ pub async fn admin_list(
         r#"SELECT COUNT(*) FROM cms_pages
            WHERE ($1::text IS NULL OR title ILIKE '%'||$1||'%' OR slug ILIKE '%'||$1||'%')"#,
     )
-    .bind(srch).fetch_one(&state.db).await?;
+    .bind(srch)
+    .fetch_one(&state.db)
+    .await?;
 
     let data: Vec<CmsPage> = sqlx::query_as(&format!(
         "{SELECT}
@@ -142,7 +157,11 @@ pub async fn admin_list(
          ORDER BY sort_order ASC, title ASC
          LIMIT $2 OFFSET $3"
     ))
-    .bind(srch).bind(pp).bind(off).fetch_all(&state.db).await?;
+    .bind(srch)
+    .bind(pp)
+    .bind(off)
+    .fetch_all(&state.db)
+    .await?;
 
     let total_pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({
@@ -157,7 +176,9 @@ pub async fn admin_get(
     Path(id): Path<Uuid>,
 ) -> Result<Json<CmsPage>, AppError> {
     let row: Option<CmsPage> = sqlx::query_as(&format!("{SELECT} WHERE id = $1"))
-        .bind(id).fetch_optional(&state.db).await?;
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
     Ok(Json(row.ok_or(AppError::NotFound)?))
 }
 
@@ -173,7 +194,11 @@ pub async fn admin_create(
         return Err(AppError::BadRequest("Tajuk terlalu pendek.".into()));
     }
     let body = p.body.as_deref().unwrap_or("").trim();
-    let meta = p.meta_description.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let meta = p
+        .meta_description
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let published = p.is_published.unwrap_or(false);
     let footer = p.show_in_footer.unwrap_or(false);
     let order = p.sort_order.unwrap_or(0);
@@ -198,10 +223,15 @@ pub async fn admin_create(
     })?;
 
     audit_admin(
-        &state, &me, &ctx, "CREATE", "CMS",
+        &state,
+        &me,
+        &ctx,
+        "CREATE",
+        "CMS",
         &format!("cms_pages/{}", row.id),
         &format!("Cipta halaman /halaman/{}", row.slug),
-    ).await;
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -243,7 +273,8 @@ pub async fn admin_update(
     .bind(p.is_published)
     .bind(p.show_in_footer)
     .bind(p.sort_order)
-    .fetch_optional(&state.db).await
+    .fetch_optional(&state.db)
+    .await
     .map_err(|e| {
         if let sqlx::Error::Database(ref db) = e {
             if db.constraint() == Some("uq_cms_pages_slug") {
@@ -255,10 +286,15 @@ pub async fn admin_update(
 
     let row = row.ok_or(AppError::NotFound)?;
     audit_admin(
-        &state, &me, &ctx, "UPDATE", "CMS",
+        &state,
+        &me,
+        &ctx,
+        "UPDATE",
+        "CMS",
         &format!("cms_pages/{id}"),
         &format!("Kemaskini halaman /halaman/{}", row.slug),
-    ).await;
+    )
+    .await;
     Ok(Json(row))
 }
 
@@ -268,17 +304,26 @@ pub async fn admin_delete(
     ctx: ClientCtx,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let prev: Option<(String,)> = sqlx::query_as(
-        "SELECT slug FROM cms_pages WHERE id = $1",
-    )
-    .bind(id).fetch_optional(&state.db).await?;
-    let Some((slug,)) = prev else { return Err(AppError::NotFound); };
+    let prev: Option<(String,)> = sqlx::query_as("SELECT slug FROM cms_pages WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
+    let Some((slug,)) = prev else {
+        return Err(AppError::NotFound);
+    };
     sqlx::query("DELETE FROM cms_pages WHERE id = $1")
-        .bind(id).execute(&state.db).await?;
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     audit_admin(
-        &state, &me, &ctx, "DELETE", "CMS",
+        &state,
+        &me,
+        &ctx,
+        "DELETE",
+        "CMS",
         &format!("cms_pages/{id}"),
         &format!("Padam halaman /halaman/{slug}"),
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

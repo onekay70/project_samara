@@ -18,11 +18,7 @@ async fn oidc_callback_redirects_login_when_disabled(db: PgPool) {
     let app = TestApp::new(db);
     let mut c = app.client();
     let r = c.get("/auth/oidc/callback?code=x&state=y").await;
-    assert!(
-        r.status.is_redirection(),
-        "status={}",
-        r.status
-    );
+    assert!(r.status.is_redirection(), "status={}", r.status);
     let loc = r
         .headers
         .get("location")

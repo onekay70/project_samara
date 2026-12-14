@@ -47,10 +47,7 @@ fn require_oidc(s: &AppState) -> Result<&OidcRuntime, AppError> {
 }
 
 /// GET /auth/oidc/start
-pub async fn start(
-    State(s): State<AppState>,
-    session: Session,
-) -> Result<Response, AppError> {
+pub async fn start(State(s): State<AppState>, session: Session) -> Result<Response, AppError> {
     let oidc = require_oidc(&s)?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let mut auth = oidc.client.authorize_url(
@@ -249,12 +246,10 @@ async fn upsert_oidc_user(
         return Ok(id);
     }
 
-    if let Some((id,)) = sqlx::query_as::<_, (Uuid,)>(
-        "SELECT id FROM users WHERE lower(emel) = $1",
-    )
-    .bind(emel)
-    .fetch_optional(&s.db)
-    .await?
+    if let Some((id,)) = sqlx::query_as::<_, (Uuid,)>("SELECT id FROM users WHERE lower(emel) = $1")
+        .bind(emel)
+        .fetch_optional(&s.db)
+        .await?
     {
         sqlx::query("UPDATE users SET oidc_sub = $1 WHERE id = $2 AND oidc_sub IS NULL")
             .bind(sub)

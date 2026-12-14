@@ -86,9 +86,7 @@ pub async fn admin_update(
         let org = org_name.unwrap_or(base.org_name.as_str());
         let jab = jabatan.unwrap_or(unit_nama);
         let al = alamat.unwrap_or(base.alamat.as_str());
-        let pref = prefix
-            .as_deref()
-            .unwrap_or(base.rujukan_prefix.as_str());
+        let pref = prefix.as_deref().unwrap_or(base.rujukan_prefix.as_str());
         let sg = sign.unwrap_or(base.sign_label.as_str());
         sqlx::query(
             r#"INSERT INTO org_letterhead_unit
@@ -121,7 +119,9 @@ pub async fn admin_update(
         )
         .await;
         let lh = letterhead::load_for_jabatan(&s.db, Some(unit_nama)).await?;
-        return Ok(Json(json!({ "status": "ok", "unit": unit_nama, "letterhead": lh })));
+        return Ok(Json(
+            json!({ "status": "ok", "unit": unit_nama, "letterhead": lh }),
+        ));
     }
 
     let row: OrgLetterhead = sqlx::query_as(
@@ -173,7 +173,12 @@ pub async fn public_get(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| u.jabatan.as_deref().map(str::trim).filter(|s| !s.is_empty()));
+        .or_else(|| {
+            u.jabatan
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        });
     let lh = letterhead::load_for_jabatan(&s.db, j).await?;
     Ok(Json(to_public_json(&lh, &s.app_name)))
 }

@@ -488,9 +488,7 @@ async fn admin_create_webhook(
 
     let secret_store = match p.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(plain) => {
-            Some(
-                crate::webhook_crypto::encrypt_secret(plain).map_err(AppError::Internal)?,
-            )
+            Some(crate::webhook_crypto::encrypt_secret(plain).map_err(AppError::Internal)?)
         }
         None => None,
     };

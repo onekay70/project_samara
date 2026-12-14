@@ -45,9 +45,7 @@ async fn sod_and_lulus_gate(db: PgPool) {
     app.set_jabatan("fk-a@ujian.test", Some("Unit Ujian")).await;
     app.set_jabatan("fk-b@ujian.test", Some("Unit Ujian")).await;
 
-    let created = sa
-        .post("/api/admin/module-wizard/create", gov_spec())
-        .await;
+    let created = sa.post("/api/admin/module-wizard/create", gov_spec()).await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.json);
 
     let meta = peg_a.get("/api/registry/x_sod_k/meta").await;

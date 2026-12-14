@@ -5,9 +5,7 @@ use tokio::sync::broadcast;
 use crate::{
     middleware::rate_limit::RateLimiter,
     models::NotificationEvent,
-    services::{
-        metrics::ProcessMetrics, modules::ModuleFlags, oidc::OidcRuntime, Mailer,
-    },
+    services::{metrics::ProcessMetrics, modules::ModuleFlags, oidc::OidcRuntime, Mailer},
 };
 
 #[derive(Clone)]

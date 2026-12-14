@@ -72,7 +72,11 @@ pub async fn my_menu(
             .collect()
     };
 
-    let raw = q.active_role.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let raw = q
+        .active_role
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let want_all = matches!(raw, Some("__all__"));
 
     if let Some(a) = raw.filter(|a| *a != "__all__") {

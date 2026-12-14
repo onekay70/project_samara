@@ -1,19 +1,19 @@
 //! Wizard Module Registry — Super Admin cipta modul CRUD dari spek JSON (tanpa CLI).
 
-use axum::{Json, extract::State, response::Html};
+use axum::{extract::State, response::Html, Json};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::{
     app::html_page,
     error::AppError,
-    middleware::{ClientCtx, SuperAdmin, SuperAdminPage, audit_admin},
+    middleware::{audit_admin, ClientCtx, SuperAdmin, SuperAdminPage},
     models::perms,
     services::{
         module_presets,
         module_registry::{
-            ModuleJsonSpec, generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist,
-            table_name_for, validate_spec,
+            generate_migration_sql, perm_lihat, perm_urus, post_scaffold_checklist, table_name_for,
+            validate_spec, ModuleJsonSpec,
         },
     },
     state::AppState,
@@ -48,12 +48,17 @@ pub async fn create_from_preset(
     Json(body): Json<CreateFromPreset>,
 ) -> Result<Json<Value>, AppError> {
     me.require(perms::MODUL_URUS)?;
-    let mut spec = module_presets::get_validated(body.preset_id.trim())
-        .map_err(AppError::BadRequest)?;
+    let mut spec =
+        module_presets::get_validated(body.preset_id.trim()).map_err(AppError::BadRequest)?;
     if let Some(kod) = body.kod.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         spec.kod = kod.to_string();
     }
-    if let Some(nama) = body.nama.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(nama) = body
+        .nama
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         spec.nama = nama.to_string();
     }
     // Semula validate selepas override kod/nama.

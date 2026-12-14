@@ -1,4 +1,4 @@
-﻿//! Template modul siap-pakai (Fasa H/I) untuk Wizard.
+//! Template modul siap-pakai (Fasa H/I) untuk Wizard.
 
 use serde_json::{json, Value};
 
@@ -162,4 +162,3 @@ mod tests {
         }
     }
 }
-

@@ -20,22 +20,19 @@ use crate::{
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct ModuleRow {
-    pub kod:              String,
-    pub nama:             String,
-    pub keterangan:       String,
-    pub is_enabled:       bool,
-    pub sort_order:       i32,
-    pub menu_title:       Option<String>,
-    pub menu_url:         Option<String>,
-    pub menu_icon:        Option<String>,
+    pub kod: String,
+    pub nama: String,
+    pub keterangan: String,
+    pub is_enabled: bool,
+    pub sort_order: i32,
+    pub menu_title: Option<String>,
+    pub menu_url: Option<String>,
+    pub menu_icon: Option<String>,
     pub role_permissions: Vec<String>,
-    pub updated_at:       DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
-pub async fn page(
-    State(s): State<AppState>,
-    SuperAdminPage(_): SuperAdminPage,
-) -> Html<String> {
+pub async fn page(State(s): State<AppState>, SuperAdminPage(_): SuperAdminPage) -> Html<String> {
     html_page(include_str!("../../templates/modules.html"), &s.app_name)
 }
 
@@ -72,26 +69,40 @@ pub async fn set_enabled(
            RETURNING kod, nama, keterangan, is_enabled, sort_order,
                      menu_title, menu_url, menu_icon, role_permissions, updated_at"#,
     )
-    .bind(&kod).bind(p.is_enabled)
+    .bind(&kod)
+    .bind(p.is_enabled)
     .fetch_optional(&state.db)
     .await?;
 
-    let Some(row) = row else { return Err(AppError::NotFound); };
+    let Some(row) = row else {
+        return Err(AppError::NotFound);
+    };
 
     state.modules.set(&kod, p.is_enabled);
 
     if let Some(url) = row.menu_url.as_deref() {
         sqlx::query("UPDATE sys_menus SET is_active = $2 WHERE url = $1")
-            .bind(url).bind(p.is_enabled)
-            .execute(&state.db).await?;
+            .bind(url)
+            .bind(p.is_enabled)
+            .execute(&state.db)
+            .await?;
     }
 
-    let aksi = if p.is_enabled { "aktifkan" } else { "nyahaktifkan" };
+    let aksi = if p.is_enabled {
+        "aktifkan"
+    } else {
+        "nyahaktifkan"
+    };
     audit_admin(
-        &state, &admin.0, &ctx, "UPDATE", "MODULE",
+        &state,
+        &admin.0,
+        &ctx,
+        "UPDATE",
+        "MODULE",
         &format!("app_modules/{kod}"),
         &format!("Modul {aksi}: {} ({kod})", row.nama),
-    ).await;
+    )
+    .await;
 
     Ok(Json(json!({ "ok": true, "modul": row })))
 }

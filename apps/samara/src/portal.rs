@@ -13,10 +13,7 @@ pub fn router() -> Router<AppState> {
 }
 
 /// GET /api/portal/ringkasan — kaunter aktiviti sendiri (aduan + tempahan).
-async fn ringkasan(
-    State(s): State<AppState>,
-    u: AuthUser,
-) -> Result<Json<Value>, AppError> {
+async fn ringkasan(State(s): State<AppState>, u: AuthUser) -> Result<Json<Value>, AppError> {
     let aduan = count_aduan(&s.db, u.id).await?;
     let pinjam = count_peminjaman(&s.db, u.id).await?;
     let dokumen = count_dokumen_awam(&s.db).await?;
@@ -65,10 +62,9 @@ async fn count_peminjaman(db: &PgPool, uid: uuid::Uuid) -> Result<Value, AppErro
 }
 
 async fn count_dokumen_awam(db: &PgPool) -> Result<i64, AppError> {
-    let (n,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM dokumen WHERE skop = 'AWAM' AND status = 'AKTIF'",
-    )
-    .fetch_one(db)
-    .await?;
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM dokumen WHERE skop = 'AWAM' AND status = 'AKTIF'")
+            .fetch_one(db)
+            .await?;
     Ok(n)
 }

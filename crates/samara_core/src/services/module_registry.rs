@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -42,12 +42,9 @@ impl FieldType {
 
     pub fn pg_type(self) -> &'static str {
         match self {
-            Self::Text
-            | Self::Textarea
-            | Self::Url
-            | Self::Lookup
-            | Self::File
-            | Self::Select => "TEXT",
+            Self::Text | Self::Textarea | Self::Url | Self::Lookup | Self::File | Self::Select => {
+                "TEXT"
+            }
             Self::Integer => "BIGINT",
             Self::Decimal => "NUMERIC(18,4)",
             Self::Boolean => "BOOLEAN",
@@ -411,13 +408,8 @@ pub fn validate_spec(mut spec: ModuleJsonSpec) -> Result<ModuleJsonSpec, String>
             *c = c.trim().to_ascii_uppercase();
             if c.is_empty() {
                 gov.classification = None;
-            } else if !matches!(
-                c.as_str(),
-                "TERBUKA" | "TERHAD" | "SULIT" | "RAHSIA"
-            ) {
-                return Err(
-                    "governance.classification: guna TERBUKA|TERHAD|SULIT|RAHSIA".into(),
-                );
+            } else if !matches!(c.as_str(), "TERBUKA" | "TERHAD" | "SULIT" | "RAHSIA") {
+                return Err("governance.classification: guna TERBUKA|TERHAD|SULIT|RAHSIA".into());
             }
         }
         if let Some(ref mut statuses) = gov.approve_statuses {
@@ -882,7 +874,9 @@ pub fn assert_classification_access(
                 && !user_roles
                     .iter()
                     .any(|r| r == "PEGAWAI" || r == "SUPER_ADMIN")
-                && !permissions.iter().any(|p| p == crate::models::perms::ADMIN_AKSES);
+                && !permissions
+                    .iter()
+                    .any(|p| p == crate::models::perms::ADMIN_AKSES);
             if luaran_only {
                 Err(AppError::Forbidden)
             } else {
@@ -1093,13 +1087,12 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
         "ok": perm_ok,
         "label": format!("kebenaran {lihat} + {urus}")
     }));
-    let lulus_ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM roles WHERE $1 = ANY(kebenaran))",
-    )
-    .bind(&lulus)
-    .fetch_one(db)
-    .await
-    .unwrap_or(false);
+    let lulus_ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM roles WHERE $1 = ANY(kebenaran))")
+            .bind(&lulus)
+            .fetch_one(db)
+            .await
+            .unwrap_or(false);
     items.push(json!({
         "id": "perm_lulus",
         "ok": lulus_ok,
@@ -1130,9 +1123,9 @@ pub async fn post_scaffold_checklist(db: &PgPool, kod: &str) -> Value {
         "url": menu_url
     }));
 
-    let all_ok = items.iter().all(|i| {
-        i["advisory"].as_bool().unwrap_or(false) || i["ok"].as_bool().unwrap_or(false)
-    });
+    let all_ok = items
+        .iter()
+        .all(|i| i["advisory"].as_bool().unwrap_or(false) || i["ok"].as_bool().unwrap_or(false));
     json!({ "kod": kod, "ok": all_ok, "items": items })
 }
 

@@ -325,28 +325,28 @@ async fn main() -> anyhow::Result<()> {
     let (notif_tx, _) = broadcast::channel::<NotificationEvent>(256);
     peminjaman::spawn_lewat_watcher(db.clone(), notif_tx.clone());
 
-    let captcha_secret: Vec<u8> = match samara_core::services::secrets::env_or_file("CAPTCHA_SECRET")
-    {
-        Some(s) if s.len() >= 16 => s.into_bytes(),
-        Some(_) if secure => {
-            anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS.")
-        }
-        Some(_) => {
-            tracing::warn!(
-                "⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara."
-            );
-            uuid::Uuid::new_v4().to_string().into_bytes()
-        }
-        None => {
-            if secure {
-                anyhow::bail!(
-                    "CAPTCHA_SECRET wajib ditetapkan (≥16 aksara) dalam mod HTTPS \
-                     (atau CAPTCHA_SECRET_FILE)."
-                );
+    let captcha_secret: Vec<u8> =
+        match samara_core::services::secrets::env_or_file("CAPTCHA_SECRET") {
+            Some(s) if s.len() >= 16 => s.into_bytes(),
+            Some(_) if secure => {
+                anyhow::bail!("CAPTCHA_SECRET mesti sekurang-kurangnya 16 aksara dalam mod HTTPS.")
             }
-            uuid::Uuid::new_v4().to_string().into_bytes()
-        }
-    };
+            Some(_) => {
+                tracing::warn!(
+                    "⚠️  CAPTCHA_SECRET terlalu pendek (<16 aksara) — guna rahsia rawak sementara."
+                );
+                uuid::Uuid::new_v4().to_string().into_bytes()
+            }
+            None => {
+                if secure {
+                    anyhow::bail!(
+                        "CAPTCHA_SECRET wajib ditetapkan (≥16 aksara) dalam mod HTTPS \
+                     (atau CAPTCHA_SECRET_FILE)."
+                    );
+                }
+                uuid::Uuid::new_v4().to_string().into_bytes()
+            }
+        };
 
     let oidc = match OidcSettings::from_env() {
         Ok(None) => {

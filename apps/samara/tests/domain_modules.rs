@@ -803,10 +803,7 @@ async fn integration_api_key_and_openapi(db: PgPool) {
         pegawai.get("/api/openapi.json").await.status,
         StatusCode::FORBIDDEN
     );
-    assert_eq!(
-        pegawai.get("/docs-api").await.status,
-        StatusCode::SEE_OTHER
-    );
+    assert_eq!(pegawai.get("/docs-api").await.status, StatusCode::SEE_OTHER);
 
     let created = admin
         .post(
@@ -899,7 +896,10 @@ async fn jabatan_scope_inventori_unit_a_vs_b(db: PgPool) {
     app.set_jabatan("unit-a@ujian.test", Some("Unit A")).await;
     let mut a = {
         let mut c = app.client();
-        assert_eq!(c.login("unit-a@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        assert_eq!(
+            c.login("unit-a@ujian.test", STRONG_PW).await.status,
+            StatusCode::OK
+        );
         c
     };
 
@@ -907,7 +907,10 @@ async fn jabatan_scope_inventori_unit_a_vs_b(db: PgPool) {
     app.set_jabatan("unit-b@ujian.test", Some("Unit B")).await;
     let mut b = {
         let mut c = app.client();
-        assert_eq!(c.login("unit-b@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        assert_eq!(
+            c.login("unit-b@ujian.test", STRONG_PW).await.status,
+            StatusCode::OK
+        );
         c
     };
 
@@ -933,7 +936,10 @@ async fn jabatan_scope_inventori_unit_a_vs_b(db: PgPool) {
 
     let cross = a.get("/api/inventori/aset?q=UB-01").await;
     assert_eq!(cross.status, StatusCode::OK, "{}", cross.json);
-    assert_eq!(cross.json["total"], 0, "Unit A tidak patut nampak aset Unit B");
+    assert_eq!(
+        cross.json["total"], 0,
+        "Unit A tidak patut nampak aset Unit B"
+    );
 
     let mut super_c = app.logged_in("super-skop@ujian.test", "SUPER_ADMIN").await;
     let all = super_c.get("/api/inventori/aset?q=U").await;
@@ -1004,14 +1010,20 @@ async fn dokumen_dalaman_skop_unit_a_vs_b(db: PgPool) {
     app.set_jabatan("dok-a@ujian.test", Some("Unit A")).await;
     let mut a = {
         let mut c = app.client();
-        assert_eq!(c.login("dok-a@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        assert_eq!(
+            c.login("dok-a@ujian.test", STRONG_PW).await.status,
+            StatusCode::OK
+        );
         c
     };
     app.make_user("dok-b@ujian.test", "PEGAWAI").await;
     app.set_jabatan("dok-b@ujian.test", Some("Unit B")).await;
     let mut b = {
         let mut c = app.client();
-        assert_eq!(c.login("dok-b@ujian.test", STRONG_PW).await.status, StatusCode::OK);
+        assert_eq!(
+            c.login("dok-b@ujian.test", STRONG_PW).await.status,
+            StatusCode::OK
+        );
         c
     };
 

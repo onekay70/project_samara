@@ -4,12 +4,7 @@ use uuid::Uuid;
 use crate::models::VisitorStats;
 
 /// Update / cipta rekod sesi pelawat.
-pub async fn touch(
-    db: &PgPool,
-    session_key: &str,
-    ip: Option<&str>,
-    ua: Option<&str>,
-) {
+pub async fn touch(db: &PgPool, session_key: &str, ip: Option<&str>, ua: Option<&str>) {
     // UPSERT: kalau session_key wujud, update last_seen; jika tidak, insert
     let _ = sqlx::query(
         r#"INSERT INTO visitor_counters (session_key, ip_address, user_agent)
@@ -19,26 +14,35 @@ pub async fn touch(
                          ip_address = COALESCE(EXCLUDED.ip_address, visitor_counters.ip_address),
                          user_agent = COALESCE(EXCLUDED.user_agent, visitor_counters.user_agent)"#,
     )
-    .bind(session_key).bind(ip).bind(ua)
-    .execute(db).await;
+    .bind(session_key)
+    .bind(ip)
+    .bind(ua)
+    .execute(db)
+    .await;
 }
 
 /// Kira statistik pelawat untuk paparan awam.
 pub async fn stats(db: &PgPool) -> Result<VisitorStats, sqlx::Error> {
     let (active_15min,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM visitor_counters
-         WHERE last_seen > NOW() - INTERVAL '15 minutes'"
-    ).fetch_one(db).await?;
+         WHERE last_seen > NOW() - INTERVAL '15 minutes'",
+    )
+    .fetch_one(db)
+    .await?;
 
-    let (total_unique,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM visitor_counters"
-    ).fetch_one(db).await?;
+    let (total_unique,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM visitor_counters")
+        .fetch_one(db)
+        .await?;
 
     // Andaikan setiap rekod = 1 sesi, jadikan pageview count anggaran 1.5x
     // (boleh tingkatkan ketepatan dengan jadual pageviews berasingan nanti)
     let total_pageviews = total_unique;
 
-    Ok(VisitorStats { active_15min, total_unique, total_pageviews })
+    Ok(VisitorStats {
+        active_15min,
+        total_unique,
+        total_pageviews,
+    })
 }
 
 /// Jana session key baharu (UUID).

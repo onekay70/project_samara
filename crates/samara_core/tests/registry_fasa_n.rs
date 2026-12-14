@@ -85,15 +85,11 @@ async fn jabatan_scopes_list_and_get(db: PgPool) {
     assert_eq!(list_sa.json["total"].as_i64().unwrap(), 3);
 
     assert_eq!(
-        a.get(&format!("/api/registry/x_jab_n/{id_b}"))
-            .await
-            .status,
+        a.get(&format!("/api/registry/x_jab_n/{id_b}")).await.status,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        a.get(&format!("/api/registry/x_jab_n/{id_a}"))
-            .await
-            .status,
+        a.get(&format!("/api/registry/x_jab_n/{id_a}")).await.status,
         StatusCode::OK
     );
 

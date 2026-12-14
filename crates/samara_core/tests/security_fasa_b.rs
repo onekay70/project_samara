@@ -125,13 +125,10 @@ fn classification_access_matrix() {
     assert!(assert_classification_access(&none_p, &luaran, false, Some("TERHAD")).is_err());
     assert!(assert_classification_access(&none_p, &pegawai, false, Some("TERHAD")).is_ok());
     assert!(assert_classification_access(&none_p, &pegawai, false, Some("SULIT")).is_err());
-    assert!(assert_classification_access(
-        &["admin.akses".into()],
-        &pegawai,
-        false,
-        Some("SULIT")
-    )
-    .is_ok());
+    assert!(
+        assert_classification_access(&["admin.akses".into()], &pegawai, false, Some("SULIT"))
+            .is_ok()
+    );
     assert!(assert_classification_access(&none_p, &pegawai, false, Some("RAHSIA")).is_err());
     assert!(assert_classification_access(&none_p, &pegawai, true, Some("RAHSIA")).is_ok());
 }
@@ -146,7 +143,10 @@ fn mfa_role_list_helpers() {
         &["PEGAWAI".into()],
         &["SUPER_ADMIN".into()]
     ));
-    assert!(!samara_core::app::role_list_hit(&["SUPER_ADMIN".into()], &[]));
+    assert!(!samara_core::app::role_list_hit(
+        &["SUPER_ADMIN".into()],
+        &[]
+    ));
     assert_eq!(
         samara_core::app::parse_role_list(" super_admin , PEGAWAI "),
         vec!["SUPER_ADMIN".to_string(), "PEGAWAI".to_string()]

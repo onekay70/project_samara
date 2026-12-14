@@ -72,7 +72,14 @@ impl TestApp {
     }
 
     pub fn with_limits(db: PgPool, l: Limits) -> Self {
-        Self::with_extra(db, l, Router::new(), ModuleFlags::empty(), Vec::new(), false)
+        Self::with_extra(
+            db,
+            l,
+            Router::new(),
+            ModuleFlags::empty(),
+            Vec::new(),
+            false,
+        )
     }
 
     /// Aplikasi dengan MFA wajib untuk peranan tersenarai.

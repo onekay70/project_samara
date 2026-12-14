@@ -79,6 +79,9 @@ mod tests {
         let key = b"ujian-kunci-medan-panjang-sekurang-32!!";
         let enc = encrypt(DOMAIN_FIELD, key, "IC-900101-14-5678").unwrap();
         assert!(enc.starts_with(PREFIX));
-        assert_eq!(decrypt(DOMAIN_FIELD, key, &enc).unwrap(), "IC-900101-14-5678");
+        assert_eq!(
+            decrypt(DOMAIN_FIELD, key, &enc).unwrap(),
+            "IC-900101-14-5678"
+        );
     }
 }

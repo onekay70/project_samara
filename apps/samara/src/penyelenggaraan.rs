@@ -25,7 +25,7 @@ pub const KOD: &str = "penyelenggaraan";
 
 pub mod perms {
     pub const LIHAT: &str = "penyelenggaraan.lihat";
-    pub const URUS:  &str = "penyelenggaraan.urus";
+    pub const URUS: &str = "penyelenggaraan.urus";
 }
 
 const JENIS: &[&str] = &["PREVENTIF", "PEMBAIKAN", "PEMERIKSAAN"];
@@ -34,63 +34,69 @@ const AUDIT_MOD: &str = "PENYELENGGARAAN";
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Rekod {
-    pub id:            Uuid,
-    pub aset_id:       Option<Uuid>,
-    pub aset_kod:      Option<String>,
-    pub aset_nama:     Option<String>,
-    pub tajuk:         String,
-    pub jenis:         String,
-    pub status:        String,
+    pub id: Uuid,
+    pub aset_id: Option<Uuid>,
+    pub aset_kod: Option<String>,
+    pub aset_nama: Option<String>,
+    pub tajuk: String,
+    pub jenis: String,
+    pub status: String,
     pub tarikh_jadual: Option<NaiveDate>,
-    pub tarikh_siap:   Option<NaiveDate>,
-    pub kos:           Option<f64>,
-    pub catatan:       Option<String>,
-    pub created_by:    Option<Uuid>,
-    pub created_at:    DateTime<Utc>,
-    pub updated_at:    DateTime<Utc>,
+    pub tarikh_siap: Option<NaiveDate>,
+    pub kos: Option<f64>,
+    pub catatan: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct AsetPilihan {
-    pub id:     Uuid,
-    pub kod:    String,
-    pub nama:   String,
+    pub id: Uuid,
+    pub kod: String,
+    pub nama: String,
     pub status: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
-    pub q:      Option<String>,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
+    pub q: Option<String>,
     pub status: Option<String>,
-    pub jenis:  Option<String>,
+    pub jenis: Option<String>,
 }
-fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateBody {
-    pub aset_id:       Option<Uuid>,
-    pub tajuk:         String,
-    pub jenis:         Option<String>,
-    pub status:        Option<String>,
+    pub aset_id: Option<Uuid>,
+    pub tajuk: String,
+    pub jenis: Option<String>,
+    pub status: Option<String>,
     pub tarikh_jadual: Option<NaiveDate>,
-    pub tarikh_siap:   Option<NaiveDate>,
-    pub kos:           Option<f64>,
-    pub catatan:       Option<String>,
+    pub tarikh_siap: Option<NaiveDate>,
+    pub kos: Option<f64>,
+    pub catatan: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateBody {
-    pub aset_id:       Option<Uuid>,
-    pub tajuk:         Option<String>,
-    pub jenis:         Option<String>,
-    pub status:        Option<String>,
+    pub aset_id: Option<Uuid>,
+    pub tajuk: Option<String>,
+    pub jenis: Option<String>,
+    pub status: Option<String>,
     pub tarikh_jadual: Option<NaiveDate>,
-    pub tarikh_siap:   Option<NaiveDate>,
-    pub kos:           Option<f64>,
-    pub catatan:       Option<String>,
+    pub tarikh_siap: Option<NaiveDate>,
+    pub kos: Option<f64>,
+    pub catatan: Option<String>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -104,20 +110,38 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-fn clean(s: &str) -> String { s.trim().to_owned() }
+fn clean(s: &str) -> String {
+    s.trim().to_owned()
+}
 
 fn validate_jenis(s: &str) -> Result<(), AppError> {
-    if JENIS.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Jenis tidak sah.".into())) }
+    if JENIS.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Jenis tidak sah.".into()))
+    }
 }
 fn validate_status(s: &str) -> Result<(), AppError> {
-    if STATUSES.contains(&s) { Ok(()) } else { Err(AppError::BadRequest("Status tidak sah.".into())) }
+    if STATUSES.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Status tidak sah.".into()))
+    }
 }
 
-async fn gate(s: &AppState) -> Result<(), AppError> { modules::ensure_enabled(s, KOD).await }
-fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
-    if u.can(perms::LIHAT) || u.can(perms::URUS) { Ok(()) } else { Err(AppError::Forbidden) }
+async fn gate(s: &AppState) -> Result<(), AppError> {
+    modules::ensure_enabled(s, KOD).await
 }
-fn require_urus(u: &AuthUser) -> Result<(), AppError> { u.require(perms::URUS) }
+fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
+    if u.can(perms::LIHAT) || u.can(perms::URUS) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
+}
+fn require_urus(u: &AuthUser) -> Result<(), AppError> {
+    u.require(perms::URUS)
+}
 
 const SELECT: &str = r#"
     SELECT p.id, p.aset_id, a.kod AS aset_kod, a.nama AS aset_nama,
@@ -133,7 +157,9 @@ async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<S
 }
 
 async fn list(
-    State(s): State<AppState>, u: AuthUser, Query(q): Query<ListQuery>,
+    State(s): State<AppState>,
+    u: AuthUser,
+    Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
@@ -143,8 +169,12 @@ async fn list(
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let jenis = q.jenis.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
-    if let Some(j) = jenis { validate_jenis(j)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
+    if let Some(j) = jenis {
+        validate_jenis(j)?;
+    }
 
     let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
     let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by_col("p.created_by", 4);
@@ -173,10 +203,15 @@ async fn list(
     .bind(pp).bind(offset).fetch_all(&s.db).await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
-    Ok(Json(json!({ "data": rows, "page": page, "per_page": pp, "total": total, "total_pages": pages.max(1) })))
+    Ok(Json(
+        json!({ "data": rows, "page": page, "per_page": pp, "total": total, "total_pages": pages.max(1) }),
+    ))
 }
 
-async fn aset_pilihan(State(s): State<AppState>, u: AuthUser) -> Result<Json<Vec<AsetPilihan>>, AppError> {
+async fn aset_pilihan(
+    State(s): State<AppState>,
+    u: AuthUser,
+) -> Result<Json<Vec<AsetPilihan>>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
     let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
@@ -187,17 +222,26 @@ async fn aset_pilihan(State(s): State<AppState>, u: AuthUser) -> Result<Json<Vec
          WHERE TRUE {scope_sql}
          ORDER BY kod LIMIT 500"
     ))
-    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
     .fetch_all(&s.db)
     .await?;
     Ok(Json(rows))
 }
 
-async fn get_one(State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -> Result<Json<Rekod>, AppError> {
+async fn get_one(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Rekod>, AppError> {
     gate(&s).await?;
     require_lihat(&u)?;
     let row: Option<Rekod> = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
-        .bind(id).fetch_optional(&s.db).await?;
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?;
     let row = row.ok_or(AppError::NotFound)?;
     let cb = row.created_by.unwrap_or(Uuid::nil());
     let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
@@ -206,15 +250,30 @@ async fn get_one(State(s): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -
 }
 
 async fn create(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Json(p): Json<CreateBody>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Json(p): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Rekod>), AppError> {
     gate(&s).await?;
     require_urus(&me)?;
     let tajuk = clean(&p.tajuk);
-    if tajuk.len() < 2 { return Err(AppError::BadRequest("Tajuk terlalu pendek.".into())); }
-    let jenis = p.jenis.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("PEMBAIKAN");
+    if tajuk.len() < 2 {
+        return Err(AppError::BadRequest("Tajuk terlalu pendek.".into()));
+    }
+    let jenis = p
+        .jenis
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("PEMBAIKAN");
     validate_jenis(jenis)?;
-    let status = p.status.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("DIRANCANG");
+    let status = p
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("DIRANCANG");
     validate_status(status)?;
 
     let id: (Uuid,) = sqlx::query_as(
@@ -222,25 +281,55 @@ async fn create(
              (aset_id, tajuk, jenis, status, tarikh_jadual, tarikh_siap, kos, catatan, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id"#,
     )
-    .bind(p.aset_id).bind(&tajuk).bind(jenis).bind(status)
-    .bind(p.tarikh_jadual).bind(p.tarikh_siap).bind(p.kos)
-    .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(p.aset_id)
+    .bind(&tajuk)
+    .bind(jenis)
+    .bind(status)
+    .bind(p.tarikh_jadual)
+    .bind(p.tarikh_siap)
+    .bind(p.kos)
+    .bind(
+        p.catatan
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(me.id)
-    .fetch_one(&s.db).await?;
+    .fetch_one(&s.db)
+    .await?;
 
     let row: Rekod = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
-        .bind(id.0).fetch_one(&s.db).await?;
-    audit_admin(&s, &me, &ctx, "CREATE", AUDIT_MOD, &format!("penyelenggaraan/{}", row.id), &format!("Tambah: {}", row.tajuk)).await;
+        .bind(id.0)
+        .fetch_one(&s.db)
+        .await?;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        AUDIT_MOD,
+        &format!("penyelenggaraan/{}", row.id),
+        &format!("Tambah: {}", row.tajuk),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
 async fn update(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Path(id): Path<Uuid>, Json(p): Json<UpdateBody>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Path(id): Path<Uuid>,
+    Json(p): Json<UpdateBody>,
 ) -> Result<Json<Rekod>, AppError> {
     gate(&s).await?;
     require_urus(&me)?;
-    if let Some(ref j) = p.jenis { validate_jenis(j.trim())?; }
-    if let Some(ref st) = p.status { validate_status(st.trim())?; }
+    if let Some(ref j) = p.jenis {
+        validate_jenis(j.trim())?;
+    }
+    if let Some(ref st) = p.status {
+        validate_status(st.trim())?;
+    }
     let tajuk = p.tajuk.as_deref().map(clean).filter(|s| !s.is_empty());
 
     let n = sqlx::query(
@@ -256,29 +345,68 @@ async fn update(
              updated_at = NOW()
            WHERE id = $1"#,
     )
-    .bind(id).bind(p.aset_id).bind(tajuk.as_deref())
+    .bind(id)
+    .bind(p.aset_id)
+    .bind(tajuk.as_deref())
     .bind(p.jenis.as_deref().map(str::trim))
     .bind(p.status.as_deref().map(str::trim))
-    .bind(p.tarikh_jadual).bind(p.tarikh_siap).bind(p.kos)
+    .bind(p.tarikh_jadual)
+    .bind(p.tarikh_siap)
+    .bind(p.kos)
     .bind(p.catatan.as_deref().map(str::trim))
-    .execute(&s.db).await?.rows_affected();
-    if n == 0 { return Err(AppError::NotFound); }
+    .execute(&s.db)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
 
-    let row: Rekod = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1")).bind(id).fetch_one(&s.db).await?;
-    audit_admin(&s, &me, &ctx, "UPDATE", AUDIT_MOD, &format!("penyelenggaraan/{id}"), &format!("Kemaskini: {}", row.tajuk)).await;
+    let row: Rekod = sqlx::query_as(&format!("{SELECT} WHERE p.id = $1"))
+        .bind(id)
+        .fetch_one(&s.db)
+        .await?;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "UPDATE",
+        AUDIT_MOD,
+        &format!("penyelenggaraan/{id}"),
+        &format!("Kemaskini: {}", row.tajuk),
+    )
+    .await;
     Ok(Json(row))
 }
 
 async fn delete(
-    State(s): State<AppState>, me: AuthUser, ctx: ClientCtx, Path(id): Path<Uuid>,
+    State(s): State<AppState>,
+    me: AuthUser,
+    ctx: ClientCtx,
+    Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     gate(&s).await?;
     require_urus(&me)?;
     let prev: Option<(String,)> = sqlx::query_as("SELECT tajuk FROM penyelenggaraan WHERE id = $1")
-        .bind(id).fetch_optional(&s.db).await?;
-    let Some((tajuk,)) = prev else { return Err(AppError::NotFound); };
-    sqlx::query("DELETE FROM penyelenggaraan WHERE id = $1").bind(id).execute(&s.db).await?;
-    audit_admin(&s, &me, &ctx, "DELETE", AUDIT_MOD, &format!("penyelenggaraan/{id}"), &format!("Padam: {tajuk}")).await;
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?;
+    let Some((tajuk,)) = prev else {
+        return Err(AppError::NotFound);
+    };
+    sqlx::query("DELETE FROM penyelenggaraan WHERE id = $1")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    audit_admin(
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        AUDIT_MOD,
+        &format!("penyelenggaraan/{id}"),
+        &format!("Padam: {tajuk}"),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

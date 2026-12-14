@@ -1,7 +1,6 @@
 use lettre::{
-    message::header::ContentType,
-    transport::smtp::authentication::Credentials,
-    AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    message::header::ContentType, transport::smtp::authentication::Credentials, AsyncSmtpTransport,
+    AsyncTransport, Message, Tokio1Executor,
 };
 use sqlx::PgPool;
 use tokio::sync::mpsc;
@@ -9,7 +8,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone)]
 pub struct MailJob {
     pub recipient: String,
-    pub subject:   String,
+    pub subject: String,
     pub body_html: String,
     /// Emel mengandungi kredensial (cth. kata laluan sementara) —
     /// kandungan TIDAK disimpan dalam `mail_logs`.
@@ -51,7 +50,7 @@ impl Mailer {
 // ---------------------------------------------------------------------
 async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
     let transport = build_transport();
-    let dev_mode  = transport.is_none();
+    let dev_mode = transport.is_none();
 
     if dev_mode {
         tracing::warn!("⚠️  Mailer berjalan dalam DEV MODE — email tidak dihantar, hanya log.");
@@ -67,7 +66,11 @@ async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
         )
         .bind(&job.recipient)
         .bind(&job.subject)
-        .bind(if job.sensitive { REDACTED_BODY } else { job.body_html.as_str() })
+        .bind(if job.sensitive {
+            REDACTED_BODY
+        } else {
+            job.body_html.as_str()
+        })
         .fetch_one(&db)
         .await
         .map_err(|e| tracing::error!("Gagal insert mail_log: {e}"))
@@ -76,7 +79,7 @@ async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
         // 2. Hantar
         let result = match &transport {
             Some(t) => send_via(t, &job).await,
-            None    => {
+            None => {
                 tracing::info!("[MAIL-DEV] → {} | {}", job.recipient, job.subject);
                 Ok(())
             }
@@ -86,15 +89,19 @@ async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
         let Some(id) = log_id else { continue };
         match result {
             Ok(_) => {
-                let _ = sqlx::query(
-                    "UPDATE mail_logs SET status='SUCCESS', sent_at=NOW() WHERE id=$1",
-                ).bind(id).execute(&db).await;
+                let _ =
+                    sqlx::query("UPDATE mail_logs SET status='SUCCESS', sent_at=NOW() WHERE id=$1")
+                        .bind(id)
+                        .execute(&db)
+                        .await;
             }
             Err(e) => {
                 tracing::error!("Mail gagal ke {}: {e}", job.recipient);
-                let _ = sqlx::query(
-                    "UPDATE mail_logs SET status='FAILED', error=$1 WHERE id=$2",
-                ).bind(&e).bind(id).execute(&db).await;
+                let _ = sqlx::query("UPDATE mail_logs SET status='FAILED', error=$1 WHERE id=$2")
+                    .bind(&e)
+                    .bind(id)
+                    .execute(&db)
+                    .await;
             }
         }
     }
@@ -106,7 +113,9 @@ async fn worker_loop(db: PgPool, mut rx: mpsc::Receiver<MailJob>) {
 fn build_transport() -> Option<AsyncSmtpTransport<Tokio1Executor>> {
     let host = crate::services::secrets::env_or_file("SMTP_HOST")?;
     let port: u16 = std::env::var("SMTP_PORT")
-        .ok().and_then(|p| p.parse().ok()).unwrap_or(587);
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(587);
     let user = crate::services::secrets::env_or_file("SMTP_USER");
     let pass = crate::services::secrets::env_or_file("SMTP_PASS");
 

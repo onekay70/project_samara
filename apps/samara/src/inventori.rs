@@ -26,7 +26,7 @@ pub const KOD: &str = "inventori";
 
 pub mod perms {
     pub const LIHAT: &str = "inventori.lihat";
-    pub const URUS:  &str = "inventori.urus";
+    pub const URUS: &str = "inventori.urus";
 }
 
 const STATUSES: &[&str] = &["AKTIF", "ROSAK", "LUPUS", "DIPINJAM"];
@@ -34,14 +34,14 @@ const AUDIT_MOD: &str = "INVENTORI";
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct Aset {
-    pub id:         Uuid,
-    pub kod:        String,
-    pub nama:       String,
-    pub kategori:   Option<String>,
-    pub lokasi:     Option<String>,
-    pub status:     String,
-    pub kuantiti:   i32,
-    pub catatan:    Option<String>,
+    pub id: Uuid,
+    pub kod: String,
+    pub nama: String,
+    pub kategori: Option<String>,
+    pub lokasi: Option<String>,
+    pub status: String,
+    pub kuantiti: i32,
+    pub catatan: Option<String>,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -49,33 +49,39 @@ pub struct Aset {
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
-    pub q:      Option<String>,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
+    pub q: Option<String>,
     pub status: Option<String>,
 }
-fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 10 }
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    10
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateAset {
-    pub kod:      String,
-    pub nama:     String,
+    pub kod: String,
+    pub nama: String,
     pub kategori: Option<String>,
-    pub lokasi:   Option<String>,
-    pub status:   Option<String>,
+    pub lokasi: Option<String>,
+    pub status: Option<String>,
     pub kuantiti: Option<i32>,
-    pub catatan:  Option<String>,
+    pub catatan: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateAset {
-    pub nama:     Option<String>,
+    pub nama: Option<String>,
     pub kategori: Option<String>,
-    pub lokasi:   Option<String>,
-    pub status:   Option<String>,
+    pub lokasi: Option<String>,
+    pub status: Option<String>,
     pub kuantiti: Option<i32>,
-    pub catatan:  Option<String>,
+    pub catatan: Option<String>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -89,11 +95,16 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-fn clean(s: &str) -> String { s.trim().to_owned() }
+fn clean(s: &str) -> String {
+    s.trim().to_owned()
+}
 
 fn validate_status(s: &str) -> Result<(), AppError> {
-    if STATUSES.contains(&s) { Ok(()) }
-    else { Err(AppError::BadRequest("Status aset tidak sah.".into())) }
+    if STATUSES.contains(&s) {
+        Ok(())
+    } else {
+        Err(AppError::BadRequest("Status aset tidak sah.".into()))
+    }
 }
 
 async fn gate(s: &AppState) -> Result<(), AppError> {
@@ -101,18 +112,18 @@ async fn gate(s: &AppState) -> Result<(), AppError> {
 }
 
 fn require_lihat(u: &AuthUser) -> Result<(), AppError> {
-    if u.can(perms::LIHAT) || u.can(perms::URUS) { Ok(()) }
-    else { Err(AppError::Forbidden) }
+    if u.can(perms::LIHAT) || u.can(perms::URUS) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 fn require_urus(u: &AuthUser) -> Result<(), AppError> {
     u.require(perms::URUS)
 }
 
-async fn page(
-    State(s): State<AppState>,
-    PageUser(_): PageUser,
-) -> Result<Html<String>, AppError> {
+async fn page(State(s): State<AppState>, PageUser(_): PageUser) -> Result<Html<String>, AppError> {
     gate(&s).await?;
     Ok(html_page(PAGE, &s.app_name))
 }
@@ -129,7 +140,9 @@ async fn list(
     let offset = (page - 1) * pp;
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
 
     let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
     let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
@@ -143,9 +156,14 @@ async fn list(
              AND ($2::text IS NULL OR status = $2)
              {scope_sql}"
     ))
-    .bind(needle).bind(status)
-    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
-    .fetch_one(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
+    .fetch_one(&s.db)
+    .await?;
 
     let rows: Vec<Aset> = sqlx::query_as(&format!(
         "SELECT id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
@@ -159,10 +177,16 @@ async fn list(
            ORDER BY updated_at DESC
            LIMIT $7 OFFSET $8"
     ))
-    .bind(needle).bind(status)
-    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
-    .bind(pp).bind(offset)
-    .fetch_all(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
+    .bind(pp)
+    .bind(offset)
+    .fetch_all(&s.db)
+    .await?;
 
     let pages = ((total as f64) / (pp as f64)).ceil() as i64;
     Ok(Json(json!({
@@ -183,7 +207,9 @@ async fn export_csv(
     require_lihat(&u)?;
     let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(st) = status { validate_status(st)?; }
+    if let Some(st) = status {
+        validate_status(st)?;
+    }
 
     let scope = samara_core::services::jabatan_scope::ScopeParams::resolve(&u, true);
     let scope_sql = samara_core::services::jabatan_scope::sql_and_created_by(3);
@@ -200,9 +226,14 @@ async fn export_csv(
            ORDER BY kod
            LIMIT 5000"
     ))
-    .bind(needle).bind(status)
-    .bind(own).bind(oid).bind(unit).bind(jab.as_deref())
-    .fetch_all(&s.db).await?;
+    .bind(needle)
+    .bind(status)
+    .bind(own)
+    .bind(oid)
+    .bind(unit)
+    .bind(jab.as_deref())
+    .fetch_all(&s.db)
+    .await?;
 
     let mut out = String::from("kod,nama,kategori,lokasi,status,kuantiti,catatan\n");
     for r in &rows {
@@ -219,10 +250,15 @@ async fn export_csv(
     }
 
     let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, "text/csv; charset=utf-8".parse().unwrap());
+    headers.insert(
+        header::CONTENT_TYPE,
+        "text/csv; charset=utf-8".parse().unwrap(),
+    );
     headers.insert(
         header::CONTENT_DISPOSITION,
-        "attachment; filename=\"inventori_aset.csv\"".parse().unwrap(),
+        "attachment; filename=\"inventori_aset.csv\""
+            .parse()
+            .unwrap(),
     );
     Ok((headers, out).into_response())
 }
@@ -239,7 +275,9 @@ async fn get_one(
                   created_by, created_at, updated_at
            FROM inventori_aset WHERE id = $1"#,
     )
-    .bind(id).fetch_optional(&s.db).await?;
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?;
     let row = row.ok_or(AppError::NotFound)?;
     let cb = row.created_by.unwrap_or(uuid::Uuid::nil());
     let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
@@ -258,12 +296,19 @@ async fn create(
     let kod = clean(&p.kod).to_uppercase();
     let nama = clean(&p.nama);
     if kod.is_empty() || kod.len() > 40 {
-        return Err(AppError::BadRequest("Kod aset wajib (maks 40 aksara).".into()));
+        return Err(AppError::BadRequest(
+            "Kod aset wajib (maks 40 aksara).".into(),
+        ));
     }
     if nama.len() < 2 {
         return Err(AppError::BadRequest("Nama aset terlalu pendek.".into()));
     }
-    let status = p.status.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("AKTIF");
+    let status = p
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("AKTIF");
     validate_status(status)?;
     let kuantiti = p.kuantiti.unwrap_or(1);
     if kuantiti < 0 {
@@ -277,19 +322,37 @@ async fn create(
            RETURNING id, kod, nama, kategori, lokasi, status, kuantiti, catatan,
                      created_by, created_at, updated_at"#,
     )
-    .bind(&kod).bind(&nama)
-    .bind(p.kategori.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(&kod)
+    .bind(&nama)
+    .bind(
+        p.kategori
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(p.lokasi.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(status).bind(kuantiti)
-    .bind(p.catatan.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(status)
+    .bind(kuantiti)
+    .bind(
+        p.catatan
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(me.id)
-    .fetch_one(&s.db).await?;
+    .fetch_one(&s.db)
+    .await?;
 
     audit_admin(
-        &s, &me, &ctx, "CREATE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "CREATE",
+        AUDIT_MOD,
         &format!("inventori_aset/{}", row.id),
         &format!("Tambah aset: {} ({})", row.nama, row.kod),
-    ).await;
+    )
+    .await;
 
     Ok((StatusCode::CREATED, Json(row)))
 }
@@ -307,7 +370,9 @@ async fn update(
         validate_status(st.trim())?;
     }
     if let Some(k) = p.kuantiti {
-        if k < 0 { return Err(AppError::BadRequest("Kuantiti tidak boleh negatif.".into())); }
+        if k < 0 {
+            return Err(AppError::BadRequest("Kuantiti tidak boleh negatif.".into()));
+        }
     }
     let nama = p.nama.as_deref().map(clean).filter(|s| !s.is_empty());
     if let Some(ref n) = nama {
@@ -348,14 +413,20 @@ async fn update(
     .bind(p.status.as_deref().map(str::trim))
     .bind(p.kuantiti)
     .bind(p.catatan.as_deref().map(str::trim))
-    .fetch_optional(&s.db).await?;
+    .fetch_optional(&s.db)
+    .await?;
 
     let row = row.ok_or(AppError::NotFound)?;
     audit_admin(
-        &s, &me, &ctx, "UPDATE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "UPDATE",
+        AUDIT_MOD,
         &format!("inventori_aset/{}", row.id),
         &format!("Kemaskini aset: {} ({})", row.nama, row.kod),
-    ).await;
+    )
+    .await;
     Ok(Json(row))
 }
 
@@ -368,24 +439,37 @@ async fn delete(
     gate(&s).await?;
     require_urus(&me)?;
 
-    let prev: Option<(String, String, Option<uuid::Uuid>)> = sqlx::query_as(
-        "SELECT kod, nama, created_by FROM inventori_aset WHERE id = $1",
-    )
-    .bind(id).fetch_optional(&s.db).await?;
-    let Some((kod, nama, cb)) = prev else { return Err(AppError::NotFound); };
+    let prev: Option<(String, String, Option<uuid::Uuid>)> =
+        sqlx::query_as("SELECT kod, nama, created_by FROM inventori_aset WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    let Some((kod, nama, cb)) = prev else {
+        return Err(AppError::NotFound);
+    };
     let cb = cb.unwrap_or(uuid::Uuid::nil());
     let cj = samara_core::services::jabatan_scope::creator_jabatan(&s.db, cb).await?;
     samara_core::services::jabatan_scope::assert_record_access(&me, cb, cj.as_deref(), true)?;
 
     let n = sqlx::query("DELETE FROM inventori_aset WHERE id = $1")
-        .bind(id).execute(&s.db).await?.rows_affected();
-    if n == 0 { return Err(AppError::NotFound); }
+        .bind(id)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
 
     audit_admin(
-        &s, &me, &ctx, "DELETE", AUDIT_MOD,
+        &s,
+        &me,
+        &ctx,
+        "DELETE",
+        AUDIT_MOD,
         &format!("inventori_aset/{id}"),
         &format!("Padam aset: {nama} ({kod})"),
-    ).await;
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,5 +1,5 @@
-use axum::{routing::get, Router};
 use crate::{handlers, state::AppState};
+use axum::{routing::get, Router};
 
 pub fn router() -> Router<AppState> {
     Router::new()

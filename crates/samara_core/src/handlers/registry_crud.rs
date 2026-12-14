@@ -2,15 +2,15 @@
 //! Satu set handler/router — tiada handler berasingan per modul.
 
 use axum::{
-    Json,
     body::Body,
     extract::{Multipart, Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
+    Json,
 };
 use chrono::{Months, NaiveDate, Utc};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -25,9 +25,9 @@ use crate::{
         letterhead::{self, fail_number, surat_sig, surat_sig_ok, to_public_json},
         log_audit,
         module_registry::{
-            FieldSpec, FieldType, ResolvedModule, assert_sod_actor, assert_workflow_transition,
-            authorize_lihat, authorize_lulus, authorize_urus, coerce_field_value, fetch_resolved,
-            validate_lookup_refs,
+            assert_sod_actor, assert_workflow_transition, authorize_lihat, authorize_lulus,
+            authorize_urus, coerce_field_value, fetch_resolved, validate_lookup_refs, FieldSpec,
+            FieldType, ResolvedModule,
         },
         modules, uploads,
         validation::escape_html,
@@ -111,11 +111,7 @@ fn push_filter_lupus(qb: &mut QueryBuilder<Postgres>, years: u16) {
     qb.push(")::interval <= NOW()");
 }
 
-fn push_search_needle(
-    qb: &mut QueryBuilder<Postgres>,
-    searchable: &[&FieldSpec],
-    needle: &str,
-) {
+fn push_search_needle(qb: &mut QueryBuilder<Postgres>, searchable: &[&FieldSpec], needle: &str) {
     if searchable.is_empty() {
         return;
     }
@@ -163,12 +159,11 @@ async fn enrich_registry_rows(
     }
     let mut jab_map: HashMap<Uuid, Option<String>> = HashMap::new();
     if !ids.is_empty() {
-        let fetched: Vec<(Uuid, Option<String>)> = sqlx::query_as(
-            "SELECT id, NULLIF(BTRIM(jabatan), '') FROM users WHERE id = ANY($1)",
-        )
-        .bind(&ids)
-        .fetch_all(db)
-        .await?;
+        let fetched: Vec<(Uuid, Option<String>)> =
+            sqlx::query_as("SELECT id, NULLIF(BTRIM(jabatan), '') FROM users WHERE id = ANY($1)")
+                .bind(&ids)
+                .fetch_all(db)
+                .await?;
         for (id, j) in fetched {
             jab_map.insert(id, j);
         }
@@ -184,7 +179,10 @@ async fn enrich_registry_rows(
         let jab = cb.and_then(|id| jab_map.get(&id).cloned()).flatten();
         obj.insert("created_by_jabatan".into(), json!(jab));
 
-        let layak = match (retention_years, obj.get("created_at").and_then(|v| v.as_str())) {
+        let layak = match (
+            retention_years,
+            obj.get("created_at").and_then(|v| v.as_str()),
+        ) {
             (Some(y), Some(ts)) => chrono::DateTime::parse_from_rfc3339(ts)
                 .ok()
                 .map(|dt| is_layak_lupus(dt.with_timezone(&Utc), y))
@@ -215,11 +213,7 @@ fn field_crypto_key(state: &AppState) -> Vec<u8> {
     crypto::field_key_material(state.captcha_secret.as_slice())
 }
 
-fn encrypt_sensitive_value(
-    state: &AppState,
-    f: &FieldSpec,
-    val: Value,
-) -> Result<Value, AppError> {
+fn encrypt_sensitive_value(state: &AppState, f: &FieldSpec, val: Value) -> Result<Value, AppError> {
     if !f.sensitive {
         return Ok(val);
     }
@@ -344,17 +338,12 @@ pub async fn letter_page(
     authorize_read(&u, &m)?;
     // Skop jabatan — surat hanya untuk rekod yang boleh dibaca
     {
-        let mut scope_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-            "SELECT 1 FROM {} WHERE id = ",
-            m.table_name
-        ));
+        let mut scope_qb: QueryBuilder<Postgres> =
+            QueryBuilder::new(format!("SELECT 1 FROM {} WHERE id = ", m.table_name));
         scope_qb.push_bind(id);
         scope_qb.push(" AND deleted_at IS NULL");
         push_jabatan_scope(&mut scope_qb, &u);
-        let hit: Option<(i32,)> = scope_qb
-            .build_query_as()
-            .fetch_optional(&s.db)
-            .await?;
+        let hit: Option<(i32,)> = scope_qb.build_query_as().fetch_optional(&s.db).await?;
         if hit.is_none() {
             return Err(AppError::NotFound);
         }
@@ -425,17 +414,12 @@ pub async fn letter_verify(
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
     {
-        let mut scope_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-            "SELECT 1 FROM {} WHERE id = ",
-            m.table_name
-        ));
+        let mut scope_qb: QueryBuilder<Postgres> =
+            QueryBuilder::new(format!("SELECT 1 FROM {} WHERE id = ", m.table_name));
         scope_qb.push_bind(id);
         scope_qb.push(" AND deleted_at IS NULL");
         push_jabatan_scope(&mut scope_qb, &u);
-        let hit: Option<(i32,)> = scope_qb
-            .build_query_as()
-            .fetch_optional(&s.db)
-            .await?;
+        let hit: Option<(i32,)> = scope_qb.build_query_as().fetch_optional(&s.db).await?;
         if hit.is_none() {
             return Err(AppError::NotFound);
         }
@@ -489,7 +473,7 @@ pub async fn export_csv(
         .iter()
         .filter(|f| f.searchable && !f.sensitive)
         .collect();
-        let needle =
+    let needle =
         q.q.as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -559,9 +543,7 @@ pub async fn export_csv(
             };
             cells.push(csv_cell(&cell));
         }
-        cells.push(csv_cell(
-            v["created_by_jabatan"].as_str().unwrap_or(""),
-        ));
+        cells.push(csv_cell(v["created_by_jabatan"].as_str().unwrap_or("")));
         cells.push(csv_cell(if v["layak_lupus"].as_bool() == Some(true) {
             "Ya"
         } else {
@@ -724,7 +706,7 @@ pub async fn list(
         .iter()
         .filter(|f| f.searchable && !f.sensitive)
         .collect();
-        let cols = col_list(&m.fields);
+    let cols = col_list(&m.fields);
 
     // COUNT
     let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -786,10 +768,8 @@ pub async fn get_one(
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
     let cols = col_list(&m.fields);
-    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-        "SELECT {cols} FROM {} WHERE id = ",
-        m.table_name
-    ));
+    let mut qb: QueryBuilder<Postgres> =
+        QueryBuilder::new(format!("SELECT {cols} FROM {} WHERE id = ", m.table_name));
     qb.push_bind(id);
     qb.push(" AND deleted_at IS NULL");
     push_jabatan_scope(&mut qb, &u);
@@ -821,9 +801,8 @@ pub async fn retention_preview(
     }
     let m = load_mod(&s, &kod).await?;
     authorize_read(&u, &m)?;
-    let years = retention_years_of(&m).ok_or_else(|| {
-        AppError::BadRequest("Modul tiada governance.retention_years.".into())
-    })?;
+    let years = retention_years_of(&m)
+        .ok_or_else(|| AppError::BadRequest("Modul tiada governance.retention_years.".into()))?;
 
     let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
         "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
@@ -865,9 +844,8 @@ pub async fn execute_retention_lupus_from_payload(
         .ok_or_else(|| AppError::BadRequest("payload.kod wajib".into()))?;
     let m = load_mod(s, kod).await?;
     authorize_write(u, &m)?;
-    let years = retention_years_of(&m).ok_or_else(|| {
-        AppError::BadRequest("Modul tiada governance.retention_years.".into())
-    })?;
+    let years = retention_years_of(&m)
+        .ok_or_else(|| AppError::BadRequest("Modul tiada governance.retention_years.".into()))?;
 
     let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
         "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
@@ -919,9 +897,8 @@ pub async fn retention_purge(
     }
     let m = load_mod(&s, &kod).await?;
     authorize_write(&u, &m)?;
-    let years = retention_years_of(&m).ok_or_else(|| {
-        AppError::BadRequest("Modul tiada governance.retention_years.".into())
-    })?;
+    let years = retention_years_of(&m)
+        .ok_or_else(|| AppError::BadRequest("Modul tiada governance.retention_years.".into()))?;
 
     let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
         "SELECT COUNT(*) FROM {} WHERE deleted_at IS NULL",
@@ -1071,18 +1048,13 @@ pub async fn update(
 
     // Skop jabatan: kunci baris dalam skop (atau 404)
     {
-        let mut lock_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-            "SELECT 1 FROM {} WHERE id = ",
-            m.table_name
-        ));
+        let mut lock_qb: QueryBuilder<Postgres> =
+            QueryBuilder::new(format!("SELECT 1 FROM {} WHERE id = ", m.table_name));
         lock_qb.push_bind(id);
         lock_qb.push(" AND deleted_at IS NULL");
         push_jabatan_scope(&mut lock_qb, &u);
         lock_qb.push(" FOR UPDATE");
-        let hit: Option<(i32,)> = lock_qb
-            .build_query_as()
-            .fetch_optional(&mut *tx)
-            .await?;
+        let hit: Option<(i32,)> = lock_qb.build_query_as().fetch_optional(&mut *tx).await?;
         if hit.is_none() {
             return Err(AppError::NotFound);
         }
@@ -1195,11 +1167,7 @@ pub async fn update(
             "SELECT {cols} FROM {} WHERE id = $1 AND deleted_at IS NULL",
             m.table_name
         );
-        if let Some(row) = sqlx::query(&sql)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-        {
+        if let Some(row) = sqlx::query(&sql).bind(id).fetch_optional(&mut *tx).await? {
             for (name, _, new_val) in &file_updates {
                 let old: Option<String> = row.try_get(name.as_str()).unwrap_or(None);
                 let new_s = new_val.as_str().unwrap_or("");

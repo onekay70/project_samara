@@ -526,22 +526,18 @@ pub async fn login(
     let is_pegawai = roles.iter().any(|r| r == roles::PEGAWAI);
 
     // MFA TOTP (jika diaktifkan) — sebelum sesi dicipta
-    let (totp_enabled, totp_secret): (bool, Option<String>) = sqlx::query_as(
-        "SELECT totp_enabled, totp_secret FROM users WHERE id = $1",
-    )
-    .bind(row.id)
-    .fetch_one(&state.db)
-    .await?;
+    let (totp_enabled, totp_secret): (bool, Option<String>) =
+        sqlx::query_as("SELECT totp_enabled, totp_secret FROM users WHERE id = $1")
+            .bind(row.id)
+            .fetch_one(&state.db)
+            .await?;
     if totp_enabled {
         let code = p.totp_code.as_deref().unwrap_or("").trim();
         let Some(secret_store) = totp_secret.as_deref() else {
             return Err(AppError::Internal("MFA diaktifkan tanpa secret".into()));
         };
-        let ok_mfa = crate::services::totp::verify_stored(
-            &state.captcha_secret,
-            secret_store,
-            code,
-        );
+        let ok_mfa =
+            crate::services::totp::verify_stored(&state.captcha_secret, secret_store, code);
         if !ok_mfa {
             log_audit(
                 &state.db,
@@ -556,7 +552,8 @@ pub async fn login(
             )
             .await;
             return Err(AppError::BadRequest(
-                "Kod MFA diperlukan atau tidak sah. Sila masukkan kod dari aplikasi authenticator.".into(),
+                "Kod MFA diperlukan atau tidak sah. Sila masukkan kod dari aplikasi authenticator."
+                    .into(),
             ));
         }
     }
@@ -579,8 +576,8 @@ pub async fn login(
     )
     .await;
 
-    let must_setup_mfa = !totp_enabled
-        && crate::app::role_list_hit(&roles, state.mfa_enforce_roles.as_ref());
+    let must_setup_mfa =
+        !totp_enabled && crate::app::role_list_hit(&roles, state.mfa_enforce_roles.as_ref());
 
     let redirect = if row.require_password_change {
         "/kemaskini-kata-laluan"

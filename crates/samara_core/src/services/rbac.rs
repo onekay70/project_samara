@@ -12,7 +12,7 @@ use crate::{
 pub async fn get_user_roles(db: &PgPool, user_id: Uuid) -> Result<Vec<String>, AppError> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT ur.role_kod::text FROM user_roles ur JOIN roles r ON r.kod = ur.role_kod
-          WHERE ur.user_id = $1 ORDER BY r.tahap DESC, ur.role_kod"
+          WHERE ur.user_id = $1 ORDER BY r.tahap DESC, ur.role_kod",
     )
     .bind(user_id)
     .fetch_all(db)
@@ -23,15 +23,21 @@ pub async fn get_user_roles(db: &PgPool, user_id: Uuid) -> Result<Vec<String>, A
 /// Sahkan senarai kod peranan daripada klien: tidak kosong, tiada pendua, semuanya wujud.
 pub async fn validate_roles(db: &PgPool, roles: &[String]) -> Result<Vec<String>, AppError> {
     if roles.is_empty() {
-        return Err(AppError::BadRequest("Pilih sekurang-kurangnya 1 peranan.".into()));
+        return Err(AppError::BadRequest(
+            "Pilih sekurang-kurangnya 1 peranan.".into(),
+        ));
     }
     let mut uniq: Vec<String> = Vec::with_capacity(roles.len());
     for r in roles {
         let r = r.trim().to_owned();
-        if !uniq.contains(&r) { uniq.push(r); }
+        if !uniq.contains(&r) {
+            uniq.push(r);
+        }
     }
     let found: Vec<(String,)> = sqlx::query_as("SELECT kod::text FROM roles WHERE kod = ANY($1)")
-        .bind(&uniq).fetch_all(db).await?;
+        .bind(&uniq)
+        .fetch_all(db)
+        .await?;
     if let Some(bad) = uniq.iter().find(|r| !found.iter().any(|(k,)| k == *r)) {
         return Err(AppError::BadRequest(format!("Peranan tidak sah: {bad}")));
     }
@@ -42,9 +48,13 @@ pub async fn validate_roles(db: &PgPool, roles: &[String]) -> Result<Vec<String>
 pub async fn roles_grant(db: &PgPool, roles: &[String], perm: &str) -> Result<bool, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM roles
-                        WHERE kod = ANY($1) AND ($2 = ANY(kebenaran) OR $3 = ANY(kebenaran)))")
-        .bind(roles).bind(perm).bind(perms::SEMUA)
-        .fetch_one(db).await?)
+                        WHERE kod = ANY($1) AND ($2 = ANY(kebenaran) OR $3 = ANY(kebenaran)))",
+    )
+    .bind(roles)
+    .bind(perm)
+    .bind(perms::SEMUA)
+    .fetch_one(db)
+    .await?)
 }
 
 /// Bina pohon menu berdasarkan:
@@ -119,10 +129,10 @@ pub async fn build_menu_tree(
 
 #[derive(Debug, sqlx::FromRow)]
 struct MenuRowRaw {
-    id:        Uuid,
-    title:     String,
-    url:       String,
-    icon:      Option<String>,
+    id: Uuid,
+    title: String,
+    url: String,
+    icon: Option<String>,
     parent_id: Option<Uuid>,
 }
 
@@ -133,10 +143,10 @@ fn build_tree(
     by_parent.get(&parent).map_or_else(Vec::new, |kids| {
         kids.iter()
             .map(|r| MenuNode {
-                id:       r.id,
-                title:    r.title.clone(),
-                url:      r.url.clone(),
-                icon:     r.icon.clone(),
+                id: r.id,
+                title: r.title.clone(),
+                url: r.url.clone(),
+                icon: r.icon.clone(),
                 children: build_tree(by_parent, Some(r.id)),
             })
             // Sembunyikan kumpulan induk tanpa anak yang nampak untuk peranan ini

@@ -14,8 +14,8 @@ use crate::{
     error::AppError,
     middleware::{audit_admin, AdminPage, AdminUser, ClientCtx, SuperAdmin},
     models::{
-        AnnouncementType, AnnouncementView, CreateAnnouncement,
-        PagedAnnouncements, UpdateAnnouncement,
+        AnnouncementType, AnnouncementView, CreateAnnouncement, PagedAnnouncements,
+        UpdateAnnouncement,
     },
     state::AppState,
 };
@@ -75,24 +75,27 @@ pub async fn active_list(
 // ---------------------------------------------------------------------
 //  Halaman admin
 // ---------------------------------------------------------------------
-pub async fn pengumuman_page(
-    State(s): State<AppState>,
-    AdminPage(_): AdminPage,
-) -> Html<String> {
+pub async fn pengumuman_page(State(s): State<AppState>, AdminPage(_): AdminPage) -> Html<String> {
     html_page(include_str!("../../templates/pengumuman.html"), &s.app_name)
 }
 
 // ---------------------------------------------------------------------
 //  GET /api/admin/announcements  (pagination + carian)
 // ---------------------------------------------------------------------
-fn d_page() -> i64 { 1 }
-fn d_pp()   -> i64 { 5 }     // ← 15 → 5
+fn d_page() -> i64 {
+    1
+}
+fn d_pp() -> i64 {
+    5
+} // ← 15 → 5
 
 #[derive(Debug, Deserialize)]
 pub struct ListQuery {
-    #[serde(default = "d_page")] pub page:     i64,
-    #[serde(default = "d_pp")]   pub per_page: i64,
-    pub q:    Option<String>,
+    #[serde(default = "d_page")]
+    pub page: i64,
+    #[serde(default = "d_pp")]
+    pub per_page: i64,
+    pub q: Option<String>,
     pub kind: Option<String>,
 }
 
@@ -101,19 +104,21 @@ pub async fn list_announcements(
     AdminUser(_): AdminUser,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<PagedAnnouncements>, AppError> {
-    let page     = q.page.max(1);
-    let per_page = q.per_page.clamp(1, 50);   // ← 100 → 50
-    let offset   = (page - 1) * per_page;
-    let search   = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let kind     = q.kind.as_deref().filter(|s| !s.is_empty());
+    let page = q.page.max(1);
+    let per_page = q.per_page.clamp(1, 50); // ← 100 → 50
+    let offset = (page - 1) * per_page;
+    let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let kind = q.kind.as_deref().filter(|s| !s.is_empty());
 
     let (total,): (i64,) = sqlx::query_as(
         r#"SELECT COUNT(*) FROM announcements
            WHERE ($1::text IS NULL OR title ILIKE '%'||$1||'%' OR content ILIKE '%'||$1||'%')
              AND ($2::text IS NULL OR type::text = $2)"#,
     )
-    .bind(search).bind(kind)
-    .fetch_one(&state.db).await?;
+    .bind(search)
+    .bind(kind)
+    .fetch_one(&state.db)
+    .await?;
 
     let data: Vec<AnnouncementView> = sqlx::query_as(
         r#"SELECT id, title, content, type, is_active, starts_at, ends_at, created_at
@@ -123,11 +128,21 @@ pub async fn list_announcements(
            ORDER BY created_at DESC
            LIMIT $3 OFFSET $4"#,
     )
-    .bind(search).bind(kind).bind(per_page).bind(offset)
-    .fetch_all(&state.db).await?;
+    .bind(search)
+    .bind(kind)
+    .bind(per_page)
+    .bind(offset)
+    .fetch_all(&state.db)
+    .await?;
 
     let total_pages = ((total as f64) / (per_page as f64)).ceil() as i64;
-    Ok(Json(PagedAnnouncements { data, total, page, per_page, total_pages }))
+    Ok(Json(PagedAnnouncements {
+        data,
+        total,
+        page,
+        per_page,
+        total_pages,
+    }))
 }
 
 // ---------------------------------------------------------------------
@@ -139,7 +154,7 @@ pub async fn create_announcement(
     ctx: ClientCtx,
     Json(p): Json<CreateAnnouncement>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let title   = p.title.trim();
+    let title = p.title.trim();
     let content = p.content.trim();
 
     if title.len() < 3 {
@@ -150,10 +165,10 @@ pub async fn create_announcement(
     }
 
     let kind = match p.kind.as_str() {
-        "INFO"    => AnnouncementType::Info,
+        "INFO" => AnnouncementType::Info,
         "WARNING" => AnnouncementType::Warning,
-        "PROMO"   => AnnouncementType::Promo,
-        _         => return Err(AppError::BadRequest("Jenis tidak sah.".into())),
+        "PROMO" => AnnouncementType::Promo,
+        _ => return Err(AppError::BadRequest("Jenis tidak sah.".into())),
     };
 
     let ends_at = parse_ends_at(p.ends_at.as_deref())?;
@@ -163,19 +178,33 @@ pub async fn create_announcement(
            VALUES ($1, $2, $3::announcement_type, TRUE, $4, $5)
            RETURNING id, title, content, type, is_active, starts_at, ends_at, created_at"#,
     )
-    .bind(title).bind(content)
-    .bind(kind.as_str()).bind(me.id).bind(ends_at)
-    .fetch_one(&state.db).await?;
+    .bind(title)
+    .bind(content)
+    .bind(kind.as_str())
+    .bind(me.id)
+    .bind(ends_at)
+    .fetch_one(&state.db)
+    .await?;
 
-    audit_admin(&state, &me, &ctx, "CREATE", "ANNOUNCEMENT",
-                &format!("announcements/{}", row.id),
-                &format!("Tambah pengumuman: {}", row.title)).await;
+    audit_admin(
+        &state,
+        &me,
+        &ctx,
+        "CREATE",
+        "ANNOUNCEMENT",
+        &format!("announcements/{}", row.id),
+        &format!("Tambah pengumuman: {}", row.title),
+    )
+    .await;
 
-    Ok((StatusCode::CREATED, Json(json!({
-        "status": "ok",
-        "mesej":  "Pengumuman dicipta.",
-        "pengumuman": row,
-    }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "status": "ok",
+            "mesej":  "Pengumuman dicipta.",
+            "pengumuman": row,
+        })),
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -200,11 +229,11 @@ pub async fn update_announcement(
     }
 
     let kind = match p.kind.as_deref() {
-        Some("INFO")    => Some(AnnouncementType::Info),
+        Some("INFO") => Some(AnnouncementType::Info),
         Some("WARNING") => Some(AnnouncementType::Warning),
-        Some("PROMO")   => Some(AnnouncementType::Promo),
-        Some(_)         => return Err(AppError::BadRequest("Jenis tidak sah.".into())),
-        None            => None,
+        Some("PROMO") => Some(AnnouncementType::Promo),
+        Some(_) => return Err(AppError::BadRequest("Jenis tidak sah.".into())),
+        None => None,
     };
 
     let ends_at = parse_ends_at(p.ends_at.as_deref())?;
@@ -230,9 +259,16 @@ pub async fn update_announcement(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    audit_admin(&state, &me, &ctx, "UPDATE", "ANNOUNCEMENT",
-                &format!("announcements/{id}"),
-                &format!("Kemaskini pengumuman: {}", row.title)).await;
+    audit_admin(
+        &state,
+        &me,
+        &ctx,
+        "UPDATE",
+        "ANNOUNCEMENT",
+        &format!("announcements/{id}"),
+        &format!("Kemaskini pengumuman: {}", row.title),
+    )
+    .await;
     Ok(Json(json!({ "status": "ok", "pengumuman": row })))
 }
 
@@ -246,11 +282,21 @@ pub async fn delete_announcement(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     let res = sqlx::query("DELETE FROM announcements WHERE id = $1")
-        .bind(id).execute(&state.db).await?;
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
-    audit_admin(&state, &me, &ctx, "DELETE", "ANNOUNCEMENT",
-                &format!("announcements/{id}"), "Padam pengumuman").await;
+    audit_admin(
+        &state,
+        &me,
+        &ctx,
+        "DELETE",
+        "ANNOUNCEMENT",
+        &format!("announcements/{id}"),
+        "Padam pengumuman",
+    )
+    .await;
     Ok(Json(json!({ "status": "ok" })))
 }

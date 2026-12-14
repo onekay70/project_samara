@@ -70,19 +70,27 @@ async fn cari(
     let mut results: Vec<Value> = Vec::new();
     let mut counts = json!({});
 
-    if enabled_modules.is_enabled(inventori::KOD) && boleh(&u, inventori::perms::LIHAT, inventori::perms::URUS) {
+    if enabled_modules.is_enabled(inventori::KOD)
+        && boleh(&u, inventori::perms::LIHAT, inventori::perms::URUS)
+    {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, nama AS tajuk, (kod || ' · ' || status) AS sub FROM inventori_aset
                WHERE nama ILIKE '%'||$1||'%' OR kod ILIKE '%'||$1||'%'
                ORDER BY updated_at DESC LIMIT $2"#,
-        ).bind(needle).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["inventori"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "inventori", "label": "Inventori", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/inventori" }));
         }
     }
 
-    if enabled_modules.is_enabled(peminjaman::KOD) && boleh(&u, peminjaman::perms::LIHAT, peminjaman::perms::URUS) {
+    if enabled_modules.is_enabled(peminjaman::KOD)
+        && boleh(&u, peminjaman::perms::LIHAT, peminjaman::perms::URUS)
+    {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT p.id, (a.nama || ' — ' || p.peminjam) AS tajuk, (a.kod || ' · ' || p.status) AS sub
                FROM peminjaman p JOIN inventori_aset a ON a.id = p.aset_id
@@ -95,34 +103,55 @@ async fn cari(
         }
     }
 
-    if enabled_modules.is_enabled(laporan::KOD) && boleh(&u, laporan::perms::LIHAT, laporan::perms::URUS) {
+    if enabled_modules.is_enabled(laporan::KOD)
+        && boleh(&u, laporan::perms::LIHAT, laporan::perms::URUS)
+    {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, nama AS tajuk, (kod || ' · ' || status) AS sub FROM laporan_rekod
                WHERE nama ILIKE '%'||$1||'%' OR kod ILIKE '%'||$1||'%'
                ORDER BY updated_at DESC LIMIT $2"#,
-        ).bind(needle).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["laporan"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "laporan", "label": "Laporan", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/laporan" }));
         }
     }
 
-    if enabled_modules.is_enabled(penyelenggaraan::KOD) && boleh(&u, penyelenggaraan::perms::LIHAT, penyelenggaraan::perms::URUS) {
+    if enabled_modules.is_enabled(penyelenggaraan::KOD)
+        && boleh(
+            &u,
+            penyelenggaraan::perms::LIHAT,
+            penyelenggaraan::perms::URUS,
+        )
+    {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (jenis || ' · ' || status) AS sub FROM penyelenggaraan
                WHERE tajuk ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT $2"#,
-        ).bind(needle).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["penyelenggaraan"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "penyelenggaraan", "label": "Penyelenggaraan", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/penyelenggaraan" }));
         }
     }
 
-    if enabled_modules.is_enabled(notis::KOD) && boleh(&u, notis::perms::LIHAT, notis::perms::URUS) {
+    if enabled_modules.is_enabled(notis::KOD) && boleh(&u, notis::perms::LIHAT, notis::perms::URUS)
+    {
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (prioriti || ' · ' || status) AS sub FROM notis_dalaman
                WHERE tajuk ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT $2"#,
-        ).bind(needle).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["notis"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "notis", "label": "Notis", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/notis" }));
@@ -130,7 +159,10 @@ async fn cari(
     }
 
     if enabled_modules.is_enabled(aduan::KOD)
-        && (u.can(aduan::perms::LIHAT) || u.can(aduan::perms::URUS) || u.can(aduan::perms::HANTAR) || u.is_super())
+        && (u.can(aduan::perms::LIHAT)
+            || u.can(aduan::perms::URUS)
+            || u.can(aduan::perms::HANTAR)
+            || u.is_super())
     {
         let own = !(u.can(aduan::perms::URUS) || u.is_super());
         let rows: Vec<HitRow> = sqlx::query_as(
@@ -138,28 +170,43 @@ async fn cari(
                WHERE tajuk ILIKE '%'||$1||'%'
                  AND (NOT $3 OR created_by = $2)
                ORDER BY updated_at DESC LIMIT $4"#,
-        ).bind(needle).bind(u.id).bind(own).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(u.id)
+        .bind(own)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["aduan"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "aduan", "label": "Aduan", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/aduan" }));
         }
     }
 
-    if enabled_modules.is_enabled(dokumen::KOD) && boleh(&u, dokumen::perms::LIHAT, dokumen::perms::URUS) {
+    if enabled_modules.is_enabled(dokumen::KOD)
+        && boleh(&u, dokumen::perms::LIHAT, dokumen::perms::URUS)
+    {
         let awam = !(u.can(dokumen::perms::URUS) || u.is_super());
         let rows: Vec<HitRow> = sqlx::query_as(
             r#"SELECT id, tajuk, (skop || ' · ' || status) AS sub FROM dokumen
                WHERE tajuk ILIKE '%'||$1||'%'
                  AND (NOT $2 OR (skop = 'AWAM' AND status = 'AKTIF'))
                ORDER BY updated_at DESC LIMIT $3"#,
-        ).bind(needle).bind(awam).bind(LIMIT_PER_SUMBER).fetch_all(&s.db).await?;
+        )
+        .bind(needle)
+        .bind(awam)
+        .bind(LIMIT_PER_SUMBER)
+        .fetch_all(&s.db)
+        .await?;
         counts["dokumen"] = rows.len().into();
         for r in rows {
             results.push(json!({ "sumber": "dokumen", "label": "Dokumen", "id": r.id, "tajuk": r.tajuk, "sub": r.sub, "url": "/dokumen" }));
         }
     }
 
-    Ok(Json(json!({ "q": needle, "results": results, "counts": counts })))
+    Ok(Json(
+        json!({ "q": needle, "results": results, "counts": counts }),
+    ))
 }
 
 const PAGE: &str = include_str!("../templates/cari.html");

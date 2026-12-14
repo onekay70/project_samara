@@ -19,5 +19,8 @@ pub async fn login_page(State(s): State<AppState>) -> Html<String> {
     html_page(&html, &s.app_name)
 }
 pub async fn lupa_kata_laluan(State(s): State<AppState>) -> Html<String> {
-    html_page(include_str!("../../templates/lupa_kata_laluan.html"), &s.app_name)
+    html_page(
+        include_str!("../../templates/lupa_kata_laluan.html"),
+        &s.app_name,
+    )
 }

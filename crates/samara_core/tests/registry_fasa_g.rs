@@ -32,12 +32,10 @@ async fn csv_export_and_letter(db: PgPool) {
         .post("/api/admin/module-wizard/create", spec_full_geo())
         .await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.json);
-    assert!(
-        created.json["export_url"]
-            .as_str()
-            .unwrap_or("")
-            .contains("export.csv")
-    );
+    assert!(created.json["export_url"]
+        .as_str()
+        .unwrap_or("")
+        .contains("export.csv"));
 
     // Ambil pasangan negeri/bandar sah
     let pair: Option<(String, String)> = sqlx::query_as(

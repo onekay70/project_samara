@@ -54,7 +54,10 @@ mod tests {
         }
         std::env::set_var("SAMARA_TEST_SECRET", "from-env");
         std::env::set_var("SAMARA_TEST_SECRET_FILE", path.to_str().unwrap());
-        assert_eq!(env_or_file("SAMARA_TEST_SECRET").as_deref(), Some("from-file"));
+        assert_eq!(
+            env_or_file("SAMARA_TEST_SECRET").as_deref(),
+            Some("from-file")
+        );
         std::env::remove_var("SAMARA_TEST_SECRET");
         std::env::remove_var("SAMARA_TEST_SECRET_FILE");
         let _ = std::fs::remove_dir_all(&dir);
@@ -64,7 +67,10 @@ mod tests {
     fn falls_back_to_env() {
         std::env::remove_var("SAMARA_TEST_SECRET2_FILE");
         std::env::set_var("SAMARA_TEST_SECRET2", "env-only");
-        assert_eq!(env_or_file("SAMARA_TEST_SECRET2").as_deref(), Some("env-only"));
+        assert_eq!(
+            env_or_file("SAMARA_TEST_SECRET2").as_deref(),
+            Some("env-only")
+        );
         std::env::remove_var("SAMARA_TEST_SECRET2");
     }
 }

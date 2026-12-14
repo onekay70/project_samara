@@ -21,9 +21,7 @@ fn key_parts() -> Result<(&'static str, Vec<u8>), String> {
         }
     }
     if env_flag("SESSION_SECURE") {
-        return Err(
-            "INTEGRATION_SECRET_KEY (≥32 aksara) wajib apabila SESSION_SECURE=true".into(),
-        );
+        return Err("INTEGRATION_SECRET_KEY (≥32 aksara) wajib apabila SESSION_SECURE=true".into());
     }
     let cap = secrets::env_or_file("CAPTCHA_SECRET").unwrap_or_else(|| "dev-webhook-key".into());
     Ok((DOMAIN_WEBHOOK, cap.into_bytes()))

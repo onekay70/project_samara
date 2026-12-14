@@ -38,10 +38,7 @@ async fn allow_delete_false_blocks_soft_delete(db: PgPool) {
     assert_eq!(meta.json["governance"]["allow_delete"], false);
 
     let row = peg
-        .post(
-            "/api/registry/x_nodelete",
-            json!({ "tajuk": "Kekal" }),
-        )
+        .post("/api/registry/x_nodelete", json!({ "tajuk": "Kekal" }))
         .await;
     assert_eq!(row.status, StatusCode::OK, "{}", row.json);
     let id = row.json["id"].as_str().unwrap();

@@ -35,85 +35,90 @@ pub async fn run_app_migrations(db: &PgPool) {
 }
 
 pub async fn register_domain(db: &PgPool) -> ModuleFlags {
-    modules::register(db, &[
-        ModuleSpec {
-            kod: samara::cari::KOD,
-            nama: "Carian",
-            keterangan: "ujian",
-            sort_order: 190,
-            menu_title: Some("Carian"),
-            menu_url: Some("/cari"),
-            menu_icon: Some("🔍"),
-            menu_group: None,
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: samara::inventori::KOD,
-            nama: "Inventori",
-            keterangan: "ujian",
-            sort_order: 210,
-            menu_title: Some("Inventori"),
-            menu_url: Some("/inventori"),
-            menu_icon: Some("📦"),
-            menu_group: None,
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: samara::peminjaman::KOD,
-            nama: "Peminjaman",
-            keterangan: "ujian",
-            sort_order: 220,
-            menu_title: Some("Peminjaman"),
-            menu_url: Some("/peminjaman"),
-            menu_icon: Some("🔄"),
-            menu_group: None,
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: samara::laporan::KOD,
-            nama: "Laporan",
-            keterangan: "ujian",
-            sort_order: 230,
-            menu_title: Some("Laporan"),
-            menu_url: Some("/laporan"),
-            menu_icon: Some("📑"),
-            menu_group: None,
-            roles: &["PEGAWAI"],
-        },
-        ModuleSpec {
-            kod: samara::aduan::KOD,
-            nama: "Aduan",
-            keterangan: "ujian",
-            sort_order: 260,
-            menu_title: Some("Aduan"),
-            menu_url: Some("/aduan"),
-            menu_icon: Some("📩"),
-            menu_group: None,
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: samara::dokumen::KOD,
-            nama: "Dokumen",
-            keterangan: "ujian",
-            sort_order: 270,
-            menu_title: Some("Dokumen"),
-            menu_url: Some("/dokumen"),
-            menu_icon: Some("📁"),
-            menu_group: None,
-            roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
-        },
-        ModuleSpec {
-            kod: samara::integrasi::KOD,
-            nama: "API Docs",
-            keterangan: "ujian",
-            sort_order: 290,
-            menu_title: Some("API Docs"),
-            menu_url: Some("/docs-api"),
-            menu_icon: Some("📘"),
-            menu_group: None,
-            roles: &["SUPER_ADMIN"],
-        },
-    ]).await.expect("register modul")
+    modules::register(
+        db,
+        &[
+            ModuleSpec {
+                kod: samara::cari::KOD,
+                nama: "Carian",
+                keterangan: "ujian",
+                sort_order: 190,
+                menu_title: Some("Carian"),
+                menu_url: Some("/cari"),
+                menu_icon: Some("🔍"),
+                menu_group: None,
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: samara::inventori::KOD,
+                nama: "Inventori",
+                keterangan: "ujian",
+                sort_order: 210,
+                menu_title: Some("Inventori"),
+                menu_url: Some("/inventori"),
+                menu_icon: Some("📦"),
+                menu_group: None,
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: samara::peminjaman::KOD,
+                nama: "Peminjaman",
+                keterangan: "ujian",
+                sort_order: 220,
+                menu_title: Some("Peminjaman"),
+                menu_url: Some("/peminjaman"),
+                menu_icon: Some("🔄"),
+                menu_group: None,
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: samara::laporan::KOD,
+                nama: "Laporan",
+                keterangan: "ujian",
+                sort_order: 230,
+                menu_title: Some("Laporan"),
+                menu_url: Some("/laporan"),
+                menu_icon: Some("📑"),
+                menu_group: None,
+                roles: &["PEGAWAI"],
+            },
+            ModuleSpec {
+                kod: samara::aduan::KOD,
+                nama: "Aduan",
+                keterangan: "ujian",
+                sort_order: 260,
+                menu_title: Some("Aduan"),
+                menu_url: Some("/aduan"),
+                menu_icon: Some("📩"),
+                menu_group: None,
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: samara::dokumen::KOD,
+                nama: "Dokumen",
+                keterangan: "ujian",
+                sort_order: 270,
+                menu_title: Some("Dokumen"),
+                menu_url: Some("/dokumen"),
+                menu_icon: Some("📁"),
+                menu_group: None,
+                roles: &["PEGAWAI", "PENGGUNA_LUARAN"],
+            },
+            ModuleSpec {
+                kod: samara::integrasi::KOD,
+                nama: "API Docs",
+                keterangan: "ujian",
+                sort_order: 290,
+                menu_title: Some("API Docs"),
+                menu_url: Some("/docs-api"),
+                menu_icon: Some("📘"),
+                menu_group: None,
+                roles: &["SUPER_ADMIN"],
+            },
+        ],
+    )
+    .await
+    .expect("register modul")
 }
 
 pub struct TestApp {
@@ -182,7 +187,11 @@ impl TestApp {
             .bind(format!("Pengguna {emel}")).bind(emel).bind(hash)
             .fetch_one(&self.db).await.unwrap();
         sqlx::query("INSERT INTO user_roles (user_id, role_kod) VALUES ($1, $2)")
-            .bind(id).bind(role).execute(&self.db).await.unwrap();
+            .bind(id)
+            .bind(role)
+            .execute(&self.db)
+            .await
+            .unwrap();
         id
     }
 
@@ -206,11 +215,11 @@ impl TestApp {
 
 pub struct Resp {
     pub status: StatusCode,
-    pub json:   Value,
+    pub json: Value,
 }
 
 pub struct Client {
-    router:  Router,
+    router: Router,
     cookies: HashMap<String, String>,
     pub addr: SocketAddr,
 }
@@ -229,15 +238,22 @@ impl Client {
     ) -> Resp {
         let mut b = Request::builder().method(method).uri(path);
         if !self.cookies.is_empty() {
-            let c = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ");
+            let c = self
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ");
             b = b.header(header::COOKIE, c);
         }
         for (k, v) in extra {
             b = b.header(*k, *v);
         }
         let req = match body {
-            Some(v) => b.header(header::CONTENT_TYPE, "application/json")
-                        .body(Body::from(v.to_string())).unwrap(),
+            Some(v) => b
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(v.to_string()))
+                .unwrap(),
             None => b.body(Body::empty()).unwrap(),
         };
         let mut req = req;
@@ -249,16 +265,25 @@ impl Client {
             let s = v.to_str().unwrap();
             let first = s.split(';').next().unwrap();
             if let Some((k, val)) = first.split_once('=') {
-                if val.is_empty() { self.cookies.remove(k); } else { self.cookies.insert(k.into(), val.into()); }
+                if val.is_empty() {
+                    self.cookies.remove(k);
+                } else {
+                    self.cookies.insert(k.into(), val.into());
+                }
             }
         }
         let bytes = body.collect().await.unwrap().to_bytes();
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let json = serde_json::from_str(&text).unwrap_or(Value::Null);
-        Resp { status: parts.status, json }
+        Resp {
+            status: parts.status,
+            json,
+        }
     }
 
-    pub async fn get(&mut self, path: &str) -> Resp { self.send(Method::GET, path, None).await }
+    pub async fn get(&mut self, path: &str) -> Resp {
+        self.send(Method::GET, path, None).await
+    }
     pub async fn post(&mut self, path: &str, body: Value) -> Resp {
         self.send(Method::POST, path, Some(body)).await
     }
@@ -322,10 +347,12 @@ impl Client {
     }
 
     pub async fn get_api_key(&mut self, path: &str, key: &str) -> Resp {
-        self.send_headers(Method::GET, path, None, &[("x-api-key", key)]).await
+        self.send_headers(Method::GET, path, None, &[("x-api-key", key)])
+            .await
     }
     pub async fn post_api_key(&mut self, path: &str, key: &str, body: Value) -> Resp {
-        self.send_headers(Method::POST, path, Some(body), &[("x-api-key", key)]).await
+        self.send_headers(Method::POST, path, Some(body), &[("x-api-key", key)])
+            .await
     }
 
     pub async fn captcha(&mut self) -> (String, u32) {
@@ -351,9 +378,13 @@ impl Client {
 
     pub async fn login(&mut self, emel: &str, pw: &str) -> Resp {
         let (token, answer) = self.captcha().await;
-        self.post("/api/auth/login", json!({
-            "emel": emel, "kata_laluan": pw,
-            "captcha_token": token, "captcha_answer": answer,
-        })).await
+        self.post(
+            "/api/auth/login",
+            json!({
+                "emel": emel, "kata_laluan": pw,
+                "captcha_token": token, "captcha_answer": answer,
+            }),
+        )
+        .await
     }
 }

@@ -54,17 +54,12 @@ async fn letterhead_and_official_letter(db: PgPool) {
     assert_eq!(created.status, StatusCode::OK, "{}", created.json);
 
     let row = peg
-        .post(
-            "/api/registry/x_surat_h",
-            json!({ "tajuk": "Memo rasmi" }),
-        )
+        .post("/api/registry/x_surat_h", json!({ "tajuk": "Memo rasmi" }))
         .await;
     assert_eq!(row.status, StatusCode::OK, "{}", row.json);
     let id = row.json["id"].as_str().unwrap();
 
-    let letter = peg
-        .get(&format!("/registry/x_surat_h/surat/{id}"))
-        .await;
+    let letter = peg.get(&format!("/registry/x_surat_h/surat/{id}")).await;
     assert_eq!(letter.status, StatusCode::OK);
     assert!(
         letter.text.contains("Jabatan Ujian SAMARA"),
@@ -90,10 +85,7 @@ async fn presets_list_and_create(db: PgPool) {
     assert_eq!(list.status, StatusCode::OK, "{}", list.json);
     let presets = list.json["presets"].as_array().unwrap();
     assert!(presets.len() >= 3);
-    let ids: Vec<&str> = presets
-        .iter()
-        .filter_map(|p| p["id"].as_str())
-        .collect();
+    let ids: Vec<&str> = presets.iter().filter_map(|p| p["id"].as_str()).collect();
     assert!(ids.contains(&"aduan_ringkas"));
     assert!(ids.contains(&"permohonan"));
     assert!(ids.contains(&"inventori_ringan"));
@@ -110,7 +102,10 @@ async fn presets_list_and_create(db: PgPool) {
         .await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.json);
     assert_eq!(created.json["kod"], "x_mohon_h");
-    assert!(created.json["ui_url"].as_str().unwrap().contains("x_mohon_h"));
+    assert!(created.json["ui_url"]
+        .as_str()
+        .unwrap()
+        .contains("x_mohon_h"));
 
     let bad = sa
         .post(
