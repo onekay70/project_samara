@@ -4,13 +4,14 @@
 // (same failure class as a browser SyntaxError, e.g. a stray `});`
 // at the end of a function).
 //
-// Covers:
-//   crates/samara_core/templates/**.html   (rendered app templates)
-//   apps/samara/templates/**.html
-//   _templates/**.html                     (scaffold kit copied into new apps)
-//   crates/samara_core/src/**/*.rs         (pages embedded as Rust strings)
-//   apps/samara/src/**/*.rs
-//   apps/demo/src/**/*.rs                  (demo app; also the source
+// Covers, as separate groups (each group has its own zero-count guard
+// at the end, so an empty group fails even if others have scripts):
+//   app templates: crates/samara_core/templates/**.html,
+//                  apps/samara/templates/**.html  (rendered app templates)
+//   scaffold kit:  _templates/**.html  (copied into new apps by samara-cli)
+//   Rust pages:    crates/samara_core/src/**/*.rs,
+//                  apps/samara/src/**/*.rs,
+//                  apps/demo/src/**/*.rs  (demo app; also the source
 //                                           samara-cli copies for `new`)
 // So a broken inline script in a Rust page string (hello.rs) fails CI
 // even though `node --check` only sees real .js files.
@@ -33,15 +34,22 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Script } from 'node:vm';
 
-const HTML_ROOTS = [
-  'crates/samara_core/templates',
-  'apps/samara/templates',
-  '_templates',
-];
-const RUST_ROOTS = [
-  'crates/samara_core/src',
-  'apps/samara/src',
-  'apps/demo/src',
+// Groups are scanned (and zero-guarded) separately so coverage cannot
+// silently collapse for one group while others still pass.
+const GROUPS = [
+  {
+    name: 'app templates',
+    roots: ['crates/samara_core/templates', 'apps/samara/templates'],
+    ext: '.html',
+    isRust: false,
+  },
+  { name: 'scaffold kit (_templates)', roots: ['_templates'], ext: '.html', isRust: false },
+  {
+    name: 'Rust pages',
+    roots: ['crates/samara_core/src', 'apps/samara/src', 'apps/demo/src'],
+    ext: '.rs',
+    isRust: true,
+  },
 ];
 const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 
@@ -75,39 +83,41 @@ function stripRustComments(text) {
 }
 
 let fail = 0;
-let count = 0;
-const targets = [
-  ...HTML_ROOTS.flatMap((r) => filesUnder(r, '.html')),
-  ...RUST_ROOTS.flatMap((r) => filesUnder(r, '.rs')),
-];
-for (const file of targets) {
-  const raw = readFileSync(file, 'utf8');
-  const text = file.endsWith('.rs') ? stripRustComments(raw) : raw;
-  for (const m of text.matchAll(SCRIPT_RE)) {
-    const attrs = m[1] || '';
-    if (/\bsrc\s*=/i.test(attrs)) continue; // external file, checked separately
-    const type = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i);
-    if (type && !/^(text|application)\/(java|ecma)script$/i.test(type[1].trim())) {
-      continue; // non-JS payload (e.g. application/json) — not JS syntax
+let total = 0;
+for (const group of GROUPS) {
+  let count = 0;
+  for (const file of group.roots.flatMap((r) => filesUnder(r, group.ext))) {
+    const raw = readFileSync(file, 'utf8');
+    const text = group.isRust ? stripRustComments(raw) : raw;
+    for (const m of text.matchAll(SCRIPT_RE)) {
+      const attrs = m[1] || '';
+      if (/\bsrc\s*=/i.test(attrs)) continue; // external file, checked separately
+      const type = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i);
+      if (type && !/^(text|application)\/(java|ecma)script$/i.test(type[1].trim())) {
+        continue; // non-JS payload (e.g. application/json) — not JS syntax
+      }
+      const body = m[2];
+      const line = text.slice(0, m.index).split('\n').length;
+      count++;
+      total++;
+      try {
+        new Script(body, { filename: `${file}:${line}` });
+      } catch (err) {
+        fail = 1;
+        console.error(`FAIL ${file}:${line} (inline script #${total} in ${group.name})`);
+        console.error(String(err && err.message ? err.message : err));
+      }
+      if (fail === 0) console.log(`ok ${file}:${line}`);
     }
-    const body = m[2];
-    const line = text.slice(0, m.index).split('\n').length;
-    count++;
-    try {
-      new Script(body, { filename: `${file}:${line}` });
-    } catch (err) {
-      fail = 1;
-      console.error(`FAIL ${file}:${line} (inline script #${count})`);
-      console.error(String(err && err.message ? err.message : err));
-    }
-    if (fail === 0) console.log(`ok ${file}:${line}`);
+  }
+  console.log(`${group.name}: checked ${count} inline script(s)`);
+  if (count === 0) {
+    // Zero coverage for a group must never pass silently: a moved folder
+    // or a broken regex would otherwise report success while checking
+    // nothing in that group.
+    console.error(`FAIL no inline scripts found in group "${group.name}" — check roots/regex have not drifted`);
+    fail = 1;
   }
 }
-console.log(`checked ${count} inline script(s)`);
-if (count === 0) {
-  // Zero coverage must never pass silently: a moved template folder or a
-  // broken regex would otherwise report success while checking nothing.
-  console.error('FAIL no inline scripts found — check roots/regex have not drifted');
-  process.exit(1);
-}
+console.log(`checked ${total} inline script(s) in total`);
 process.exit(fail);

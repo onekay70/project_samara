@@ -42,10 +42,12 @@ jobs:
           node-version: "20"
       # Semak sintaks JS projek (bukan vendor) — kesilapan seperti
       # `});` di hujung fungsi hanya jelas bila fail dimuat dalam pelayar.
+      # Termasuk modul_x.js kit _templates (disalin ke app baharu oleh
+      # samara-cli) supaya kit yang rosak gagal CI, bukan app pengguna.
       - name: JS syntax check
         run: |
           fail=0
-          for f in crates/samara_core/static/js/*.js apps/samara/static/js/*.js; do
+          for f in crates/samara_core/static/js/*.js apps/samara/static/js/*.js _templates/modul_domain/modul_x.js; do
             echo "checking $f"
             node --check "$f" || fail=1
           done
