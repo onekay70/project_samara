@@ -1,7 +1,9 @@
 # SAMARA produk — multi-stage. Bina: docker build -t samara:local .
 # Jalankan: lihat docker-compose.yml atau docs/DEPLOY.md § Docker.
 
-FROM rust:1.84-bookworm AS build
+# MSRV tertinggi dalam Cargo.lock: uuid 1.29.3 perlukan rust-version 1.89.
+# (Lockfile lama pun sudah perlukan >1.84, jadi rust:1.84 tidak lagi sesuai.)
+FROM rust:1.89-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
