@@ -366,12 +366,30 @@ async fn main() -> anyhow::Result<()> {
 
     let state = AppState {
         db,
-        login_limiter: Arc::new(RateLimiter::new(10, 60)),
+        login_limiter: Arc::new(RateLimiter::new(
+            std::env::var("LOGIN_RATE_LIMIT_MAX")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10),
+            std::env::var("LOGIN_RATE_LIMIT_WINDOW")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(60),
+        )),
         daftar_limiter: Arc::new(RateLimiter::new(5, 60)),
         forgot_limiter: Arc::new(RateLimiter::new(5, 600)),
         forgot_email_limiter: Arc::new(RateLimiter::new(3, 3600)),
         change_pw_limiter: Arc::new(RateLimiter::new(5, 600)),
-        captcha_limiter: Arc::new(RateLimiter::new(30, 60)),
+        captcha_limiter: Arc::new(RateLimiter::new(
+            std::env::var("CAPTCHA_RATE_LIMIT_MAX")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30),
+            std::env::var("CAPTCHA_RATE_LIMIT_WINDOW")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(60),
+        )),
         mailer,
         notif_tx,
         captcha_secret: Arc::new(captcha_secret),

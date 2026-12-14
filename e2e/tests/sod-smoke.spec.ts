@@ -59,7 +59,13 @@ test.describe('SoD smoke (preset permohonan)', () => {
     }
 
     const row = await page.request.post(`/api/registry/${kod}`, {
-      data: { tajuk: 'Permohonan E2E SoD' },
+      data: {
+        tajuk: 'Permohonan E2E SoD',
+        pemohon: 'E2E Penulis SoD',
+        tujuan: 'Ujian SoD e2e',
+        tarikh_mohon: '2026-12-14',
+        status: 'BARU',
+      },
     });
     // Jika PEGAWAI tiada .urus pada modul baharu → skip (bukan kegagalan SoD)
     if (row.status() === 403) {

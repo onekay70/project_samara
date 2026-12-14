@@ -32,9 +32,9 @@
     <div class="card" style="margin-bottom:16px;">
       <div class="card-body" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
         <span class="tag" id="dc-flag">…</span>
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-tab="pending" id="tab-pending">Menunggu</button>
-          <button type="button" class="tab" data-tab="all" id="tab-all">Sejarah</button>
+        <div class="tabs" role="tablist" aria-label="Saringan permintaan">
+          <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="pending" id="tab-pending">Menunggu</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="all" id="tab-all">Sejarah</button>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh">Muat semula</button>
         <span class="meta" id="dc-msg" role="status" aria-live="polite"></span>

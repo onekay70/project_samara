@@ -56,6 +56,7 @@
         <h2>Audit Trail</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input id="audit-q" class="search-input" type="search" placeholder="Cari emel, entity atau detail…" />
+          <label class="sr-only" for="audit-module">Modul</label>
           <select id="audit-module" class="search-input" style="width:auto;">
             <option value="">Semua Modul</option>
             <option value="AUTH">AUTH</option>
@@ -68,6 +69,7 @@
             <option value="SYSTEM">SYSTEM</option>
             <option value="MAIL">MAIL</option>
           </select>
+          <label class="sr-only" for="audit-action">Aksi</label>
           <select id="audit-action" class="search-input" style="width:auto;">
             <option value="">Semua Aksi</option>
             <option value="CREATE">CREATE</option>
@@ -172,6 +174,7 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 16px;">
         <label>Hari <input id="purge-days" class="search-input" type="number" min="30" value="90" style="width:88px;" /></label>
+        <label class="sr-only" for="purge-target">Sasaran padam</label>
         <select id="purge-target" class="search-input" style="width:auto;">
           <option value="both">Audit + Mail</option>
           <option value="audit">Audit sahaja</option>
