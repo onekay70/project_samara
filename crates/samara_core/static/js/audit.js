@@ -74,7 +74,7 @@ async function muatRingkas() {
 }
 
 document.querySelectorAll('[role="tab"][data-tab]').forEach(t => {
-  t.addEventListener('click', () => activateTab(t, true));
+  t.addEventListener('click', () => activateTab(t));
   t.addEventListener('keydown', (e) => {
     const tabs = [...document.querySelectorAll('[role="tab"][data-tab]')];
     const idx = tabs.indexOf(t);
@@ -83,11 +83,11 @@ document.querySelectorAll('[role="tab"][data-tab]').forEach(t => {
     if (e.key === 'ArrowLeft') next = tabs[(idx - 1 + tabs.length) % tabs.length];
     if (e.key === 'Home') next = tabs[0];
     if (e.key === 'End') next = tabs[tabs.length - 1];
-    if (next) { e.preventDefault(); next.focus(); activateTab(next, true); }
+    if (next) { e.preventDefault(); next.focus(); activateTab(next); }
   });
 });
 
-function activateTab(t, focusPanel) {
+function activateTab(t) {
   document.querySelectorAll('[role="tab"][data-tab]').forEach(x => {
     const on = x === t;
     x.classList.toggle('active', on);
@@ -99,8 +99,7 @@ function activateTab(t, focusPanel) {
   $('panel-mail').style.display  = key === 'mail'  ? '' : 'none';
   if (key === 'audit' && !state.audit.loaded) muatAudit();
   if (key === 'mail'  && !state.mail.loaded)  muatMail();
-  if (focusPanel) $(key === 'audit' ? 'panel-audit' : 'panel-mail')?.focus({ preventScroll: true });
-});
+}
 
 async function muatAudit() {
   if (state.audit.abort) state.audit.abort.abort();
