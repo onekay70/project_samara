@@ -316,10 +316,14 @@ async fn registration_is_rate_limited(db: PgPool) {
 async fn oversized_body_rejected(db: PgPool) {
     let app = TestApp::new(db);
     let mut c = app.client();
+    // Had global kini 6 MiB (MAX_BODY_BYTES) untuk upload lampiran registry
+    // (Fasa I). Body mesti lebih besar daripada had itu untuk ditolak 413.
+    // Alamat 301 aksara sudah ditolak 400 oleh semakan medan (lihat
+    // address_hierarchy_is_validated), jadi uji lapisan body-limit di sini.
     let r = c
         .register(with(
             payload("besar@ujian.test", "900101145566"),
-            json!({"alamat": "x".repeat(70_000)}),
+            json!({"alamat": "x".repeat(samara_core::app::MAX_BODY_BYTES + 1)}),
         ))
         .await;
     assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
