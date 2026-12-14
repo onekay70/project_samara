@@ -95,6 +95,60 @@ async fn labels_file_and_retention(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn registry_upload_over_64kib_uses_global_limit(db: PgPool) {
+    // Bukti had auth 64KB tidak ganggu upload registry: fail txt >64KB
+    // mesti diterima kerana route registry kekal pada had global 6MiB.
+    let upload_root =
+        std::env::temp_dir().join(format!("samara_upload_big_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&upload_root).unwrap();
+    std::env::set_var("UPLOAD_DIR", &upload_root);
+
+    let app = TestApp::new(db);
+    let mut sa = app.logged_in("fi-big-sa@ujian.test", "SUPER_ADMIN").await;
+    let mut peg = app.logged_in("fi-big-peg@ujian.test", "PEGAWAI").await;
+
+    let created = sa
+        .post(
+            "/api/admin/module-wizard/create",
+            json!({
+                "kod": "x_fail_big",
+                "nama": "Fail Big",
+                "roles": ["PEGAWAI", "SUPER_ADMIN"],
+                "fields": [
+                    { "name": "tajuk", "label": "Tajuk rekod", "type": "text", "required": true, "searchable": true },
+                    { "name": "lampiran", "label": "Lampiran", "type": "file", "required": false }
+                ]
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.json);
+
+    // Fail txt 100KB: lebih besar daripada had auth 64KB, lebih kecil
+    // daripada had fail 5MiB dan had body global 6MiB.
+    let data = vec![b'x'; 100 * 1024];
+    let up = peg
+        .post_multipart_file_field(
+            "/api/registry/x_fail_big/upload",
+            "lampiran",
+            "nota_besar.txt",
+            &data,
+        )
+        .await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.json);
+    assert_eq!(up.json["field"], "lampiran");
+    let stored = up.json["value"].as_str().expect("value").to_string();
+    assert!(stored.ends_with(".txt"), "{stored}");
+
+    let dl = peg
+        .get(&format!("/api/registry/x_fail_big/fail/{stored}"))
+        .await;
+    assert_eq!(dl.status, StatusCode::OK, "{}", dl.text);
+    assert_eq!(dl.text.len(), data.len());
+
+    let _ = std::fs::remove_dir_all(&upload_root);
+}
+
+#[sqlx::test]
 async fn presets_include_file_and_labels(db: PgPool) {
     let app = TestApp::new(db);
     let mut sa = app.logged_in("fi-preset@ujian.test", "SUPER_ADMIN").await;

@@ -335,6 +335,73 @@ impl Client {
         self.send(Method::PATCH, path, Some(body)).await
     }
 
+    /// POST multipart dengan satu medan teks (`field`) dan satu medan fail (`file`).
+    /// Dipakai oleh route registry `/api/registry/:kod/upload` yang perlukan kedua-dua bahagian itu.
+    pub async fn post_multipart_file_field(
+        &mut self,
+        path: &str,
+        field_name: &str,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Resp {
+        let boundary = format!("----SamaraTest{}", Uuid::new_v4().simple());
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\n{field_name}\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+        let mut b = Request::builder().method(Method::POST).uri(path);
+        if !self.cookies.is_empty() {
+            let c = self
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            b = b.header(header::COOKIE, c);
+        }
+        let req = b
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))
+            .unwrap();
+        let mut req = req;
+        req.extensions_mut().insert(ConnectInfo(self.addr));
+
+        let resp = self.router.clone().oneshot(req).await.unwrap();
+        let (parts, body) = resp.into_parts();
+        for v in parts.headers.get_all(header::SET_COOKIE) {
+            let s = v.to_str().unwrap();
+            let first = s.split(';').next().unwrap();
+            if let Some((k, val)) = first.split_once('=') {
+                if val.is_empty() {
+                    self.cookies.remove(k);
+                } else {
+                    self.cookies.insert(k.into(), val.into());
+                }
+            }
+        }
+        let bytes = body.collect().await.unwrap().to_bytes();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let json = serde_json::from_str(&text).unwrap_or(Value::Null);
+        Resp {
+            status: parts.status,
+            headers: parts.headers,
+            json,
+            text,
+        }
+    }
+
     /// Daftar dengan CAPTCHA yang diselesaikan secara automatik.
     pub async fn register(&mut self, mut body: Value) -> Resp {
         let (token, answer) = self.captcha().await;
