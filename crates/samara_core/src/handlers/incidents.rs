@@ -34,6 +34,48 @@ pub struct ListQuery {
     pub status: Option<String>,
 }
 
+#[derive(Debug, sqlx::FromRow)]
+struct IncidentListRow {
+    id: Uuid,
+    kod: String,
+    tajuk: String,
+    kategori: String,
+    tahap: String,
+    status: String,
+    dikesan_pada: chrono::DateTime<Utc>,
+    emel: Option<String>,
+    bilangan_subjek: Option<i32>,
+    pdp_dimaklum_pada: Option<chrono::DateTime<Utc>>,
+    subjek_dimaklum_pada: Option<chrono::DateTime<Utc>>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct IncidentDetailRow {
+    id: Uuid,
+    kod: String,
+    tajuk: String,
+    keterangan: String,
+    kategori: String,
+    tahap: String,
+    status: String,
+    dikesan_pada: chrono::DateTime<Utc>,
+    data_terjejas: Option<String>,
+    bilangan_subjek: Option<i32>,
+    pdp_dimaklum_pada: Option<chrono::DateTime<Utc>>,
+    subjek_dimaklum_pada: Option<chrono::DateTime<Utc>>,
+    tindakan_pembetulan: Option<String>,
+    emel: Option<String>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct IncidentEventRow {
+    id: Uuid,
+    emel: Option<String>,
+    nota: String,
+    status_baru: String,
+    created_at: chrono::DateTime<Utc>,
+}
+
 async fn next_kod(db: &sqlx::PgPool) -> Result<String, AppError> {
     let year = Utc::now().format("%Y");
     let n: i64 = sqlx::query_scalar(
@@ -68,19 +110,7 @@ pub async fn list(
         .map(str::trim)
         .filter(|s| !s.is_empty() && *s != "all");
 
-    let rows: Vec<(
-        Uuid,
-        String,
-        String,
-        String,
-        String,
-        String,
-        chrono::DateTime<Utc>,
-        Option<String>,
-        Option<i32>,
-        Option<chrono::DateTime<Utc>>,
-        Option<chrono::DateTime<Utc>>,
-    )> = if let Some(st) = status {
+    let rows: Vec<IncidentListRow> = if let Some(st) = status {
         sqlx::query_as(
             r#"SELECT i.id, i.kod, i.tajuk, i.kategori, i.tahap, i.status, i.dikesan_pada,
                       u.emel, i.bilangan_subjek, i.pdp_dimaklum_pada, i.subjek_dimaklum_pada
@@ -108,30 +138,33 @@ pub async fn list(
 
     let items: Vec<Value> = rows
         .into_iter()
-        .map(
-            |(id, kod, tajuk, kategori, tahap, status, dikesan, emel, bil, pdp, subjek)| {
-                let mut o = json!({
-                    "id": id,
-                    "kod": kod,
-                    "tajuk": tajuk,
-                    "kategori": kategori,
-                    "tahap": tahap,
-                    "status": status,
-                    "dikesan_pada": dikesan,
-                    "dilapor_oleh_emel": emel,
-                    "bilangan_subjek": bil,
-                    "pdp_dimaklum_pada": pdp,
-                    "subjek_dimaklum_pada": subjek,
-                });
-                if let Some(obj) = o.as_object_mut() {
-                    obj.insert("deadline".into(), deadline_json(dikesan, pdp));
-                }
-                o
-            },
-        )
+        .map(|r| {
+            let mut o = json!({
+                "id": r.id,
+                "kod": r.kod,
+                "tajuk": r.tajuk,
+                "kategori": r.kategori,
+                "tahap": r.tahap,
+                "status": r.status,
+                "dikesan_pada": r.dikesan_pada,
+                "dilapor_oleh_emel": r.emel,
+                "bilangan_subjek": r.bilangan_subjek,
+                "pdp_dimaklum_pada": r.pdp_dimaklum_pada,
+                "subjek_dimaklum_pada": r.subjek_dimaklum_pada,
+            });
+            if let Some(obj) = o.as_object_mut() {
+                obj.insert(
+                    "deadline".into(),
+                    deadline_json(r.dikesan_pada, r.pdp_dimaklum_pada),
+                );
+            }
+            o
+        })
         .collect();
 
-    Ok(Json(json!({ "items": items, "pdp_target_hours": PDP_TARGET_HOURS })))
+    Ok(Json(
+        json!({ "items": items, "pdp_target_hours": PDP_TARGET_HOURS }),
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,7 +206,10 @@ pub async fn create(
         ));
     }
     let tahap = body.tahap.trim().to_ascii_uppercase();
-    if !matches!(tahap.as_str(), "RENDAH" | "SEDERHANA" | "TINGGI" | "KRITIKAL") {
+    if !matches!(
+        tahap.as_str(),
+        "RENDAH" | "SEDERHANA" | "TINGGI" | "KRITIKAL"
+    ) {
         return Err(AppError::BadRequest(
             "tahap: RENDAH|SEDERHANA|TINGGI|KRITIKAL".into(),
         ));
@@ -376,22 +412,7 @@ pub async fn get_one(
     SuperAdmin(_): SuperAdmin,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
-    let row: Option<(
-        Uuid,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        chrono::DateTime<Utc>,
-        Option<String>,
-        Option<i32>,
-        Option<chrono::DateTime<Utc>>,
-        Option<chrono::DateTime<Utc>>,
-        Option<String>,
-        Option<String>,
-    )> = sqlx::query_as(
+    let row: Option<IncidentDetailRow> = sqlx::query_as(
         r#"SELECT i.id, i.kod, i.tajuk, i.keterangan, i.kategori, i.tahap, i.status,
                   i.dikesan_pada, i.data_terjejas, i.bilangan_subjek,
                   i.pdp_dimaklum_pada, i.subjek_dimaklum_pada, i.tindakan_pembetulan, u.emel
@@ -403,53 +424,38 @@ pub async fn get_one(
     .fetch_optional(&s.db)
     .await?;
 
-    let (
-        id,
-        kod,
-        tajuk,
-        keterangan,
-        kategori,
-        tahap,
-        status,
-        dikesan,
-        data_terjejas,
-        bil,
-        pdp,
-        subjek,
-        tindakan,
-        emel,
-    ) = row.ok_or(AppError::NotFound)?;
+    let row = row.ok_or(AppError::NotFound)?;
+    let id = row.id;
 
-    let events: Vec<(Uuid, Option<String>, String, Option<String>, chrono::DateTime<Utc>)> =
-        sqlx::query_as(
-            r#"SELECT e.id, u.emel, e.nota, e.status_baru, e.created_at
+    let events: Vec<IncidentEventRow> = sqlx::query_as(
+        r#"SELECT e.id, u.emel, e.nota, e.status_baru, e.created_at
                FROM security_incident_events e
                LEFT JOIN users u ON u.id = e.oleh
                WHERE e.incident_id = $1
                ORDER BY e.created_at"#,
-        )
-        .bind(id)
-        .fetch_all(&s.db)
-        .await?;
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
 
     Ok(Json(json!({
-        "id": id,
-        "kod": kod,
-        "tajuk": tajuk,
-        "keterangan": keterangan,
-        "kategori": kategori,
-        "tahap": tahap,
-        "status": status,
-        "dikesan_pada": dikesan,
-        "data_terjejas": data_terjejas,
-        "bilangan_subjek": bil,
-        "pdp_dimaklum_pada": pdp,
-        "subjek_dimaklum_pada": subjek,
-        "tindakan_pembetulan": tindakan,
-        "dilapor_oleh_emel": emel,
-        "deadline": deadline_json(dikesan, pdp),
-        "events": events.into_iter().map(|(eid, eemel, nota, st, at)| json!({
-            "id": eid, "oleh_emel": eemel, "nota": nota, "status_baru": st, "created_at": at
+        "id": row.id,
+        "kod": row.kod,
+        "tajuk": row.tajuk,
+        "keterangan": row.keterangan,
+        "kategori": row.kategori,
+        "tahap": row.tahap,
+        "status": row.status,
+        "dikesan_pada": row.dikesan_pada,
+        "data_terjejas": row.data_terjejas,
+        "bilangan_subjek": row.bilangan_subjek,
+        "pdp_dimaklum_pada": row.pdp_dimaklum_pada,
+        "subjek_dimaklum_pada": row.subjek_dimaklum_pada,
+        "tindakan_pembetulan": row.tindakan_pembetulan,
+        "dilapor_oleh_emel": row.emel,
+        "deadline": deadline_json(row.dikesan_pada, row.pdp_dimaklum_pada),
+        "events": events.into_iter().map(|e| json!({
+            "id": e.id, "oleh_emel": e.emel, "nota": e.nota, "status_baru": e.status_baru, "created_at": e.created_at
         })).collect::<Vec<_>>(),
     })))
 }

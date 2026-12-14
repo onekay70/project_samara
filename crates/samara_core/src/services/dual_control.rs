@@ -34,6 +34,20 @@ pub struct DualAction {
     pub status: String,
 }
 
+#[derive(Debug, sqlx::FromRow)]
+struct DualActionListRow {
+    id: Uuid,
+    action_kod: String,
+    payload: Value,
+    requested_by: Uuid,
+    requested_by_emel: Option<String>,
+    status: String,
+    requested_at: chrono::DateTime<Utc>,
+    expires_at: chrono::DateTime<Utc>,
+    approved_by: Option<Uuid>,
+    approved_by_emel: Option<String>,
+}
+
 pub async fn enqueue(
     db: &PgPool,
     action_kod: &str,
@@ -85,23 +99,15 @@ pub async fn list_actions(
 ) -> Result<Vec<Value>, AppError> {
     expire_stale(db).await?;
     let limit = limit.clamp(1, 100);
-    let pending_only = !matches!(status_filter.trim().to_ascii_lowercase().as_str(), "all" | "history");
+    let pending_only = !matches!(
+        status_filter.trim().to_ascii_lowercase().as_str(),
+        "all" | "history"
+    );
 
-    let rows: Vec<(
-        Uuid,
-        String,
-        Value,
-        Uuid,
-        Option<String>,
-        String,
-        chrono::DateTime<Utc>,
-        chrono::DateTime<Utc>,
-        Option<Uuid>,
-        Option<String>,
-    )> = if pending_only {
+    let rows: Vec<DualActionListRow> = if pending_only {
         sqlx::query_as(
-            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel,
-                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel
+            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel AS requested_by_emel,
+                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel AS approved_by_emel
                FROM dual_control_actions d
                LEFT JOIN users u ON u.id = d.requested_by
                LEFT JOIN users a ON a.id = d.approved_by
@@ -114,8 +120,8 @@ pub async fn list_actions(
         .await?
     } else {
         sqlx::query_as(
-            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel,
-                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel
+            r#"SELECT d.id, d.action_kod, d.payload, d.requested_by, u.emel AS requested_by_emel,
+                      d.status, d.requested_at, d.expires_at, d.approved_by, a.emel AS approved_by_emel
                FROM dual_control_actions d
                LEFT JOIN users u ON u.id = d.requested_by
                LEFT JOIN users a ON a.id = d.approved_by
@@ -129,22 +135,20 @@ pub async fn list_actions(
 
     Ok(rows
         .into_iter()
-        .map(
-            |(id, kod, payload, by, by_emel, status, at, exp, approved_by, approved_emel)| {
-                json!({
-                    "id": id,
-                    "action_kod": kod,
-                    "payload": payload,
-                    "requested_by": by,
-                    "requested_by_emel": by_emel,
-                    "status": status,
-                    "requested_at": at,
-                    "expires_at": exp,
-                    "approved_by": approved_by,
-                    "approved_by_emel": approved_emel,
-                })
-            },
-        )
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "action_kod": r.action_kod,
+                "payload": r.payload,
+                "requested_by": r.requested_by,
+                "requested_by_emel": r.requested_by_emel,
+                "status": r.status,
+                "requested_at": r.requested_at,
+                "expires_at": r.expires_at,
+                "approved_by": r.approved_by,
+                "approved_by_emel": r.approved_by_emel,
+            })
+        })
         .collect())
 }
 
@@ -177,7 +181,12 @@ pub async fn mark_executed(
     Ok(())
 }
 
-pub async fn mark_failed(db: &PgPool, id: Uuid, approved_by: Uuid, err: &str) -> Result<(), AppError> {
+pub async fn mark_failed(
+    db: &PgPool,
+    id: Uuid,
+    approved_by: Uuid,
+    err: &str,
+) -> Result<(), AppError> {
     let _ = sqlx::query(
         r#"UPDATE dual_control_actions
            SET status = 'FAILED', approved_by = $2, approved_at = NOW(),
@@ -192,14 +201,20 @@ pub async fn mark_failed(db: &PgPool, id: Uuid, approved_by: Uuid, err: &str) ->
     Ok(())
 }
 
-pub async fn reject(db: &PgPool, id: Uuid, rejected_by: Uuid, note: Option<&str>) -> Result<(), AppError> {
+pub async fn reject(
+    db: &PgPool,
+    id: Uuid,
+    rejected_by: Uuid,
+    note: Option<&str>,
+) -> Result<(), AppError> {
     let row = get(db, id).await?;
     if row.status != "PENDING" {
         return Err(AppError::Conflict("Status bukan PENDING.".into()));
     }
     if row.requested_by == rejected_by {
         return Err(AppError::BadRequest(
-            "Pemohon tidak boleh menolak permintaan sendiri — biar Super lain, atau biarkan tamat.".into(),
+            "Pemohon tidak boleh menolak permintaan sendiri — biar Super lain, atau biarkan tamat."
+                .into(),
         ));
     }
     let n = sqlx::query(
@@ -232,12 +247,11 @@ pub async fn claim_for_approve(
             row.status
         )));
     }
-    let expired: bool = sqlx::query_scalar(
-        "SELECT expires_at < NOW() FROM dual_control_actions WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_one(db)
-    .await?;
+    let expired: bool =
+        sqlx::query_scalar("SELECT expires_at < NOW() FROM dual_control_actions WHERE id = $1")
+            .bind(id)
+            .fetch_one(db)
+            .await?;
     if expired {
         let _ = sqlx::query(
             "UPDATE dual_control_actions SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'",
