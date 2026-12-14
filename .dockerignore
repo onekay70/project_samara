@@ -13,5 +13,3 @@ agent-transcripts
 docs
 **/*.md
 !README.md
-apps/demo
-crates/samara_cli

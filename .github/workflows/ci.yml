@@ -129,3 +129,17 @@ jobs:
       - name: Stop samara
         if: always()
         run: kill $(cat /tmp/samara-e2e.pid) || true
+
+  docker:
+    name: Docker build (rust:1.89-bookworm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Sahkan Dockerfile bina dengan imej rust:1.89-bookworm semasa.
+      # Cargo.lock perlukan rust-version tertinggi 1.89 (uuid 1.29.3),
+      # jadi imej lama rust:1.84-bookworm tidak lagi cukup.
+      - name: Build samara image
+        run: docker build -t samara:ci .
+      - name: Check image runs samara binary
+        run: |
+          docker run --rm --entrypoint /bin/sh samara:ci -c 'test -x /app/samara && ls -lh /app/samara'
